@@ -53,6 +53,7 @@ onMounted(() => load())
       </div>
       <span>{{ service.canManage ? '主要負責' : service.canWork ? '可處理' : '唯讀' }}</span>
       <RouterLink :to="'/services/' + service.id + '/sboms'">軟體清冊</RouterLink>
+      <RouterLink :to="{ path: '/assessments', query: { service: service.id } }">風險判定</RouterLink>
       <button v-if="service.canManage" class="quiet" @click="editing = service; adding = false">協作授權</button>
     </div>
     <button v-if="result?.nextCursor" class="quiet" :disabled="busy" @click="load(true)">載入更多</button>

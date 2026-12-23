@@ -33,6 +33,7 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
       <span>版本 {{ sbom.build.version }}</span><span>第 {{ sbom.number }} 次匯入</span><span>CycloneDX {{ sbom.specVersion }}</span>
       <span>{{ time(sbom.createdAt) }}</span><span>摘要值 <code>{{ sbom.digest.slice(0, 12) }}</code></span>
       <RouterLink :to="'/services/' + sbom.service.id + '/sboms'">歷次清冊</RouterLink>
+      <RouterLink v-if="sbom.effective" :to="{ path: '/assessments', query: { sbom: sbom.id } }">風險判定</RouterLink>
     </div>
     <p v-if="sbom.errorCode" role="alert">匯入失敗，{{ reasonOf(sbom.errorCode) }}。</p>
     <template v-if="sbom.state === 'ready'">

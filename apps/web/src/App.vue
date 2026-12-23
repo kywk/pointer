@@ -33,6 +33,7 @@ function signOut() {
   </header>
   <nav v-if="session.user">
     <RouterLink to="/">服務範圍</RouterLink>
+    <RouterLink to="/assessments">風險判定</RouterLink>
     <RouterLink to="/intelligence">威脅情報</RouterLink>
     <RouterLink to="/sources">情資來源</RouterLink>
     <template v-if="session.admin">

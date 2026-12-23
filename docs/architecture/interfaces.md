@@ -34,7 +34,8 @@
 | T04 | `POST /services/{id}/sboms`、`GET /services/{id}/sboms` | 主要負責團隊上傳 CycloneDX 檔案、建置識別碼及歷史標記，查詢歷次修訂 |
 | T04 | `GET /sboms/{id}`、`GET /sboms/{id}/components`、`GET /sboms/{id}/components/{component}` | 查閱來源、涵蓋程度、資料缺口、元件及最短相依路徑 |
 | T04 | `PUT /builds/{id}/retirement` | 團隊負責人或資安管理者登錄或撤回停止運行的證據，留下稽核 |
-| T05 | `GET /assessments`、`POST /assessments/{id}/reviews` | 查閱判定、原因及證據，資安團隊記錄覆核結論與依據 |
+| T05 | `GET /assessments`、`GET /assessments/{id}` | 查閱有效清冊的判定、理由、採用的公告修訂與評分、相依路徑及歷次判定。清單與總數只含獲授權服務 |
+| T05 | `POST /assessments/{id}/reviews` | 資安管理者記錄覆核結論與依據，回傳重算工作 |
 | T06 | `POST /services/{id}/deployments/events`、`POST /services/{id}/deployments/snapshots` | CD 回報單次異動或指定環境完整版本集合 |
 | T06 | `POST /services/{id}/deployments/manual`、`GET /services/{id}/deployments` | 手動附證據登錄及查看有效版本、數量與衝突 |
 | T07 | `GET /alerts`、`GET /alerts/{id}`、`POST /alerts/{id}/actions` | 查詢、接手、指派、備註、處理、提交修復、驗證及排除，保留活動歷程 |
@@ -56,6 +57,17 @@
 - **先檢查再接受**　格式、版本、必要欄位、識別碼重複及相依引用有誤時回 422，超過 `SBOM_MAX_BYTES`（預設 20 MiB）、50,000 個元件或 500,000 條相依時回 413。拒收的檔案不留紀錄，原有清冊繼續有效。
 - **建置與修訂**　同一建置識別碼固定對應一個版本及映像摘要，不同時回 409。相同內容回傳既有清冊。內容不同時新增修訂，全部元件寫入後才切換為有效清冊。較早送出卻較晚完成的修訂只留歷史。
 - **涵蓋程度**　`listed` 表示已列出，`partial` 附上缺口與數量，`unknown` 表示清冊沒有提供。依 CycloneDX 規則，未出現在 `dependencies` 的元件視為相依未知。
+
+### 比對與判定
+
+比對工作鎖定漏洞後讀取當時的公告、清冊與覆核，再寫入判定。較早排入的工作也以目前資料計算，因此兩種到達順序的結果相同，舊工作無法覆寫新判定。
+
+- **採用的證據**　只看 A、B 級來源目前有效且未撤回的修訂。先用套件座標對應。清冊元件沒有可查的套件座標時才用 CPE。只有名稱相符，或公告只以 CPE 描述套件生態系的元件時，最多列為疑似命中。CPE 只比較數字版本，帶字母的版本無法比較，也列為疑似命中。
+- **同一份原始證據**　公告引用的原始公告也在判定範圍內時，引用者列為轉述，不另計，也不構成爭議。
+- **判定理由**　`version_in_range` 為確認命中。`version_fixed`、`version_excluded` 為確認不受影響。`source_conflict`、`platform_condition`、`identity_uncertain`、`missing_version`、`missing_release`、`incomparable_version` 為疑似命中。`missing_identity`、`not_listed`、`no_dependency_graph` 為無法判定。`reviewed` 依資安覆核結論。
+- **評分與通報時機**　取適用公告的最高基礎分數，只有 CVSS 2 時才採用 CVSS 2。明確排除此版本，或只列其他套件的公告不提供分數。`urgency` 僅在確認命中時為 `immediate`、`daily` 或 `watch`。
+- **覆核範圍**　結論套用到同一服務使用相同元件版本的所有建置。新評分不影響結論，公告的適用範圍改變時需重新覆核。
+- **紀錄**　判定不覆寫。結果或採用的公告修訂改變時新增一筆，舊紀錄標示停用時間與原因。內容相同時不新增。
 
 ### 部署回報
 

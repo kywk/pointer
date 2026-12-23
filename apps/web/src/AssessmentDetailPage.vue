@@ -1,0 +1,70 @@
+<script setup lang="ts">
+import { computed, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useSession } from './session'
+import { useTask } from './useTask'
+import { time } from './labels'
+import { categories } from './inventory'
+import { closedReasons, reasonText, urgencies, verdicts, type AssessmentDetail } from './assessment'
+import AssessmentEvidence from './AssessmentEvidence.vue'
+import AssessmentReview from './AssessmentReview.vue'
+import DependencyPaths from './DependencyPaths.vue'
+
+const route = useRoute()
+const router = useRouter()
+const session = useSession()
+const { run, error } = useTask()
+const item = shallowRef<AssessmentDetail>()
+const latest = computed(() => item.value?.history.find(h => !h.supersededAt && h.id !== item.value?.id))
+async function load() {
+  item.value = await session.api('assessments/' + route.params.id)
+}
+watch(() => route.params.id, () => { item.value = undefined; run(load) }, { immediate: true })
+// A review produces a new judgement. Showing it loads the page again.
+async function reviewed() {
+  await run(load)
+  if (latest.value) await router.replace('/assessments/' + latest.value.id)
+}
+</script>
+
+<template>
+  <p v-if="error" role="alert">{{ error }}</p>
+  <article v-if="item">
+    <h1>{{ item.vulnerability?.key ?? '資料缺口' }} · {{ item.component?.name ?? categories[item.category] }}</h1>
+    <div class="row tags">
+      <span class="tag" :class="{ alarm: item.verdict === 'confirmed' }">{{ verdicts[item.verdict] }}</span>
+      <span v-if="item.urgency !== 'none'" class="tag" :class="{ alarm: item.urgency === 'immediate' }">{{ urgencies[item.urgency] }}</span>
+      <span v-if="item.kev" class="tag alarm">已遭利用</span><span v-if="item.disputed" class="tag">來源爭議</span>
+      <span v-if="item.score !== null">CVSS {{ item.score.toFixed(1) }}</span><span>判定於 {{ time(item.createdAt) }}</span><span>規則第 {{ item.ruleVersion }} 版</span>
+    </div>
+    <p v-if="!item.current" role="status">這筆判定已不是最新結果{{ item.closedReason ? '，' + closedReasons[item.closedReason] : '' }}。
+      <RouterLink v-if="latest" :to="'/assessments/' + latest.id">查看目前判定</RouterLink></p>
+    <section>
+      <h2>判定理由</h2>
+      <p>{{ reasonText(item.reason) }}。</p>
+      <dl>
+        <dt>服務</dt><dd>{{ item.service.name }}</dd>
+        <dt>清冊</dt><dd><RouterLink :to="'/sboms/' + item.sbomId">建置 {{ item.build.name }} · 版本 {{ item.build.version }}</RouterLink></dd>
+        <template v-if="item.component"><dt>元件</dt><dd>{{ item.component.purl ?? item.component.name }} · {{ item.component.version || '缺少版本' }} · {{ categories[item.category] }}</dd></template>
+      </dl>
+      <p v-if="item.exempt" class="muted">此建置標為歷史版本且已登錄停止運行證據，保留判定但免發預警。</p>
+      <DependencyPaths v-if="item.component" :paths="item.paths" :parents="item.parents" :component="{ ...item.component, category: item.category }" />
+    </section>
+    <AssessmentEvidence v-if="item.vulnerability" :evidence="item.evidence" :scores="item.scores" />
+    <AssessmentReview v-if="item.vulnerability" :key="item.id" :assessment="item" :allowed="!!session.security && item.current" @saved="reviewed" />
+    <section v-if="item.history.length > 1">
+      <h2>判定紀錄</h2>
+      <div v-for="h in item.history" :key="h.id" class="record">
+        <RouterLink :to="'/assessments/' + h.id">{{ verdicts[h.verdict] }}</RouterLink>
+        <span v-if="h.urgency !== 'none'"> · {{ urgencies[h.urgency] }}</span><span v-if="h.score !== null"> · CVSS {{ h.score.toFixed(1) }}</span>
+        <div class="muted">{{ reasonText(h.reason) }} · {{ time(h.createdAt) }}{{ h.supersededAt ? ' 至 ' + time(h.supersededAt) : ' 起' }}</div>
+      </div>
+    </section>
+  </article>
+</template>
+
+<style scoped>
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; }
+dt { color: #475569; }
+dd { margin: 0; overflow-wrap: anywhere; }
+</style>

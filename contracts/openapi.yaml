@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.3.0
+  version: 1.4.0
 paths:
   /health/live:
     get:
@@ -755,6 +755,61 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/assessments:
+    get:
+      summary: 目前有效清冊的風險判定，由新到舊。只含獲授權服務
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: service, schema: {type: integer}}
+        - {in: query, name: sbom, schema: {type: integer}}
+        - {in: query, name: verdict, schema: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}}
+        - {in: query, name: urgency, schema: {type: string, enum: [immediate, daily, watch]}}
+        - {in: query, name: q, schema: {type: string}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssessmentPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/assessments/{id}:
+    get:
+      summary: 判定理由、採用證據、相依路徑、歷次判定與覆核
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssessmentDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/assessments/{id}/reviews:
+    post:
+      summary: 資安管理者記錄適用性覆核結論與依據，套用到同一服務使用相同元件版本的建置
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewInput'}
+      responses:
+        '202':
+          description: 已接受，依 Location 查詢工作
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Accepted'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -1412,3 +1467,114 @@ components:
         version: {type: integer, format: int64, minimum: 1}
         retired: {type: boolean}
         evidence: {type: string, description: 登錄時必填}
+    BuildName:
+      type: object
+      additionalProperties: false
+      required: [id, name, version]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        version: {type: string}
+    Assessment:
+      type: object
+      additionalProperties: false
+      required: [id, verdict, reason, disputed, urgency, score, kev, category, exempt, createdAt, current, service, build, sbomId, component, vulnerability]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        verdict: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}
+        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
+        disputed: {type: boolean}
+        urgency: {type: string, enum: [immediate, daily, watch, none]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
+        exempt: {type: boolean, description: 已標為歷史並登錄停止運行證據，免發預警}
+        createdAt: {type: string, format: date-time}
+        current: {type: boolean}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        build: {$ref: '#/components/schemas/BuildName'}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        component: {type: object, nullable: true, description: 整類元件未提供時為 null, required: [id, name, version, purl], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}, purl: {type: string, nullable: true}}}
+        vulnerability: {type: object, nullable: true, description: 資料缺口沒有對應漏洞時為 null, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+    AssessmentPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Assessment'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    Evidence:
+      type: object
+      additionalProperties: false
+      required: [role, reason, package, span, score, reviewId, document]
+      properties:
+        role: {type: string, enum: [affected, unaffected, conditional, unknown, relay, score, kev, review]}
+        reason: {type: string, nullable: true}
+        package: {type: string, nullable: true}
+        span: {type: object, nullable: true, description: 決定結果的版本範圍}
+        score: {type: object, nullable: true, required: [base, cvss, vector, origin], additionalProperties: false, properties: {base: {type: number}, cvss: {type: string}, vector: {type: string}, origin: {type: string}}}
+        reviewId: {type: integer, nullable: true}
+        document: {type: object, nullable: true, required: [id, title, url, revision, modifiedAt, current, source, trust, origins], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, title: {type: string}, url: {type: string}, revision: {type: integer, nullable: true}, modifiedAt: {type: string, format: date-time, nullable: true}, current: {type: boolean, description: 是否仍為該公告目前的修訂}, source: {type: string}, trust: {type: string, enum: [A, B, C]}, origins: {type: array, items: {type: string}}}}
+    AssessmentHistory:
+      type: object
+      additionalProperties: false
+      required: [id, verdict, reason, urgency, score, kev, createdAt, supersededAt, closedReason]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        verdict: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}
+        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
+        urgency: {type: string, enum: [immediate, daily, watch, none]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        supersededAt: {type: string, format: date-time, nullable: true}
+        closedReason: {type: string, nullable: true}
+    AssessmentReview:
+      type: object
+      additionalProperties: false
+      required: [id, conclusion, rationale, reviewedBy, reviewedAt, applies]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        conclusion: {type: string, enum: [confirmed, not_affected]}
+        rationale: {type: string}
+        reviewedBy: {type: integer, format: int64, minimum: 1}
+        reviewedAt: {type: string, format: date-time}
+        applies: {type: boolean, description: 覆核依據是否仍符合這筆判定}
+    AssessmentDetail:
+      type: object
+      additionalProperties: false
+      required: [id, verdict, reason, disputed, urgency, score, kev, category, exempt, createdAt, current, service, build, sbomId, component, vulnerability, ruleVersion, supersededAt, closedReason, evidence, scores, history, reviews, paths, parents]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        verdict: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}
+        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
+        disputed: {type: boolean}
+        urgency: {type: string, enum: [immediate, daily, watch, none]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
+        exempt: {type: boolean, description: 已標為歷史並登錄停止運行證據，免發預警}
+        createdAt: {type: string, format: date-time}
+        current: {type: boolean}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        build: {$ref: '#/components/schemas/BuildName'}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        component: {type: object, nullable: true, description: 整類元件未提供時為 null, required: [id, name, version, purl], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}, purl: {type: string, nullable: true}}}
+        vulnerability: {type: object, nullable: true, description: 資料缺口沒有對應漏洞時為 null, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        ruleVersion: {type: integer}
+        supersededAt: {type: string, format: date-time, nullable: true}
+        closedReason: {type: string, nullable: true}
+        evidence: {type: array, items: {$ref: '#/components/schemas/Evidence'}}
+        scores: {type: array, items: {type: object, required: [base, cvss, vector, origin, source, trust, package, documentId], additionalProperties: false, properties: {base: {type: number}, cvss: {type: string}, vector: {type: string}, origin: {type: string}, source: {type: string}, trust: {type: string}, package: {type: string, nullable: true}, documentId: {type: integer}}}}
+        history: {type: array, items: {$ref: '#/components/schemas/AssessmentHistory'}}
+        reviews: {type: array, items: {$ref: '#/components/schemas/AssessmentReview'}}
+        paths: {type: array, items: {type: array, items: {$ref: '#/components/schemas/Step'}}}
+        parents: {type: integer}
+    ReviewInput:
+      type: object
+      additionalProperties: false
+      required: [conclusion, rationale]
+      properties:
+        conclusion: {type: string, enum: [confirmed, not_affected]}
+        rationale: {type: string, minLength: 1, maxLength: 2000}
