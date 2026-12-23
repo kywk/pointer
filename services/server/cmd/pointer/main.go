@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pointer/server/internal/alerts"
 	"pointer/server/internal/deployment"
+	"pointer/server/internal/exposure"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/intelligence"
 	"pointer/server/internal/inventory"
@@ -97,6 +98,7 @@ func run() error {
 		notification.Register(mux, auth)
 		watch.Register(mux, auth)
 		overview.Register(mux, auth)
+		exposure.Register(mux, auth)
 		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)

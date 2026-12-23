@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.8.0
+  version: 1.9.0
 paths:
   /health/live:
     get:
@@ -270,7 +270,7 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/projects:
     get:
-      summary: 可見專案
+      summary: 可見專案，依名稱排列。協作團隊只看到獲授權服務所屬的專案
       security: [{Session: []}]
       parameters:
         - {$ref: '#/components/parameters/Cursor'}
@@ -302,12 +302,13 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/services:
     get:
-      summary: 可見服務與範圍內總數
+      summary: 可見服務與範圍內總數，依名稱排列
       security: [{Session: []}]
       parameters:
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
         - {in: query, name: q, schema: {type: string}}
+        - {in: query, name: project, schema: {type: integer, format: int64}}
       responses:
         '200':
           description: 成功
@@ -1438,6 +1439,160 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Overview'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/projects/{id}:
+    get:
+      summary: 專案與獲授權服務的風險摘要
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Project'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/vulnerabilities/{key}/impact:
+    get:
+      summary: 漏洞對獲授權服務的影響，正式環境有未結告警者在前。已結案者仍列出
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: key, required: true, schema: {type: string, maxLength: 200}, description: CVE 編號或其他別名}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImpactPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/trend:
+    get:
+      summary: 最近 12 個建置以現有情資判定的漏洞數，與八週告警變化
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Trend'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/comparison:
+    get:
+      summary: 比較同一服務的任意兩份清冊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: from, schema: {type: integer, format: int64, description: 比較基準的清冊}, required: true}
+        - {in: query, name: to, schema: {type: integer, format: int64, description: 與基準比較的清冊}, required: true}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Comparison'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/comparison/components:
+    get:
+      summary: 兩份清冊的元件差異，以套件識別對應。未指定 change 時不含未變更者
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: from, schema: {type: integer, format: int64, description: 比較基準的清冊}, required: true}
+        - {in: query, name: to, schema: {type: integer, format: int64, description: 與基準比較的清冊}, required: true}
+        - {in: query, name: change, schema: {type: string, enum: [changed, added, removed, unchanged]}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ComparedComponentPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/comparison/vulnerabilities:
+    get:
+      summary: 兩份清冊的漏洞差異
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: from, schema: {type: integer, format: int64, description: 比較基準的清冊}, required: true}
+        - {in: query, name: to, schema: {type: integer, format: int64, description: 與基準比較的清冊}, required: true}
+        - {in: query, name: change, schema: {type: string, enum: [introduced, unclear, remaining, fixed]}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ComparedVulnerabilityPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/components:
+    get:
+      summary: 獲授權服務的有效清冊所列元件，跨版本彙整
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: q, schema: {type: string}}
+        - {in: query, name: risk, schema: {type: string, description: 有值時只列有漏洞者}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoftwarePage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/components/{id}:
+    get:
+      summary: 元件的各版本與漏洞。獲授權服務都沒有時回 404
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SoftwareDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/components/{id}/occurrences:
+    get:
+      summary: 元件所在的服務、建置與引入路徑
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: version, schema: {type: string, description: 空字串表示缺少版本}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OccurrencePage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sboms/{id}/dependencies:
+    get:
+      summary: 相依樹的一層，通往漏洞的分支在前。未指定 parent 時列出應用程式的直接相依
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: parent, schema: {type: integer, format: int64}}
+        - {in: query, name: risk, schema: {type: string, description: 有值時只列通往漏洞的分支}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DependencyPage'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -1600,11 +1755,14 @@ components:
     Project:
       type: object
       additionalProperties: false
-      required: [id, name, teamId]
+      required: [id, name, teamId, team, services, alerts]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
         teamId: {type: integer, format: int64, minimum: 1}
+        team: {$ref: '#/components/schemas/ServiceName'}
+        services: {type: integer, minimum: 0, description: 獲授權的服務數，不是專案的全部服務}
+        alerts: {$ref: '#/components/schemas/RiskCount'}
     CreateProject:
       type: object
       additionalProperties: false
@@ -1622,7 +1780,7 @@ components:
     Service:
       type: object
       additionalProperties: false
-      required: [id, name, projectId, ownerId, version, canManage, canWork, canDeploy]
+      required: [id, name, projectId, ownerId, version, canManage, canWork, canDeploy, project, team, alerts, assessed, running]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -1632,6 +1790,11 @@ components:
         canManage: {type: boolean}
         canWork: {type: boolean}
         canDeploy: {type: boolean}
+        project: {$ref: '#/components/schemas/ServiceName'}
+        team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        alerts: {$ref: '#/components/schemas/RiskCount'}
+        assessed: {type: boolean, description: 至少有一份有效清冊}
+        running: {type: array, items: {type: string}, description: 正式環境可能運行的版本，沒有版本時為建置識別碼。null 表示沒有正式環境的部署紀錄, nullable: true}
     Grant:
       type: object
       additionalProperties: false
@@ -2046,9 +2209,10 @@ components:
     Component:
       type: object
       additionalProperties: false
-      required: [id, category, kind, name, version, purl, identity, release, matchVersion, depth]
+      required: [id, softwareId, category, kind, name, version, purl, identity, release, matchVersion, depth]
       properties:
         id: {type: integer, format: int64, minimum: 1}
+        softwareId: {type: integer, format: int64, minimum: 1, description: 同一套件跨版本與清冊共用的編號}
         category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
         kind: {type: string}
         name: {type: string}
@@ -2077,9 +2241,10 @@ components:
     ComponentDetail:
       type: object
       additionalProperties: false
-      required: [id, category, kind, name, version, purl, identity, release, matchVersion, depth, parents, paths]
+      required: [id, softwareId, category, kind, name, version, purl, identity, release, matchVersion, depth, parents, paths]
       properties:
         id: {type: integer, format: int64, minimum: 1}
+        softwareId: {type: integer, format: int64, minimum: 1, description: 同一套件跨版本與清冊共用的編號}
         category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
         kind: {type: string}
         name: {type: string}
@@ -2912,3 +3077,251 @@ components:
         assignee: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         affected: {type: array, items: {type: string}, description: 仍受影響的版本}
         exited: {type: array, items: {type: string}, description: 已退出的版本}
+    RiskCount:
+      type: object
+      additionalProperties: false
+      required: [immediate, other]
+      properties:
+        immediate: {type: integer, minimum: 0, description: 未結且需立即處理的告警}
+        other: {type: integer, minimum: 0, description: 其他未結告警}
+    ComponentRisk:
+      type: object
+      additionalProperties: false
+      required: [confirmed, suspected, score, kev]
+      properties:
+        confirmed: {type: integer, minimum: 0}
+        suspected: {type: integer, minimum: 0}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+    Running:
+      type: object
+      additionalProperties: false
+      required: [environment, production, count, status]
+      properties:
+        environment: {type: string}
+        production: {type: boolean}
+        count: {type: integer, nullable: true, minimum: 0, description: 執行個體數，null 表示未回報}
+        status: {type: string, enum: [running, removal_reported]}
+    ImpactVersion:
+      type: object
+      additionalProperties: false
+      required: [build, version, count, status, verdict]
+      properties:
+        build: {type: string}
+        version: {type: string, nullable: true, description: null 表示找不到這個建置的清冊}
+        count: {type: integer, nullable: true, minimum: 0, description: 執行個體數，null 表示未回報}
+        status: {type: string, enum: [running, removal_reported]}
+        verdict: {type: string, enum: [confirmed, suspected, none, unknown], description: none 表示清冊已比對且未命中。unknown 表示沒有可用的比對結果，不能視為安全}
+    ImpactHit:
+      type: object
+      additionalProperties: false
+      required: [assessmentId, verdict, reason, urgency, exempt, build, sbomId, running, component, path, parents]
+      properties:
+        assessmentId: {type: integer, format: int64, minimum: 1}
+        verdict: {type: string, enum: [confirmed, suspected]}
+        reason: {type: string}
+        urgency: {type: string, enum: [immediate, daily, watch, none]}
+        exempt: {type: boolean, description: 已確認停用的歷史建置，不產生告警}
+        build: {type: object, required: [id, name, version], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}}}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        running: {type: array, items: {$ref: '#/components/schemas/Running'}}
+        component: {type: object, required: [id, softwareId, name, version, category], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, softwareId: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}, category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}}}
+        path: {type: array, items: {$ref: '#/components/schemas/Step'}, description: 從應用程式起的一條最短路徑，不含元件本身。null 表示清冊未說明由哪個套件引入, nullable: true}
+        parents: {type: integer, minimum: 0, description: 直接上層套件數}
+    Impact:
+      type: object
+      additionalProperties: false
+      required: [service, project, team, alerts, environments, hits, total]
+      properties:
+        service: {$ref: '#/components/schemas/ServiceName'}
+        project: {$ref: '#/components/schemas/ServiceName'}
+        team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        alerts: {type: array, items: {$ref: '#/components/schemas/AlertLine'}, description: 最多 10 筆，未結者在前}
+        environments: {type: array, items: {type: object, required: [id, name, production, state, completeAt, versions], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, production: {type: boolean}, state: {$ref: '#/components/schemas/DeploymentState'}, completeAt: {type: string, format: date-time, nullable: true}, versions: {type: array, items: {$ref: '#/components/schemas/ImpactVersion'}}}}}
+        hits: {type: array, items: {$ref: '#/components/schemas/ImpactHit'}, description: 最多 20 筆，正式環境運行中的建置在前}
+        total: {type: integer, minimum: 0, description: 命中總數}
+    TrendBuild:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, sbomId, importedAt, historical, running, critical, high, medium, low, unscored, suspected, kev]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        version: {type: string}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        importedAt: {type: string, format: date-time}
+        historical: {type: boolean}
+        running: {type: array, items: {$ref: '#/components/schemas/Running'}}
+        critical: {type: integer, minimum: 0}
+        high: {type: integer, minimum: 0}
+        medium: {type: integer, minimum: 0}
+        low: {type: integer, minimum: 0}
+        unscored: {type: integer, minimum: 0}
+        suspected: {type: integer, minimum: 0}
+        kev: {type: integer, minimum: 0}
+    Trend:
+      type: object
+      additionalProperties: false
+      required: [builds, weeks]
+      properties:
+        builds: {type: array, items: {$ref: '#/components/schemas/TrendBuild'}, description: 由舊到新，只含已完成比對的建置}
+        weeks: {type: array, items: {type: object, required: [from, to, opened, closed, unfinished], additionalProperties: false, properties: {from: {type: string, format: date-time}, to: {type: string, format: date-time}, opened: {type: integer, minimum: 0}, closed: {type: integer, minimum: 0}, unfinished: {type: integer, minimum: 0}}}}
+    ComparedSbom:
+      type: object
+      additionalProperties: false
+      required: [sbomId, number, createdAt, effective, components, judged, missing, build, running]
+      properties:
+        sbomId: {type: integer, format: int64, minimum: 1}
+        number: {type: integer, minimum: 0}
+        createdAt: {type: string, format: date-time}
+        effective: {type: boolean}
+        components: {type: integer, minimum: 0}
+        judged: {type: string, enum: [current, frozen, none], description: frozen 表示清冊已被較新的匯入取代，判定停在當時。none 表示尚未完成比對}
+        missing: {type: array, items: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}, description: 清冊未列出的元件類別}
+        build: {type: object, required: [id, name, version], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}}}
+        running: {type: array, items: {$ref: '#/components/schemas/Running'}}
+    Comparison:
+      type: object
+      additionalProperties: false
+      required: [from, to, components, vulnerabilities, production]
+      properties:
+        from: {$ref: '#/components/schemas/ComparedSbom'}
+        to: {$ref: '#/components/schemas/ComparedSbom'}
+        components: {type: object, required: [added, removed, changed, unchanged], additionalProperties: false, properties: {added: {type: integer, minimum: 0}, removed: {type: integer, minimum: 0}, changed: {type: integer, minimum: 0}, unchanged: {type: integer, minimum: 0}}}
+        vulnerabilities: {type: object, required: [introduced, fixed, remaining, unclear], additionalProperties: false, properties: {introduced: {type: integer, minimum: 0}, fixed: {type: integer, minimum: 0}, remaining: {type: integer, minimum: 0}, unclear: {type: integer, minimum: 0, description: 另一份清冊缺少這類元件或尚未比對，不能判定新增或修復}}}
+        production: {type: array, items: {type: object, required: [id, name, state, completeAt, versions], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, state: {$ref: '#/components/schemas/DeploymentState'}, completeAt: {type: string, format: date-time, nullable: true}, versions: {type: array, items: {type: object, required: [build, version, count, status], additionalProperties: false, properties: {build: {type: string}, version: {type: string, nullable: true}, count: {type: integer, nullable: true, minimum: 0, description: 執行個體數，null 表示未回報}, status: {type: string, enum: [running, removal_reported]}}}}}}}
+    ComparedComponent:
+      type: object
+      additionalProperties: false
+      required: [id, name, package, change, category, from, to]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        package: {type: string}
+        change: {type: string, enum: [changed, added, removed, unchanged]}
+        category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
+        from: {type: array, items: {type: string}}
+        to: {type: array, items: {type: string}}
+    ComparedVulnerability:
+      type: object
+      additionalProperties: false
+      required: [key, title, score, kev, change, from, to, running, unproven, alert]
+      properties:
+        key: {type: string}
+        title: {type: string, nullable: true}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        change: {type: string, enum: [introduced, unclear, remaining, fixed]}
+        from: {type: object, nullable: true, required: [verdict, components], additionalProperties: false, properties: {verdict: {type: string, enum: [confirmed, suspected]}, components: {type: array, items: {type: string}}}}
+        to: {type: object, nullable: true, required: [verdict, components], additionalProperties: false, properties: {verdict: {type: string, enum: [confirmed, suspected]}, components: {type: array, items: {type: string}}}}
+        running: {type: array, items: {type: object, required: [environment, build, version, count, status], additionalProperties: false, properties: {environment: {type: string}, build: {type: string}, version: {type: string}, count: {type: integer, nullable: true, minimum: 0, description: 執行個體數，null 表示未回報}, status: {type: string, enum: [running, removal_reported]}}}, description: 正式環境中目前仍受影響的建置}
+        unproven: {type: array, items: {type: string}, description: 正式環境中清冊不足以判定是否受影響的建置}
+        alert: {type: object, nullable: true, required: [id, state], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, state: {type: string}}}
+    Software:
+      type: object
+      additionalProperties: false
+      required: [id, name, package, services, versions, sample, confirmed, suspected, score, kev]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        package: {type: string, nullable: true, description: 套件或產品識別，null 表示清冊只有名稱}
+        services: {type: integer, minimum: 0}
+        versions: {type: integer, minimum: 0}
+        sample: {type: array, items: {type: string}, description: 最多五個版本}
+        confirmed: {type: integer, minimum: 0, description: 已確認影響的漏洞數}
+        suspected: {type: integer, minimum: 0}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+    SoftwareDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, package, services, versions, sample, confirmed, suspected, score, kev, releases, vulnerabilities]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        package: {type: string, nullable: true, description: 套件或產品識別，null 表示清冊只有名稱}
+        services: {type: integer, minimum: 0}
+        versions: {type: integer, minimum: 0}
+        sample: {type: array, items: {type: string}, description: 最多五個版本}
+        confirmed: {type: integer, minimum: 0, description: 已確認影響的漏洞數}
+        suspected: {type: integer, minimum: 0}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        releases: {type: array, items: {type: object, required: [version, services, builds, production, confirmed, suspected], additionalProperties: false, properties: {version: {type: string}, services: {type: integer, minimum: 0}, builds: {type: integer, minimum: 0}, production: {type: integer, minimum: 0, description: 正式環境運行此版本的服務數}, confirmed: {type: integer, minimum: 0}, suspected: {type: integer, minimum: 0}}}, description: 最多 50 個版本}
+        vulnerabilities: {type: array, items: {type: object, required: [key, title, verdict, score, kev, versions, services], additionalProperties: false, properties: {key: {type: string}, title: {type: string, nullable: true}, verdict: {type: string, enum: [confirmed, suspected]}, score: {type: number, nullable: true, minimum: 0, maximum: 10}, kev: {type: boolean}, versions: {type: array, items: {type: string}}, services: {type: integer, minimum: 0}}}, description: 最多 100 筆}
+    Occurrence:
+      type: object
+      additionalProperties: false
+      required: [id, version, category, service, build, sbomId, historical, running, path, parents, risk]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        version: {type: string}
+        category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        build: {type: object, required: [id, name, version], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}}}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        historical: {type: boolean}
+        running: {type: array, items: {$ref: '#/components/schemas/Running'}}
+        path: {type: array, items: {$ref: '#/components/schemas/Step'}, description: 從應用程式起的一條最短路徑，不含元件本身。null 表示清冊未說明由哪個套件引入, nullable: true}
+        parents: {type: integer, minimum: 0}
+        risk: {$ref: '#/components/schemas/ComponentRisk'}
+    Dependency:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, category, leads, children, risk]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        version: {type: string}
+        category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
+        leads: {type: boolean, description: 本身或下層有漏洞}
+        children: {type: integer, minimum: 0}
+        risk: {$ref: '#/components/schemas/ComponentRisk'}
+    ImpactPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Impact'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    ComparedComponentPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ComparedComponent'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    ComparedVulnerabilityPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ComparedVulnerability'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    SoftwarePage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Software'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    OccurrencePage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Occurrence'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    DependencyPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Dependency'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}

@@ -39,7 +39,7 @@ function signOut() {
       <StaleNotice v-if="session.user" :key="'stale' + session.user.id" />
       <LoginPanel v-if="!session.user" />
       <p v-else-if="route.meta.admin && !session.admin">無管理權限。<RouterLink to="/">回到總覽</RouterLink></p>
-      <RouterView v-else :key="session.user.id" />
+      <RouterView v-else :key="session.user.id + route.path" />
     </template>
     <footer><StatusPanel /></footer>
   </main>

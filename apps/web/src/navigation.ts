@@ -1,7 +1,7 @@
 import 'vue-router'
 
 declare module 'vue-router' {
-  interface RouteMeta { section?: string; admin?: boolean }
+  interface RouteMeta { section?: string; list?: string; admin?: boolean }
 }
 export type Section = { id: string; name: string; pages: { to: string; name: string; admin?: boolean }[] }
 
@@ -12,7 +12,7 @@ export const sections: Section[] = [
     { to: '/news', name: '資安新聞' }, { to: '/vulnerabilities', name: '漏洞資料庫' }, { to: '/kev', name: '已知遭利用' },
     { to: '/watchlists', name: '關注清單' }, { to: '/intelligence', name: '原始文件' }, { to: '/sources', name: '情資來源' },
   ] },
-  { id: 'inventory', name: '軟體資產', pages: [{ to: '/services', name: '專案與服務' }] },
+  { id: 'inventory', name: '軟體資產', pages: [{ to: '/services', name: '專案與服務' }, { to: '/components', name: '元件' }] },
   { id: 'alerts', name: '告警與處理', pages: [{ to: '/alerts', name: '告警' }, { to: '/assessments', name: '風險判定' }] },
   { id: 'notifications', name: '通知中心', pages: [{ to: '/notifications', name: '通知' }, { to: '/notification-policies', name: '收件設定' }] },
   { id: 'administration', name: '系統管理', pages: [

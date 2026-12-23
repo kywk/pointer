@@ -49,6 +49,7 @@ func Register(m *http.ServeMux, auth *identity.Server, limit int64) {
 	auth.Route(m, "GET", "sboms/{id}", "member", 0, inventory)
 	auth.Route(m, "GET", "sboms/{id}/components", "member", 0, components)
 	auth.Route(m, "GET", "sboms/{id}/components/{component}", "member", 0, occurrence)
+	auth.Route(m, "GET", "sboms/{id}/dependencies", "member", 0, dependencies)
 	auth.Route(m, "PUT", "builds/{id}/retirement", "member", 8<<10, retire)
 }
 
@@ -259,7 +260,7 @@ func visible(c *identity.Call, kind string, id int64) error {
 }
 
 const componentItem = `jsonb_build_object('id',c.id,'category',c.category,'kind',c.kind,'name',c.name,'version',c.version,
- 'purl',c.purl,'identity',c.identity,'release',c.release,'matchVersion',c.match_version,'depth',c.depth)`
+ 'softwareId',c.software_id,'purl',c.purl,'identity',c.identity,'release',c.release,'matchVersion',c.match_version,'depth',c.depth)`
 
 func components(c *identity.Call) (any, error) {
 	if err := visible(c, "sbom", c.ID()); err != nil {
@@ -268,6 +269,23 @@ func components(c *identity.Call) (any, error) {
 	q := c.Req.URL.Query()
 	return c.Page("SELECT c.id,"+componentItem+` FROM component_occurrence c WHERE c.revision_id=$1 AND ($2='' OR c.category=$2)
  AND ($3='' OR strpos(lower(c.name||' '||coalesce(c.purl,'')),lower($3))>0)`, c.ID(), q.Get("category"), strings.TrimSpace(q.Get("q")))
+}
+
+// dependencies lists what one component brings in, or what the application
+// itself does. Branches that lead to a hit come first.
+func dependencies(c *identity.Call) (any, error) {
+	if err := visible(c, "sbom", c.ID()); err != nil {
+		return nil, err
+	}
+	q := c.Req.URL.Query()
+	return c.Ordered(`WITH RECURSIVE leads AS (SELECT component_id AS id FROM assessment WHERE revision_id=$1 AND superseded_at IS NULL AND verdict IN ('confirmed','suspected')
+  UNION SELECT e.parent_id FROM leads l JOIN dependency_edge e ON e.child_id=l.id),
+ level AS (SELECT c.id,c.name,EXISTS(SELECT FROM leads WHERE id=c.id) AS leads FROM component_occurrence p JOIN dependency_edge e ON e.parent_id=p.id JOIN component_occurrence c ON c.id=e.child_id
+  WHERE p.revision_id=$1 AND CASE WHEN $2='' THEN p.category='subject' ELSE p.id::text=$2 END)
+ SELECT id,leads,row_number() OVER (ORDER BY leads DESC,lower(name) COLLATE "C",id) AS place FROM level WHERE leads OR $3=''`,
+		`SELECT jsonb_build_object('id',c.id,'name',c.name,'version',c.version,'category',c.category,'leads',batch.leads,
+  'children',(SELECT count(*) FROM dependency_edge WHERE parent_id=c.id),'risk',component_risk(c.id)) FROM component_occurrence c WHERE c.id=batch.id`,
+		c.ID(), q.Get("parent"), q.Get("risk"))
 }
 
 // Path is the shortest chain from the described application to a component.

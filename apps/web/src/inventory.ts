@@ -9,7 +9,7 @@ export type Sbom = {
   }
 }
 export type Component = {
-  id: number; category: string; kind: string; name: string; version: string; purl: string | null; identity: string
+  id: number; softwareId: number; category: string; kind: string; name: string; version: string; purl: string | null; identity: string
   release: string; matchVersion: string; depth: number | null
 }
 export type Step = { id: number; name: string; version: string }

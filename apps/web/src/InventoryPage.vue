@@ -6,7 +6,8 @@ import { usePaged } from './usePaged'
 import { useTask } from './useTask'
 import { reasonOf, time } from './labels'
 import { categories, coverageStates, sbomStates, type Sbom } from './inventory'
-import type { Service } from './ServicePage.vue'
+import type { Service } from './exposure'
+import ServiceTrail from './ServiceTrail.vue'
 import SbomUpload from './SbomUpload.vue'
 
 const id = Number(useRoute().params.id)
@@ -21,11 +22,12 @@ onMounted(() => {
 </script>
 
 <template>
+  <ServiceTrail :project="service?.project" :service="service" :page="{ to: '/services/' + id + '/sboms', name: '軟體清冊' }" />
   <h1>{{ service ? service.name + ' · ' : '' }}軟體清冊</h1>
   <p v-if="serviceError || error" role="alert">{{ serviceError || error }}</p>
   <SbomUpload v-if="service?.canManage" :service-id="id" @imported="load()" />
   <section v-if="service">
-    <div class="row spread"><h2>歷次清冊</h2><span v-if="page" class="muted">共 {{ page.total }} 份</span></div>
+    <div class="row spread"><h2>歷次清冊</h2><span v-if="page" class="row tags"><span>共 {{ page.total }} 份</span><RouterLink v-if="page.total > 1" :to="'/services/' + id + '/comparison'">比較清冊</RouterLink></span></div>
     <p v-if="page && !page.total">尚未匯入清冊，公司風險尚未評估。</p>
     <article v-for="s in items" :key="s.id" class="record">
       <RouterLink :to="'/sboms/' + s.id"><strong>建置 {{ s.build.name }} · 版本 {{ s.build.version }}</strong></RouterLink>

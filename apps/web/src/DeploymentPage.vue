@@ -4,7 +4,8 @@ import { useRoute } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import type { Environment } from './deployment'
-import type { Service } from './ServicePage.vue'
+import type { Service } from './exposure'
+import ServiceTrail from './ServiceTrail.vue'
 import DeployedEnvironment from './DeployedEnvironment.vue'
 import DeploymentEntry from './DeploymentEntry.vue'
 import DeploymentHistory from './DeploymentHistory.vue'
@@ -29,6 +30,7 @@ onMounted(load)
 </script>
 
 <template>
+  <ServiceTrail :project="service?.project" :service="service" :page="{ to: '/services/' + id + '/deployments', name: '部署狀態' }" />
   <h1>{{ service ? service.name + ' · ' : '' }}部署狀態</h1>
   <p v-if="error" role="alert">{{ error }}</p>
   <section v-if="environments && !environments.length">

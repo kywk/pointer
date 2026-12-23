@@ -2,7 +2,7 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
-import type { Service } from './ServicePage.vue'
+import type { Service } from './exposure'
 
 const { service } = defineProps<{ service?: Service }>()
 const emit = defineEmits<{ saved: []; close: [] }>()

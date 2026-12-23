@@ -5,9 +5,11 @@ import { useSession } from './session'
 import { useTask } from './useTask'
 import { reasonOf, time } from './labels'
 import { categories, coverageStates, gapText, sbomStates, type Sbom } from './inventory'
-import type { Service } from './ServicePage.vue'
+import type { Service } from './exposure'
 import BuildRetirement from './BuildRetirement.vue'
 import ComponentList from './ComponentList.vue'
+import DependencyTree from './DependencyTree.vue'
+import ServiceTrail from './ServiceTrail.vue'
 
 const route = useRoute()
 const session = useSession()
@@ -26,6 +28,7 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
   <template v-if="sbom">
+    <ServiceTrail :project="service?.project" :service="sbom.service" :page="{ to: '/sboms/' + sbom.id, name: '建置 ' + sbom.build.name }" />
     <h1>{{ sbom.service.name }} · 建置 {{ sbom.build.name }}</h1>
     <div class="row tags">
       <span class="tag">{{ sbomStates[sbom.state] }}</span><span v-if="sbom.effective" class="tag">目前有效</span>
@@ -34,6 +37,7 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
       <span>{{ time(sbom.createdAt) }}</span><span>摘要值 <code>{{ sbom.digest.slice(0, 12) }}</code></span>
       <RouterLink :to="'/services/' + sbom.service.id + '/sboms'">歷次清冊</RouterLink>
       <RouterLink v-if="sbom.effective" :to="{ path: '/assessments', query: { sbom: sbom.id } }">風險判定</RouterLink>
+      <RouterLink v-if="sbom.state === 'ready'" :to="{ path: '/services/' + sbom.service.id + '/comparison', query: { to: sbom.id } }">與其他清冊比較</RouterLink>
     </div>
     <p v-if="sbom.errorCode" role="alert">匯入失敗，{{ reasonOf(sbom.errorCode) }}。</p>
     <template v-if="sbom.state === 'ready'">
@@ -46,6 +50,7 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
               <td>{{ c.gaps.map(gapText).join('、') || '無' }}</td></tr></tbody></table>
         </div>
       </section>
+      <DependencyTree :key="sbom.id" :sbom-id="sbom.id" :coverage="sbom.coverage" />
       <ComponentList :key="sbom.id" :sbom-id="sbom.id" />
     </template>
     <BuildRetirement :key="sbom.build.rowVersion" :build="sbom.build" :allowed="!!service?.canDeploy" @saved="load" />

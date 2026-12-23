@@ -3,7 +3,7 @@ import { onMounted, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import { scopes, type Policy } from './notification'
-import type { Service } from './ServicePage.vue'
+import type { Service } from './exposure'
 import PolicyEditor from './PolicyEditor.vue'
 
 const session = useSession()

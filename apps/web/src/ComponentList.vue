@@ -40,7 +40,7 @@ function toggle(item: Component) {
       <div class="row spread">
         <div><strong>{{ item.name }}</strong> {{ item.version || '缺少版本' }}
           <div class="row tags"><span class="tag">{{ categories[item.category] }}</span>
-            <span v-if="item.release">發行版 {{ item.release }}</span><span>{{ coordinate(item) }}</span></div></div>
+            <span v-if="item.release">發行版 {{ item.release }}</span><span>{{ coordinate(item) }}</span><RouterLink v-if="item.category !== 'subject'" :to="'/components/' + item.softwareId">其他使用位置</RouterLink></div></div>
         <button type="button" class="quiet" :aria-expanded="open?.id === item.id" @click="toggle(item)">相依路徑</button>
       </div>
       <DependencyPaths v-if="open?.id === item.id" :paths="open.paths" :parents="open.parents" :component="open" />

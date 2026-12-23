@@ -101,12 +101,12 @@ func articles(c *identity.Call) (any, error) {
 // another name of it. Everybody gets the same answer. What it means inside the
 // company comes from the alerts and assessments, which check the reader.
 func vulnerability(c *identity.Call) (any, error) {
-	key := c.Req.PathValue("key")
-	if isCVE(key) {
-		key = strings.ToUpper(key)
+	id, err := Find(c, c.Req.PathValue("key"))
+	if err != nil {
+		return nil, err
 	}
 	var data json.RawMessage
-	err := c.Row(`WITH v AS (SELECT * FROM vulnerability WHERE merged_into IS NULL AND (key=$1 OR id=(SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$1)) ORDER BY key<>$1 LIMIT 1),
+	err = c.Row(`WITH v AS (SELECT * FROM vulnerability WHERE id=$1),
  part AS (SELECT d.id,d.kind,d.external_id,r.id AS revision,r.title,r.body,r.url,r.published_at,r.modified_at,r.withdrawn,r.origins,r.raw,s.name AS source,s.trust,
    (SELECT coalesce(jsonb_agg(jsonb_build_object('base',base,'cvss',cvss,'vector',vector,'origin',origin,'package',package_key) ORDER BY base DESC,id),'[]') FROM score_revision WHERE revision_id=r.id) AS scores
   FROM v JOIN document_vulnerability l ON l.vulnerability_id=v.id JOIN document d ON d.id=l.document_id JOIN document_revision r ON r.id=d.revision_id JOIN source s ON s.id=d.source_id
@@ -128,6 +128,15 @@ func vulnerability(c *identity.Call) (any, error) {
      FROM part p JOIN document_revision h ON h.document_id=p.id ORDER BY h.id DESC LIMIT 50) x),
  'news',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'source',source,'trust',trust,'publishedAt',published_at,'unconfirmed',unconfirmed) ORDER BY at DESC,id DESC),'[]')
    FROM (SELECT n.* FROM article n WHERE n.id IN (SELECT document_id FROM document_vulnerability WHERE vulnerability_id=v.id) ORDER BY n.at DESC,n.id DESC LIMIT 50) n))
- FROM v`, key).Scan(&data)
+ FROM v`, id).Scan(&data)
 	return data, err
+}
+
+// Find resolves the number of a vulnerability or another name of it.
+func Find(c *identity.Call, key string) (id int64, err error) {
+	if isCVE(key) {
+		key = strings.ToUpper(key)
+	}
+	return id, c.Row(`SELECT id FROM vulnerability WHERE merged_into IS NULL AND (key=$1 OR id=(SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$1))
+ ORDER BY key<>$1 LIMIT 1`, key).Scan(&id)
 }

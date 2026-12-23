@@ -112,6 +112,7 @@ func (s *Server) Register(m *http.ServeMux) {
 	route("POST", "teams", "system", createTeam)
 	route("GET", "projects", "member", projects)
 	route("POST", "projects", "member", createProject)
+	route("GET", "projects/{id}", "member", project)
 	route("GET", "services", "member", services)
 	route("POST", "services", "member", createService)
 	route("GET", "services/{id}", "member", service)
@@ -265,6 +266,36 @@ func (c *Call) Page(selectSQL string, args ...any) (any, error) {
   'items',coalesce(jsonb_agg(item ORDER BY id),'[]'),
   'nextCursor',CASE WHEN (SELECT max(id) FROM visible)>max(id) THEN max(id)::text END)
  FROM batch`, selectSQL, len(args)+1, len(args)+2)
+	var data json.RawMessage
+	err = c.Row(query, append(args, cursor, limit)...).Scan(&data)
+	return data, err
+}
+
+// Ordered pages in an order that the ids query chooses. That query returns
+// authorized rows with an id and a place that counts from 1. Further columns
+// reach the item query through batch. The cursor is the last place shown, so
+// rows may shift while the data changes between pages.
+func (c *Call) Ordered(ids, item string, args ...any) (any, error) {
+	q := c.Req.URL.Query()
+	cursor, limit := int64(0), int64(50)
+	var err error
+	if q.Has("cursor") {
+		if cursor, err = strconv.ParseInt(q.Get("cursor"), 10, 64); err != nil || cursor < 0 {
+			return nil, Invalid
+		}
+	}
+	if q.Has("limit") {
+		if limit, err = strconv.ParseInt(q.Get("limit"), 10, 64); err != nil || limit < 1 || limit > 100 {
+			return nil, Invalid
+		}
+	}
+	query := fmt.Sprintf(`WITH visible AS MATERIALIZED (%s), batch AS (
+  SELECT * FROM visible WHERE place>$%d ORDER BY place LIMIT $%d
+ ) SELECT jsonb_build_object(
+  'total',(SELECT count(*) FROM visible),
+  'items',(SELECT coalesce(jsonb_agg(i.item ORDER BY batch.place),'[]') FROM batch CROSS JOIN LATERAL (%s) i(item)),
+  'nextCursor',(SELECT max(place)::text FROM batch HAVING max(place)<(SELECT max(place) FROM visible)))`,
+		ids, len(args)+1, len(args)+2, item)
 	var data json.RawMessage
 	err = c.Row(query, append(args, cursor, limit)...).Scan(&data)
 	return data, err

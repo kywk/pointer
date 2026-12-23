@@ -63,8 +63,12 @@ func store(ctx context.Context, tx pgx.Tx, revision int64, d *document) error {
 		}
 		return &s
 	}
+	software, err := catalog(ctx, tx, d.components)
+	if err != nil {
+		return err
+	}
 	_, err = tx.CopyFrom(ctx, pgx.Identifier{"component_occurrence"},
-		[]string{"id", "revision_id", "category", "kind", "name", "version", "purl", "identity", "package_key", "product_key", "release", "match_version", "depth"},
+		[]string{"id", "revision_id", "category", "kind", "name", "version", "purl", "identity", "package_key", "product_key", "release", "match_version", "depth", "software_id"},
 		pgx.CopyFromSlice(len(ids), func(i int) ([]any, error) {
 			c := &d.components[i]
 			var depth *int
@@ -72,7 +76,7 @@ func store(ctx context.Context, tx pgx.Tx, revision int64, d *document) error {
 				depth = &c.depth
 			}
 			return []any{ids[i], revision, c.category, c.kind, c.name, c.version, optional(c.purl), c.identity,
-				optional(c.packageKey), optional(c.productKey), c.release, c.matchVersion, depth}, nil
+				optional(c.packageKey), optional(c.productKey), c.release, c.matchVersion, depth, software[c.identity]}, nil
 		}))
 	if err != nil {
 		return err
@@ -82,4 +86,26 @@ func store(ctx context.Context, tx pgx.Tx, revision int64, d *document) error {
 			return []any{ids[d.edges[i][0]], ids[d.edges[i][1]]}, nil
 		}))
 	return err
+}
+
+// catalog finds or adds the software that the components are versions of.
+// Everybody adds in the same order, so parallel imports only wait.
+func catalog(ctx context.Context, tx pgx.Tx, components []component) (map[string]int64, error) {
+	var identities, names []string
+	for _, c := range components {
+		identities, names = append(identities, c.identity), append(names, c.name)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO software(identity,name) SELECT DISTINCT ON (identity) identity,name FROM unnest($1::text[],$2::text[]) c(identity,name)
+ WHERE NOT EXISTS(SELECT FROM software WHERE identity=c.identity) ORDER BY identity ON CONFLICT DO NOTHING`, identities, names); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, "SELECT identity,id FROM software WHERE identity=ANY($1)", identities)
+	if err != nil {
+		return nil, err
+	}
+	ids := map[string]int64{}
+	var identity string
+	var id int64
+	_, err = pgx.ForEachRow(rows, []any{&identity, &id}, func() error { ids[identity] = id; return nil })
+	return ids, err
 }

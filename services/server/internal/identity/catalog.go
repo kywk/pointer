@@ -34,9 +34,28 @@ func createTeam(c *Call) (any, error) {
 	return c.Changed("team.create", id)
 }
 func projects(c *Call) (any, error) {
-	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name,'teamId',team_id)
- FROM project p WHERE $2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=p.team_id)`, c.AccountID, c.Has("security_admin"))
+	return c.Ordered("SELECT p.id,row_number() OVER (ORDER BY lower(p.name) COLLATE \"C\",p.id) AS place FROM project p WHERE "+visibleProject,
+		"SELECT "+projectItem+" FROM project p JOIN team t ON t.id=p.team_id WHERE p.id=batch.id", c.AccountID, c.Has("security_admin"))
 }
+
+func project(c *Call) (any, error) {
+	var data json.RawMessage
+	err := c.Row("SELECT "+projectItem+" FROM project p JOIN team t ON t.id=p.team_id WHERE p.id=$3 AND "+visibleProject,
+		c.AccountID, c.Has("security_admin"), c.ID()).Scan(&data)
+	return data, err
+}
+
+// A team that helps with one service sees its project too, but only that
+// service in it. The figures follow the same rule.
+const visibleProject = `($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=p.team_id)
+ OR EXISTS(SELECT FROM service s JOIN service_grant g ON g.service_id=s.id JOIN membership m ON m.team_id=g.team_id WHERE s.project_id=p.id AND m.account_id=$1))`
+
+const projectItem = `jsonb_build_object('id',p.id,'name',p.name,'teamId',p.team_id,'team',jsonb_build_object('id',t.id,'name',t.name),
+ 'services',(SELECT count(*) FROM visible_services($1) s WHERE s.project_id=p.id),
+ 'alerts',(SELECT ` + alertCounts + ` FROM alert a JOIN visible_services($1) s ON s.id=a.service_id WHERE s.project_id=p.id AND a.closed_at IS NULL))`
+
+const alertCounts = `jsonb_build_object('immediate',count(*) FILTER (WHERE a.urgency='immediate'),'other',count(*) FILTER (WHERE a.urgency<>'immediate'))`
+
 func (c *Call) owner(team int64) error {
 	var role string
 	err := c.Row("SELECT role FROM membership WHERE account_id=$1 AND team_id=$2", c.AccountID, team).Scan(&role)
@@ -95,18 +114,25 @@ func createService(c *Call) (any, error) {
 	return c.Changed("service.create", id)
 }
 
-const serviceSelect = `SELECT id,jsonb_build_object('id',id,'name',name,'projectId',project_id,
- 'ownerId',owner_id,'version',version,'canManage',can_manage,'canDeploy',can_deploy,'canWork',can_work)
- FROM visible_services($1)`
+// Running lists what production may still execute. Null means that nobody ever
+// reported a production environment. Without an inventory, no alert is no proof.
+const serviceItem = `jsonb_build_object('id',s.id,'name',s.name,'projectId',s.project_id,
+ 'ownerId',s.owner_id,'version',s.version,'canManage',s.can_manage,'canDeploy',s.can_deploy,'canWork',s.can_work,
+ 'project',jsonb_build_object('id',p.id,'name',p.name),'team',CASE WHEN t.id IS NOT NULL THEN jsonb_build_object('id',t.id,'name',t.name) END,
+ 'alerts',(SELECT ` + alertCounts + ` FROM alert a WHERE a.service_id=s.id AND a.closed_at IS NULL),
+ 'assessed',EXISTS(SELECT FROM build WHERE service_id=s.id AND revision_id IS NOT NULL),
+ 'running',(SELECT coalesce(jsonb_agg(DISTINCT coalesce(b.version,d.build_name)) FILTER (WHERE d.build_name IS NOT NULL),'[]') FROM environment e LEFT JOIN deployed_version d ON d.environment_id=e.id
+   LEFT JOIN build b ON b.service_id=s.id AND b.name=d.build_name WHERE e.service_id=s.id AND e.production HAVING count(*)>0))`
+const serviceTables = ` FROM visible_services($1) s JOIN project p ON p.id=s.project_id LEFT JOIN team t ON t.id=s.owner_id `
 
 func services(c *Call) (any, error) {
-	search := strings.TrimSpace(c.Req.URL.Query().Get("q"))
-	return c.Page(serviceSelect+" WHERE strpos(lower(name),lower($2))>0", c.AccountID, search)
+	q := c.Req.URL.Query()
+	return c.Ordered(`SELECT id,row_number() OVER (ORDER BY lower(name) COLLATE "C",id) AS place FROM visible_services($1) WHERE strpos(lower(name),lower($2))>0 AND ($3='' OR project_id::text=$3)`,
+		"SELECT "+serviceItem+serviceTables+"WHERE s.id=batch.id", c.AccountID, strings.TrimSpace(q.Get("q")), q.Get("project"))
 }
 func service(c *Call) (any, error) {
-	var id int64
 	var data json.RawMessage
-	err := c.Row(serviceSelect+" WHERE id=$2", c.AccountID, c.ID()).Scan(&id, &data)
+	err := c.Row("SELECT "+serviceItem+serviceTables+"WHERE s.id=$2", c.AccountID, c.ID()).Scan(&data)
 	return data, err
 }
 

@@ -48,7 +48,11 @@
 | T09 | `GET /overview` | 依角色排列的首頁。告警、清冊與進度只含獲授權服務 |
 | T09 | `GET /articles`、`GET /vulnerabilities`、`GET /vulnerabilities/{key}` | 新聞、漏洞與 KEV 清單，以 CVE 編號或別名開啟詳情。所有成員看到相同內容 |
 | T09 | `/watchlists`、`/watchlists/{id}` | 個人與團隊關注清單。以 `watchlist` 參數篩選上列兩份清單 |
-| T10 | `GET /vulnerabilities/{id}/impact`、`GET /components`、`GET /sboms/{id}/dependencies`、`GET /services/{id}/comparison` | 獲授權的內部影響、元件與相依圖、同服務清冊比較 |
+| T10 | `GET /vulnerabilities/{key}/impact` | 漏洞命中的獲授權服務，含告警、運行版本、受影響元件與引入路徑 |
+| T10 | `GET /components`、`GET /components/{id}`、`GET /components/{id}/occurrences` | 跨服務彙整的元件、版本、漏洞與使用位置 |
+| T10 | `GET /sboms/{id}/dependencies` | 逐層讀取相依樹，可只列通往漏洞的分支 |
+| T10 | `GET /services/{id}/comparison`、`/comparison/components`、`/comparison/vulnerabilities` | 比較同一服務的任意兩份清冊 |
+| T10 | `GET /services/{id}/trend`、`GET /projects/{id}` | 各建置的漏洞數、八週告警變化，以及專案的風險摘要 |
 | T11 | `/admin/ai`、`GET /articles/{id}/digest` | 選擇已核准的供應端，讀取生成來源、引用與公開摘要 |
 | T12 | `POST /intelligence/imports`、`GET /intelligence/imports/{id}` | 匯入帶清單及簽章的離線情資包，查詢結果及資料涵蓋時間 |
 | T13 | `GET /recovery/deliveries`、`POST /recovery/deliveries/{id}/decisions` | 管理者核對還原後待確認的舊通知，附理由與證據決定略過或補送 |
@@ -149,6 +153,20 @@
 - **關注通知**　每 5 分鐘檢查一次，以 `watch` 通知，只在站內顯示。送出後一小時內的新情資合併為下一則。已通知的漏洞僅在升至更高等級或列入 KEV 時再次通知。
 - **首頁**　資安管理者看到全公司的重大與已遭利用告警、各團隊未修復統計、即將到期的接受風險及來源狀態。其他成員看到所屬服務的待辦、相關情資、待升級元件、修復進度與清冊完整度。`inventory.assessed` 為 false 時表示可查看的服務都沒有清冊，畫面顯示「公司風險尚未評估」。
 - **待升級元件**　由未結案告警彙整。`target` 是可修補全部已知修補漏洞的最早版本，`unfixed` 是尚無修補版本的漏洞數。
+
+### 服務影響、清冊比較與元件
+
+所有查詢先限定讀者可查看的服務，再計算數量與排序。協作團隊看得到獲授權服務所屬的專案名稱，但專案內的服務數與告警數只計入獲授權者。
+
+- **漏洞影響**　列出目前命中或曾經開案的服務，正式環境有未結告警者在前。已結案的服務繼續列出，方便查閱修復證據。運行版本的 `verdict` 為 `none` 時表示清冊已比對且未命中，`unknown` 表示沒有可用的比對結果，不能視為安全。
+- **引入路徑**　`path` 是從應用程式起的一條最短路徑，`parents` 是直接上層的數量。清冊沒有相依關係時 `path` 為 null，畫面顯示「相依資料不足」。
+- **清冊比較**　`from` 與 `to` 可為同一服務的任意兩份清冊，不必相鄰，也不限新舊順序。元件以套件識別對應，因此升級列為 `changed`，不會列成移除與新增。
+- **漏洞差異**　`fixed` 表示基準命中、對象已比對且未命中。對象未列出該類元件或尚未比對時，列為 `unclear`，反向比較時同理。
+- **修復與部署分開**　`fixed` 只說明清冊。`running` 列出正式環境目前仍受影響的建置，`unproven` 列出清冊不足以判定的建置。兩者皆空且環境為 `confirmed` 時，才能說明最新完整快照沒有受影響版本。告警仍須由人驗證結案。
+- **已被取代的清冊**　`judged` 為 `frozen`，表示判定停在被取代的當時，不再隨情資更新。
+- **趨勢**　最近 12 個建置一律以現有情資判定，可直接比較。新公布的漏洞因此也會計入舊建置。
+- **元件**　涵蓋所有建置的有效清冊，包含已不再部署的建置。`production` 另外標示正式環境運行中的服務數。
+- **排序與分頁**　上列清單、`/projects` 與 `/services` 依名稱或風險排序，`nextCursor` 是位置而非編號。翻頁期間資料異動時，項目可能重複或略過。
 
 ### AI 與離線 CLI
 

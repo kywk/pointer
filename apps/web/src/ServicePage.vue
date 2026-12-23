@@ -1,34 +1,40 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
-import { useSession, type Named, type Page } from './session'
+import { onMounted, shallowRef } from 'vue'
+import { useSession, type Named } from './session'
+import { usePaged } from './usePaged'
 import { useTask } from './useTask'
+import type { Project, Service } from './exposure'
+import RiskSummary from './RiskSummary.vue'
 import ServiceEditor from './ServiceEditor.vue'
+import ServiceLines from './ServiceLines.vue'
 
-export type Service = Named & { projectId: number; ownerId: number; version: number; canManage: boolean; canDeploy: boolean; canWork: boolean }
 const session = useSession()
-const { run, busy, error } = useTask()
-const result = shallowRef<Page<Service>>()
-const references = shallowRef<(Named & {url: string})[]>([])
+const { page, items, busy, error, load, more } = usePaged<Service>('services')
+const projects = usePaged<Project>('projects', 10)
+const { run, error: referenceError } = useTask()
+const references = shallowRef<(Named & { url: string })[]>([])
 const query = shallowRef('')
 const applied = shallowRef('')
 const editing = shallowRef<Service>()
 const adding = shallowRef(false)
-const services = computed(() => result.value?.items ?? [])
 
-function load(more = false) {
-  run(async () => {
-    editing.value = undefined
-    adding.value = false
-    if (!more) applied.value = query.value
-    const params = new URLSearchParams({ q: applied.value, limit: '20' })
-    if (more && result.value?.nextCursor) params.set('cursor', result.value.nextCursor)
-    const page = await session.api<Page<Service>>('services?' + params)
-    if (more) page.items = [...services.value, ...page.items]
-    result.value = page
-    if (!references.value.length) references.value = await session.list('public/references')
-  })
+function search() {
+  applied.value = query.value
+  close()
+  return load({ q: applied.value })
 }
-onMounted(() => load())
+function close() {
+  editing.value = undefined
+  adding.value = false
+}
+function saved() {
+  search()
+  projects.load()
+}
+onMounted(() => {
+  saved()
+  run(async () => { references.value = await session.list('public/references') })
+})
 </script>
 
 <template>
@@ -36,31 +42,34 @@ onMounted(() => load())
     <h1>專案與服務</h1>
     <button v-if="session.owners.length" @click="adding = true; editing = undefined">新增專案或服務</button>
   </div>
-  <p v-if="error" role="alert">{{ error }}</p>
-  <ServiceEditor v-if="editing || adding" :key="editing?.id" :service="editing"
-    @saved="load()" @close="editing = undefined; adding = false" />
+  <p v-if="error || projects.error.value || referenceError" role="alert">{{ error || projects.error.value || referenceError }}</p>
+  <ServiceEditor v-if="editing || adding" :key="editing?.id" :service="editing" @saved="saved" @close="close" />
   <section>
-    <form class="row" @submit.prevent="load()">
+    <h2>服務</h2>
+    <form class="row search" @submit.prevent="search">
       <input v-model.trim="query" type="search" aria-label="搜尋服務" placeholder="輸入服務名稱" />
       <button :disabled="busy">搜尋</button>
-      <span v-if="result" class="muted">共 {{ result.total }} 個服務</span>
+      <span v-if="page" class="muted" role="status">共 {{ page.total }} 個服務</span>
     </form>
-    <p v-if="result && !result.total">{{ applied ? '找不到符合的服務。' : '尚無獲授權的服務。' }}</p>
-    <div v-for="service in services" :key="service.id" class="record row spread">
-      <div>
-        <strong>{{ service.name }}</strong> <small>#{{ service.id }}</small>
-        <div class="muted">主要團隊 {{ service.ownerId ? '#' + service.ownerId : '未指定' }} · 專案 #{{ service.projectId }}</div>
-      </div>
-      <span>{{ service.canManage ? '主要負責' : service.canWork ? '可處理' : '唯讀' }}</span>
-      <RouterLink :to="'/services/' + service.id + '/sboms'">軟體清冊</RouterLink>
-      <RouterLink :to="'/services/' + service.id + '/deployments'">部署狀態</RouterLink>
-      <RouterLink :to="{ path: '/alerts', query: { service: service.id } }">告警</RouterLink>
-      <RouterLink :to="{ path: '/assessments', query: { service: service.id } }">風險判定</RouterLink>
-      <button v-if="service.canManage" class="quiet" @click="editing = service; adding = false">協作授權</button>
-    </div>
-    <button v-if="result?.nextCursor" class="quiet" :disabled="busy" @click="load(true)">載入更多</button>
+    <p v-if="page && !page.total">{{ applied ? '找不到符合的服務。' : '尚無獲授權的服務。' }}</p>
+    <ServiceLines :services="items">
+      <template #actions="{ service }"><button v-if="service.canManage" class="quiet" :aria-label="service.name + ' 的協作授權'" @click="editing = service; adding = false">協作授權</button></template>
+    </ServiceLines>
+    <button v-if="page?.nextCursor" class="quiet" :disabled="busy" @click="more">載入更多</button>
+  </section>
+  <section v-if="projects.page.value?.total">
+    <h2>專案</h2>
+    <article v-for="p in projects.items.value" :key="p.id" class="record">
+      <RouterLink :to="'/projects/' + p.id"><strong>{{ p.name }}</strong></RouterLink>
+      <div class="row tags"><RiskSummary v-if="p.services" :alerts="p.alerts" /><span>{{ p.services }} 個可查看的服務</span><span>{{ p.team.name }}</span></div>
+    </article>
+    <button v-if="projects.page.value.nextCursor" class="quiet" :disabled="projects.busy.value" @click="projects.more">載入更多專案</button>
   </section>
   <aside class="row"><span class="muted">公開資料來源</span>
     <a v-for="link in references" :key="link.id" :href="link.url" target="_blank" rel="noreferrer">{{ link.name }} ↗</a>
   </aside>
 </template>
+
+<style scoped>
+.search { margin-top: 1rem; }
+</style>

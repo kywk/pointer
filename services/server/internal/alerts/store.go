@@ -155,13 +155,7 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 	}
 	builds, err := collect(ctx, tx, func(r pgx.Rows, b *build) error {
 		return r.Scan(&b.ID, &b.Service, &b.Name, &b.Exempt, &b.Retired, &b.Matched, &b.Missing)
-	}, `WITH unlisted AS (SELECT a.revision_id,a.category,a.reason FROM build b JOIN assessment a ON a.revision_id=b.revision_id
-  WHERE b.id=ANY($1) AND a.superseded_at IS NULL AND a.vulnerability_id IS NULL AND a.component_id IS NULL)
- SELECT b.id,b.service_id,b.name,b.historical AND b.retired_at IS NOT NULL,b.retired_at IS NOT NULL,r.matched_at IS NOT NULL,
- coalesce((SELECT array_agg(category) FROM unlisted WHERE revision_id=b.revision_id AND reason='not_listed'),'{}')||
- CASE WHEN EXISTS(SELECT FROM unlisted WHERE revision_id=b.revision_id AND reason='no_dependency_graph')
-  AND NOT EXISTS(SELECT FROM component_occurrence WHERE revision_id=b.revision_id AND category='unlinked')
-  THEN '{direct,indirect,unlinked}'::text[] ELSE '{}' END
+	}, `SELECT b.id,b.service_id,b.name,b.historical AND b.retired_at IS NOT NULL,b.retired_at IS NOT NULL,r.matched_at IS NOT NULL,missing_classes(b.revision_id)
  FROM build b LEFT JOIN sbom_revision r ON r.id=b.revision_id WHERE b.id=ANY($1)`, slices.AppendSeq([]int64{}, maps.Keys(relevant)))
 	for _, b := range builds {
 		f.builds[b.ID] = b

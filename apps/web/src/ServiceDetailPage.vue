@@ -1,0 +1,65 @@
+<script setup lang="ts">
+import { onMounted, shallowRef } from 'vue'
+import { useRoute } from 'vue-router'
+import { useSession, type Page } from './session'
+import { useTask } from './useTask'
+import { states, type AlertItem } from './alert'
+import { vulnerabilityPath } from './reading'
+import type { Environment } from './deployment'
+import type { Service } from './exposure'
+import type { Sbom } from './inventory'
+import DeployedEnvironment from './DeployedEnvironment.vue'
+import InventoryCoverage from './InventoryCoverage.vue'
+import RiskSummary from './RiskSummary.vue'
+import ServiceTrail from './ServiceTrail.vue'
+import ServiceTrend from './ServiceTrend.vue'
+
+const id = Number(useRoute().params.id)
+const session = useSession()
+const { run, error } = useTask()
+const service = shallowRef<Service>()
+const facts = shallowRef<{ environments: Environment[]; sboms: Page<Sbom>; alerts: Page<AlertItem> }>()
+onMounted(() => run(async () => {
+  const path = 'services/' + id
+  service.value = await session.api(path)
+  const [deployed, sboms, alerts] = await Promise.all([session.api<{ items: Environment[] }>(path + '/deployments'),
+    session.api<Page<Sbom>>(path + '/sboms?limit=20'), session.api<Page<AlertItem>>('alerts?state=active&limit=5&service=' + id)])
+  facts.value = { environments: deployed.items, sboms, alerts }
+}))
+</script>
+
+<template>
+  <p v-if="error" role="alert">{{ error }}</p>
+  <template v-if="service">
+    <ServiceTrail :project="service.project" :service="service" />
+    <h1>{{ service.name }}</h1>
+    <div class="row tags"><RiskSummary :alerts="service.alerts" :assessed="service.assessed" /><span>{{ service.team ? '主要團隊 ' + service.team.name : '尚未指定主要團隊' }}</span></div>
+    <div class="row links">
+      <RouterLink :to="'/services/' + id + '/sboms'">軟體清冊</RouterLink>
+      <RouterLink :to="'/services/' + id + '/comparison'">比較清冊</RouterLink>
+      <RouterLink :to="'/services/' + id + '/deployments'">部署狀態</RouterLink>
+      <RouterLink :to="{ path: '/assessments', query: { service: id } }">風險判定</RouterLink>
+    </div>
+    <template v-if="facts">
+      <section>
+        <div class="row spread"><h2>未結告警</h2><RouterLink :to="{ path: '/alerts', query: { service: id } }">全部告警</RouterLink></div>
+        <p v-if="!facts.alerts.total">{{ service.assessed ? '目前沒有未結告警。' : '尚未匯入清冊，風險尚未評估。' }}</p>
+        <article v-for="a in facts.alerts.items" :key="a.id" class="record">
+          <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }}</strong></RouterLink>
+          <div class="row tags"><span class="tag" :class="{ alarm: a.urgency === 'immediate' }">{{ states[a.state] }}</span><span v-if="a.score !== null">CVSS {{ a.score.toFixed(1) }}</span>
+            <span>{{ a.environment ? a.environment.name : '建置版本預警' }}</span><span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span>
+            <RouterLink :to="vulnerabilityPath(a.vulnerability.key)">漏洞說明</RouterLink></div>
+        </article>
+        <p v-if="facts.alerts.total > facts.alerts.items.length" class="muted">共 {{ facts.alerts.total }} 筆未結告警。</p>
+      </section>
+      <section v-if="!facts.environments.length"><h2>部署</h2><p>尚無部署紀錄，這個服務在哪裡運行仍屬未知。</p></section>
+      <DeployedEnvironment v-for="e in facts.environments" :key="e.id" :environment="e" />
+      <InventoryCoverage :sboms="facts.sboms" />
+    </template>
+    <ServiceTrend :service-id="id" />
+  </template>
+</template>
+
+<style scoped>
+.links { margin-top: .8rem; gap: .3rem 1.2rem; }
+</style>
