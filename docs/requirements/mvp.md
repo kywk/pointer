@@ -31,7 +31,7 @@ System Admin 與 Security Admin 均須完成多因素驗證。重要設定異動
 | [CISA KEV](https://github.com/cisagov/kev-data) | 追蹤已知遭利用的漏洞 | 30 分鐘 |
 | [OSV](https://google.github.io/osv.dev/data/) | 比對開源套件與受影響版本 | 2 小時 |
 | Spring、Oracle、Node.js 等原廠公告 | 核對受影響產品及修補資訊 | 1 小時 |
-| The Hacker News、BleepingComputer、TWCERT/CC 等 | 掌握新興威脅與事件 | 1 小時 |
+| The Hacker News、TWCERT/CC 等。BleepingComputer 拒絕程式連線，維持停用 | 掌握新興威脅與事件 | 1 小時 |
 
 離線環境驗證並匯入由 `pointer-cli` 產生的[完整或增量情資包](../adr/0008-offline-intelligence-import.md)。三種[連線模式](../architecture/overview.md)均在內網比對，避免將公司的套件清單逐筆送往外部查詢。
 
