@@ -1,0 +1,10 @@
+# Test fixture only. Provisioned before starting the base stack.
+services:
+  independent:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: fixture
+      POSTGRES_USER: fixture
+      POSTGRES_PASSWORD: ${PGPASSWORD}
+    volumes:
+      - ${PGDATA_DIR}:/var/lib/postgresql/data

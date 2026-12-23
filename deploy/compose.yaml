@@ -1,0 +1,45 @@
+x-server: &server
+  image: pointer-server:${VERSION:?set VERSION}
+  build:
+    context: ../services/server
+    args:
+      VERSION: ${VERSION}
+  environment:
+    PGHOST: ${PGHOST:-db}
+    PGPORT: ${PGPORT:-5432}
+    PGDATABASE: ${PGDATABASE:-pointer}
+    PGUSER: ${PGUSER:-pointer}
+    PGPASSWORD: ${PGPASSWORD:?set PGPASSWORD}
+    PGSSLMODE: ${PGSSLMODE:-disable}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+services:
+  migrate:
+    image: flyway/flyway:13.13.0
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://${PGHOST:-db}:${PGPORT:-5432}/${PGDATABASE:-pointer}?sslmode=${PGSSLMODE:-disable}
+      FLYWAY_USER: ${PGUSER:-pointer}
+      FLYWAY_PASSWORD: ${PGPASSWORD}
+      FLYWAY_CONNECT_RETRIES: 10
+    volumes:
+      - ../db/migrations:/flyway/sql:ro
+  api:
+    <<: *server
+    command: [all]
+  web:
+    image: pointer-web:${VERSION}
+    build:
+      context: ../apps/web
+      args:
+        VERSION: ${VERSION}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ${TLS_DIR:?set TLS_DIR}:/tls:ro
+    depends_on: [api]
+  worker:
+    <<: *server
+    profiles: [split]
+    command: [worker]

@@ -1,0 +1,5 @@
+services:
+  api:
+    command: [api]
+  worker:
+    profiles: !reset []

@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+node_modules/
+dist/
+.DS_Store
+__pycache__/

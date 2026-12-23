@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-pointer}
+      POSTGRES_USER: ${PGUSER:-pointer}
+      POSTGRES_PASSWORD: ${PGPASSWORD}
+    volumes:
+      - ${PGDATA_DIR:?set PGDATA_DIR}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    depends_on:
+      db:
+        condition: service_healthy

@@ -1,0 +1,6 @@
+:root { font: 16px/1.55 system-ui, sans-serif; color: #132842; background: #f4f7fa; }
+body { margin: 0; }
+header { background: #122944; color: white; padding: 1rem 5vw; }
+header strong { font-size: 1.4rem; margin-right: 1rem; }
+main { width: min(90vw, 70rem); margin: 3rem auto; }
+button { cursor: pointer; color: white; background: #155fbe; border: 0; border-radius: .4rem; padding: .6rem 1rem; font: inherit; }

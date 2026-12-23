@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: Pointer
+  version: 1.0.0
+paths:
+  /health/live:
+    get:
+      summary: 程序可以回應
+      responses:
+        '200':
+          description: 存活
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: {type: string, enum: [live]}
+  /health/ready:
+    get:
+      summary: PostgreSQL 與必要遷移已就緒
+      responses:
+        '200':
+          description: 就緒
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: {type: string, enum: [ready]}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/status:
+    get:
+      summary: 網站核對 API 狀態與發布版次
+      responses:
+        '200':
+          description: 可使用
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, version]
+                properties:
+                  status: {type: string, enum: [ready]}
+                  version: {type: string, example: m1}
+        '503': {$ref: '#/components/responses/Unavailable'}
+components:
+  responses:
+    Unavailable:
+      description: 必要相依尚未就緒
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      required: [code, message, requestId]
+      additionalProperties: false
+      properties:
+        code: {type: string}
+        message: {type: string}
+        requestId: {type: string}

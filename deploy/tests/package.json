@@ -1,0 +1,9 @@
+{
+  "name": "pointer-checks",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "^12.1.0",
+    "playwright-core": "^1.58.0"
+  }
+}
