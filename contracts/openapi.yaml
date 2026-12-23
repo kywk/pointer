@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.1.0
+  version: 1.2.0
 paths:
   /health/live:
     get:
@@ -469,6 +469,191 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Allowed'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/jobs/{id}:
+    get:
+      summary: 查閱獲授權範圍內的背景工作，範圍外一律 404
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sources:
+    get:
+      summary: 企業成員共用的來源清單與更新狀態
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: overdue, schema: {type: boolean}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourcePage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 系統管理者新增來源，一律從 C 級開始
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateSource'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sources/{id}:
+    put:
+      summary: 調整排程或停用，網址建立後固定
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateSource'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sources/{id}/runs:
+    get:
+      summary: 由新到舊的更新紀錄
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RunPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sources/{id}/sync:
+    post:
+      summary: 立即更新，已有進行中工作時回傳該工作
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '202':
+          description: 已接受，依 Location 查詢工作
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Accepted'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sources/{id}/trust-reviews:
+    post:
+      summary: 管理者申請調整信任等級，每個來源至多一筆待審
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TrustRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/trust-reviews:
+    get:
+      summary: 管理者查閱等級申請
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: state, schema: {type: string, enum: [pending, approved, rejected]}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrustReviewPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/trust-reviews/{id}:
+    put:
+      summary: 資安管理者核准或駁回，核准後重新比對該來源的漏洞
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TrustDecision'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/documents:
+    get:
+      summary: 全文搜尋公開情資，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: q, schema: {type: string, maxLength: 200}}
+        - {in: query, name: kind, schema: {type: string, enum: [vulnerability, kev, article]}}
+        - {in: query, name: source, schema: {type: integer}}
+        - {in: query, name: vulnerability, schema: {type: string}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/documents/{id}:
+    get:
+      summary: 情資內文、修訂與評分歷程、引用的原始公告
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentDetail'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -480,6 +665,7 @@ components:
     Limit: {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
     Origin: {in: header, name: Origin, required: true, schema: {type: string}}
     CSRF: {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+    Idempotency: {in: header, name: Idempotency-Key, required: true, schema: {type: string, minLength: 8, maxLength: 200}, description: 同鍵同內容回傳既有工作，同鍵不同內容回 409}
     Code: {in: query, name: code, required: true, schema: {type: string}}
     State: {in: query, name: state, required: true, schema: {type: string}}
   responses:
@@ -779,3 +965,226 @@ components:
         items: {type: array, items: {$ref: '#/components/schemas/Reference'}}
         total: {type: integer}
         nextCursor: {type: string, nullable: true}
+    Accepted:
+      type: object
+      additionalProperties: false
+      required: [jobId]
+      properties:
+        jobId: {type: integer, format: int64, minimum: 1}
+        sbomId: {type: integer, format: int64, minimum: 1}
+    Job:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, sourceId, serviceId, attempts, createdAt, startedAt, finishedAt, result, errorCode]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [source.sync, sbom.import, match]}
+        state: {type: string, enum: [queued, running, succeeded, partial, failed]}
+        sourceId: {type: integer, nullable: true}
+        serviceId: {type: integer, nullable: true}
+        attempts: {type: integer}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time, nullable: true}
+        finishedAt: {type: string, format: date-time, nullable: true}
+        result: {type: object, nullable: true}
+        errorCode: {type: string, nullable: true}
+    Run:
+      type: object
+      additionalProperties: false
+      required: [id, state, startedAt, finishedAt, added, revised, unchanged, rejected, rejectedIds, errorCode]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        state: {type: string, enum: [running, succeeded, partial, failed]}
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time, nullable: true}
+        added: {type: integer}
+        revised: {type: integer}
+        unchanged: {type: integer}
+        rejected: {type: integer}
+        rejectedIds: {type: array, items: {type: string}}
+        errorCode: {type: string, nullable: true}
+    RunPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Run'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    Source:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, url, redirectHosts, trust, enabled, intervalMinutes, version, overdue, nextRun, lastAttempt, lastSuccess, coveredFrom, coveredTo, failures, progress, lastRun, pendingReview]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        kind: {type: string, enum: [cve, nvd, kev, osv, feed]}
+        url: {type: string}
+        redirectHosts: {type: array, items: {type: string}}
+        trust: {type: string, enum: [A, B, C]}
+        enabled: {type: boolean}
+        intervalMinutes: {type: integer}
+        version: {type: integer, format: int64, minimum: 1}
+        overdue: {type: boolean}
+        nextRun: {type: string, format: date-time, nullable: true}
+        lastAttempt: {type: string, format: date-time, nullable: true}
+        lastSuccess: {type: string, format: date-time, nullable: true}
+        coveredFrom: {type: string, format: date-time, nullable: true}
+        coveredTo: {type: string, format: date-time, nullable: true}
+        failures: {type: integer}
+        progress: {type: object, nullable: true, required: [done, total], properties: {done: {type: integer}, total: {type: integer}}}
+        lastRun: {nullable: true, allOf: [{$ref: '#/components/schemas/Run'}]}
+        pendingReview: {type: integer, nullable: true}
+    SourcePage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Source'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    CreateSource:
+      type: object
+      additionalProperties: false
+      required: [name, kind, url, intervalMinutes]
+      properties:
+        name: {type: string}
+        kind: {type: string, enum: [cve, nvd, kev, osv, feed]}
+        url: {type: string, pattern: '^https://'}
+        intervalMinutes: {type: integer, minimum: 5, maximum: 10080}
+        redirectHosts: {type: array, maxItems: 5, items: {type: string}}
+    UpdateSource:
+      type: object
+      additionalProperties: false
+      required: [version, enabled, intervalMinutes]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        enabled: {type: boolean}
+        intervalMinutes: {type: integer, minimum: 5, maximum: 10080}
+    TrustRequest:
+      type: object
+      additionalProperties: false
+      required: [level, reason]
+      properties:
+        level: {type: string, enum: [A, B, C]}
+        reason: {type: string}
+    TrustReview:
+      type: object
+      additionalProperties: false
+      required: [id, sourceId, sourceName, url, currentLevel, level, reason, state, requestedBy, requestedAt, note, decidedBy, decidedAt]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        sourceId: {type: integer, format: int64, minimum: 1}
+        sourceName: {type: string}
+        url: {type: string}
+        currentLevel: {type: string, enum: [A, B, C]}
+        level: {type: string, enum: [A, B, C]}
+        reason: {type: string}
+        state: {type: string, enum: [pending, approved, rejected]}
+        requestedBy: {type: integer, format: int64, minimum: 1}
+        requestedAt: {type: string, format: date-time}
+        note: {type: string, nullable: true}
+        decidedBy: {type: integer, nullable: true}
+        decidedAt: {type: string, format: date-time, nullable: true}
+    TrustReviewPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/TrustReview'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    TrustDecision:
+      type: object
+      additionalProperties: false
+      required: [approve]
+      properties:
+        approve: {type: boolean}
+        note: {type: string}
+    Origin:
+      type: object
+      additionalProperties: false
+      required: [id, name, trust]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        trust: {type: string, enum: [A, B, C]}
+    Document:
+      type: object
+      additionalProperties: false
+      required: [id, kind, externalId, title, excerpt, url, publishedAt, modifiedAt, withdrawn, source, vulnerabilities, score]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [vulnerability, kev, article]}
+        externalId: {type: string}
+        title: {type: string}
+        excerpt: {type: string}
+        url: {type: string}
+        publishedAt: {type: string, format: date-time, nullable: true}
+        modifiedAt: {type: string, format: date-time, nullable: true}
+        withdrawn: {type: boolean}
+        source: {$ref: '#/components/schemas/Origin'}
+        vulnerabilities: {type: array, items: {type: string}}
+        score: {type: number, nullable: true}
+    DocumentPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Document'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    Span:
+      type: object
+      description: exact 單獨成立。from、through 含端點，after、before 不含端點，省略代表無界限。
+      additionalProperties: false
+      required: [status]
+      properties:
+        exact: {type: string}
+        from: {type: string}
+        after: {type: string}
+        before: {type: string}
+        through: {type: string}
+        status: {type: string, enum: [affected, unaffected]}
+    Score:
+      type: object
+      additionalProperties: false
+      required: [base, cvss, vector, origin, package]
+      properties:
+        base: {type: number}
+        cvss: {type: string}
+        vector: {type: string}
+        origin: {type: string}
+        package: {type: string, nullable: true}
+    Revision:
+      type: object
+      additionalProperties: false
+      required: [id, digest, modifiedAt, fetchedAt, withdrawn, current, scores]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        digest: {type: string}
+        modifiedAt: {type: string, format: date-time, nullable: true}
+        fetchedAt: {type: string, format: date-time}
+        withdrawn: {type: boolean}
+        current: {type: boolean}
+        scores: {type: array, items: {$ref: '#/components/schemas/Score'}}
+    DocumentDetail:
+      type: object
+      additionalProperties: false
+      required: [id, kind, externalId, title, body, url, publishedAt, modifiedAt, withdrawn, origins, source, vulnerabilities, affected, revisions, related]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [vulnerability, kev, article]}
+        externalId: {type: string}
+        title: {type: string}
+        body: {type: string, description: 已移除標記的純文字}
+        url: {type: string}
+        publishedAt: {type: string, format: date-time, nullable: true}
+        modifiedAt: {type: string, format: date-time, nullable: true}
+        withdrawn: {type: boolean}
+        origins: {type: array, items: {type: string}}
+        source: {$ref: '#/components/schemas/Origin'}
+        vulnerabilities: {type: array, items: {type: object, required: [id, key, aliases], additionalProperties: false, properties: {id: {type: integer}, key: {type: string}, aliases: {type: array, items: {type: string}}}}}
+        affected: {type: array, items: {type: object, required: [package, release, otherwise, conditional, spans], additionalProperties: false, properties: {package: {type: string}, release: {type: string}, otherwise: {type: string, enum: [affected, unaffected, unknown]}, conditional: {type: boolean}, spans: {type: array, items: {$ref: '#/components/schemas/Span'}}}}}
+        revisions: {type: array, items: {$ref: '#/components/schemas/Revision'}}
+        related: {type: array, items: {type: object, required: [id, title, kind, source, trust, url, sameOrigin], additionalProperties: false, properties: {id: {type: integer}, title: {type: string}, kind: {type: string}, source: {type: string}, trust: {type: string}, url: {type: string}, sameOrigin: {type: boolean}}}}

@@ -1,0 +1,300 @@
+package intelligence
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/platform"
+)
+
+type tally struct {
+	Added     int `json:"added"`
+	Revised   int `json:"revised"`
+	Unchanged int `json:"unchanged"`
+	Rejected  int `json:"rejected"`
+}
+
+// store saves new documents and revisions, links their vulnerabilities and
+// queues matching for them in the caller's transaction. Input that repeats the
+// current revision, or is older than it, changes nothing.
+func store(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, records []record) (n tally, err error) {
+	// Sources overlap in the vulnerabilities they name. Taking turns avoids
+	// duplicate creation and lock cycles between concurrent downloads.
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('intelligence.store'))"); err != nil {
+		return n, err
+	}
+	latest := map[string]int{}
+	for i, r := range records {
+		latest[r.ID] = i
+	}
+	ids := make([]string, 0, len(latest))
+	for id := range latest {
+		ids = append(ids, id)
+	}
+	type current struct {
+		digest   []byte
+		modified *time.Time
+	}
+	known := map[string]current{}
+	rows, err := tx.Query(ctx, `SELECT d.external_id,r.digest,r.modified_at FROM document d JOIN document_revision r ON r.id=d.revision_id
+ WHERE d.source_id=$1 AND d.external_id=ANY($2)`, sourceID, ids)
+	if err != nil {
+		return n, err
+	}
+	var id string
+	var c current
+	if _, err = pgx.ForEachRow(rows, []any{&id, &c.digest, &c.modified}, func() error { known[id] = c; c = current{}; return nil }); err != nil {
+		return n, err
+	}
+	var changed []record
+	var digests [][]byte
+	for i, r := range records {
+		if latest[r.ID] != i {
+			continue
+		}
+		sum := sha256.Sum256(r.Raw)
+		if r.Withdrawn {
+			sum = sha256.Sum256(append(sum[:], "withdrawn"...))
+		}
+		old, exists := known[r.ID]
+		if exists && (bytes.Equal(old.digest, sum[:]) || old.modified != nil && r.Modified.Before(*old.modified)) {
+			n.Unchanged++
+			continue
+		}
+		if exists {
+			n.Revised++
+		} else {
+			n.Added++
+		}
+		changed = append(changed, r)
+		digests = append(digests, sum[:])
+	}
+	if len(changed) == 0 {
+		return n, nil
+	}
+
+	documents, err := insertRevisions(ctx, tx, jobID, sourceID, changed, digests)
+	if err != nil {
+		return n, err
+	}
+	touched, err := link(ctx, tx, changed, documents)
+	if err != nil || len(touched) == 0 {
+		return n, err
+	}
+	_, err = platform.Enqueue(ctx, tx, platform.NewJob{Kind: "match", Payload: map[string]any{"vulnerabilities": touched}})
+	return n, err
+}
+
+func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, changed []record, digests [][]byte) ([]int64, error) {
+	documents, revisions := make([]int64, len(changed)), make([]int64, len(changed))
+	batch := &pgx.Batch{}
+	for i, r := range changed {
+		batch.Queue(`INSERT INTO document(source_id,external_id,kind,search) VALUES($1,$2,$3,
+  setweight(to_tsvector('english',$4),'A') || to_tsvector('english',$5))
+  ON CONFLICT (source_id,external_id) DO UPDATE SET search=excluded.search RETURNING id`,
+			sourceID, r.ID, r.Kind, segment(r.ID+" "+r.Title), segment(r.Body)).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&documents[i]) })
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return nil, err
+	}
+	batch = &pgx.Batch{}
+	for i, r := range changed {
+		batch.Queue(`INSERT INTO document_revision(document_id,job_id,digest,title,body,url,published_at,modified_at,withdrawn,origins,raw)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,coalesce($10::text[],'{}'),$11) RETURNING id`,
+			documents[i], jobID, digests[i], r.Title, r.Body, r.URL, optional(r.Published), optional(r.Modified), r.Withdrawn, r.Origins, r.Raw).
+			QueryRow(func(row pgx.Row) error { return row.Scan(&revisions[i]) })
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return nil, err
+	}
+	batch = &pgx.Batch{}
+	for i, r := range changed {
+		batch.Queue("UPDATE document SET revision_id=$2 WHERE id=$1", documents[i], revisions[i])
+		if len(r.Affected) > 0 {
+			batch.Queue(`INSERT INTO affected_package(revision_id,package_key,name,release,otherwise,conditional,spans)
+   SELECT $1,key,name,release,otherwise,conditional,coalesce(spans,'[]')
+   FROM jsonb_to_recordset($2) AS a(key text,name text,release text,otherwise text,conditional boolean,spans jsonb)`, revisions[i], r.Affected)
+		}
+		if len(r.Scores) > 0 {
+			batch.Queue(`INSERT INTO score_revision(revision_id,package_key,origin,cvss,vector,base)
+   SELECT $1,nullif(key,''),origin,cvss,vector,base
+   FROM jsonb_to_recordset($2) AS s(key text,origin text,cvss text,vector text,base numeric)`, revisions[i], r.Scores)
+		}
+	}
+	return documents, tx.SendBatch(ctx, batch).Close()
+}
+
+func optional(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+// link connects documents to vulnerabilities and returns every vulnerability
+// whose evidence may have changed. A record naming exactly one CVE lets its
+// other names join that CVE. A record naming several CVEs proves no equality
+// between them, so it is linked to each and its other names stay unassigned.
+func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) ([]int64, error) {
+	groups, related := make([][]string, len(records)), make([][]string, len(records))
+	var names []string
+	for i, r := range records {
+		groups[i], related[i] = identities(r)
+		names = append(append(names, groups[i]...), related[i]...)
+	}
+	ids, keys, moved := map[string]int64{}, map[int64]string{}, map[int64]int64{}
+	rows, err := tx.Query(ctx, `SELECT key,id,key FROM vulnerability WHERE key=ANY($1) AND merged_into IS NULL
+ UNION ALL SELECT a.alias,v.id,v.key FROM vulnerability_alias a JOIN vulnerability v ON v.id=a.vulnerability_id WHERE alias=ANY($1)`, names)
+	if err != nil {
+		return nil, err
+	}
+	var name, key string
+	var id int64
+	if _, err = pgx.ForEachRow(rows, []any{&name, &id, &key}, func() error { ids[name], keys[id] = id, key; return nil }); err != nil {
+		return nil, err
+	}
+	find := func(name string) int64 {
+		id := ids[name]
+		for moved[id] != 0 {
+			id = moved[id]
+		}
+		return id
+	}
+	ensure := func(name string) (int64, error) {
+		id := find(name)
+		if id == 0 {
+			if err := tx.QueryRow(ctx, "INSERT INTO vulnerability(key) VALUES($1) RETURNING id", name).Scan(&id); err != nil {
+				return 0, err
+			}
+			ids[name], keys[id] = id, name
+		}
+		return id, nil
+	}
+	aliases := map[string]bool{}
+	for i := range records {
+		if group := groups[i]; len(group) > 0 {
+			// The first name is the CVE if there is one. Otherwise reuse any known name.
+			lead := group[0]
+			for _, other := range group {
+				if !isCVE(lead) && find(lead) == 0 && find(other) != 0 {
+					lead = other
+				}
+			}
+			target, err := ensure(lead)
+			if err != nil {
+				return nil, err
+			}
+			for _, name := range group {
+				switch old := find(name); {
+				case old == target:
+				case old == 0:
+					ids[name] = target
+					aliases[name] = true
+				case !isCVE(keys[old]):
+					// A provisional name turned out to be this vulnerability.
+					moved[old] = target
+					aliases[keys[old]] = true
+					ids[keys[old]] = old
+				case !isCVE(keys[target]):
+					moved[target] = old
+					aliases[keys[target]] = true
+					ids[keys[target]] = target
+					target = old
+				}
+			}
+		}
+		for _, name := range related[i] {
+			if _, err := ensure(name); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	touched := map[int64]bool{}
+	rows, err = tx.Query(ctx, `SELECT DISTINCT v.vulnerability_id FROM document_vulnerability v JOIN document d ON d.id=v.document_id
+ WHERE d.id=ANY($1) AND d.kind<>'article'`, documents)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = pgx.ForEachRow(rows, []any{&id}, func() error { touched[id] = true; return nil }); err != nil {
+		return nil, err
+	}
+	links := &pgx.Batch{}
+	for old := range moved {
+		target := find(keys[old])
+		touched[old], touched[target] = true, true
+		links.Queue(`INSERT INTO document_vulnerability(document_id,vulnerability_id)
+  SELECT document_id,$2 FROM document_vulnerability WHERE vulnerability_id=$1 ON CONFLICT DO NOTHING`, old, target)
+		links.Queue("DELETE FROM document_vulnerability WHERE vulnerability_id=$1", old)
+		links.Queue("UPDATE vulnerability_alias SET vulnerability_id=$2 WHERE vulnerability_id=$1", old, target)
+		links.Queue("UPDATE vulnerability SET merged_into=$2 WHERE id=$1", old, target)
+	}
+	for name := range aliases {
+		links.Queue(`INSERT INTO vulnerability_alias(alias,vulnerability_id) VALUES($1,$2)
+  ON CONFLICT (alias) DO UPDATE SET vulnerability_id=excluded.vulnerability_id`, name, find(name))
+	}
+	for i, r := range records {
+		linked := []int64{}
+		for _, name := range append(slices.Clone(groups[i]), related[i]...) {
+			if id := find(name); !slices.Contains(linked, id) {
+				linked = append(linked, id)
+				// News relates to a vulnerability without being evidence for matching.
+				if r.Kind != "article" {
+					touched[id] = true
+				}
+			}
+		}
+		links.Queue("DELETE FROM document_vulnerability WHERE document_id=$1 AND vulnerability_id<>ALL($2)", documents[i], linked)
+		links.Queue("INSERT INTO document_vulnerability(document_id,vulnerability_id) SELECT $1,unnest($2::bigint[]) ON CONFLICT DO NOTHING", documents[i], linked)
+	}
+	// Lock in id order before changing anything, as matching does.
+	all := slices.Sorted(maps.Keys(touched))
+	if _, err = tx.Exec(ctx, `WITH locked AS MATERIALIZED (SELECT id FROM vulnerability WHERE id=ANY($1) ORDER BY id FOR UPDATE)
+ UPDATE vulnerability v SET version=version+1 FROM locked WHERE v.id=locked.id`, all); err != nil {
+		return nil, err
+	}
+	return all, tx.SendBatch(ctx, links).Close()
+}
+
+// identities separates names of one vulnerability from vulnerabilities that a
+// document merely covers, such as the CVEs behind a distribution advisory.
+func identities(r record) (same, related []string) {
+	var cves, others []string
+	for _, name := range r.Names {
+		switch {
+		case isCVE(name) && !slices.Contains(cves, name):
+			cves = append(cves, name)
+		case !isCVE(name) && name != "" && len(name) <= 200 && !slices.Contains(others, name):
+			others = append(others, name)
+		}
+	}
+	for _, name := range append(slices.Clone(r.Upstream), r.Mentions...) {
+		if isCVE(name) && !slices.Contains(related, name) && !slices.Contains(cves, name) {
+			related = append(related, name)
+		}
+	}
+	switch {
+	case len(cves) == 1:
+		return append(cves, others...), related
+	case len(cves) > 1:
+		return nil, append(cves, related...)
+	case len(related) > 0:
+		return nil, related
+	}
+	return others, nil
+}
+
+func compactJSON(raw json.RawMessage) []byte {
+	var out bytes.Buffer
+	if json.Compact(&out, raw) != nil {
+		return raw
+	}
+	return out.Bytes()
+}

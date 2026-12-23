@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -18,66 +20,80 @@ import (
 	"pointer/server/internal/platform"
 )
 
-type problem struct {
-	status        int
-	code, message string
+// Problem is an error whose text is safe to show to the caller.
+type Problem struct {
+	Status        int
+	Code, Message string
 }
 
-func (p problem) Error() string { return p.code }
+func (p Problem) Error() string { return p.Code }
 
 var (
-	invalid      = problem{422, "invalid", "請檢查輸入內容。"}
-	unauthorized = problem{401, "unauthorized", "驗證失敗，請重新登入。"}
-	forbidden    = problem{403, "forbidden", "沒有操作權限。"}
-	missing      = problem{404, "not_found", "找不到項目。"}
-	conflict     = problem{409, "conflict", "資料重複或已異動，請重新載入。"}
-	limited      = problem{429, "limited", "嘗試次數過多，請稍後再試。"}
-	unavailable  = problem{503, "unavailable", "服務暫時無法使用。"}
+	Invalid      = Problem{422, "invalid", "請檢查輸入內容。"}
+	unauthorized = Problem{401, "unauthorized", "驗證失敗，請重新登入。"}
+	Forbidden    = Problem{403, "forbidden", "沒有操作權限。"}
+	Missing      = Problem{404, "not_found", "找不到項目。"}
+	Conflict     = Problem{409, "conflict", "資料重複或已異動，請重新載入。"}
+	limited      = Problem{429, "limited", "嘗試次數過多，請稍後再試。"}
+	unavailable  = Problem{503, "unavailable", "服務暫時無法使用。"}
 )
 
-type call struct {
+// Call is one request inside its transaction. Other modules receive it only
+// after the access rule given to Route has been checked.
+type Call struct {
 	context.Context
 	*Server
-	tx        pgx.Tx
-	req       *http.Request
-	accountID int64
+	Tx        pgx.Tx
+	Req       *http.Request
+	AccountID int64
+	Status    int
 	name      string
 	roles     []string
 	csrf      string
 	actor     string
 	cookies   []*http.Cookie
 	location  string
-	status    int
 }
 
-type action func(*call) (any, error)
+// Action answers one request. See Call.execute for its commit rule.
+type Action func(*Call) (any, error)
+
+const bodyLimit = 32 << 10
+
+// Route registers an endpoint below /api/v1/. Access is public, login, cd,
+// member, system, security or admin, where admin accepts either company role.
+// Limit bounds the request body in bytes.
+func (s *Server) Route(m *http.ServeMux, method, path, access string, limit int64, fn Action) {
+	m.HandleFunc(method+" /api/v1/"+path, func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		defer cancel()
+		c := &Call{Context: ctx, Server: s, Req: r.WithContext(ctx), Status: 200}
+		c.Req.Body = http.MaxBytesReader(w, r.Body, limit)
+		body, err := c.execute(access, fn)
+		if err != nil {
+			p := classify(err)
+			platform.Error(w, p.Status, p.Code, p.Message)
+			return
+		}
+		for _, cookie := range c.cookies {
+			http.SetCookie(w, cookie)
+		}
+		if p, ok := body.(Problem); ok {
+			platform.Error(w, p.Status, p.Code, p.Message)
+		} else if c.location != "" && c.Status == http.StatusOK {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, c.location, http.StatusSeeOther)
+		} else {
+			if c.location != "" {
+				w.Header().Set("Location", c.location)
+			}
+			platform.JSON(w, c.Status, body)
+		}
+	})
+}
 
 func (s *Server) Register(m *http.ServeMux) {
-	route := func(method, path, access string, fn action) {
-		m.HandleFunc(method+" /api/v1/"+path, func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-			defer cancel()
-			c := &call{Context: ctx, Server: s, req: r.WithContext(ctx), status: 200}
-			c.req.Body = http.MaxBytesReader(w, r.Body, 32<<10)
-			body, err := c.execute(access, fn)
-			if err != nil {
-				p := classify(err)
-				platform.Error(w, p.status, p.code, p.message)
-				return
-			}
-			for _, cookie := range c.cookies {
-				http.SetCookie(w, cookie)
-			}
-			if p, ok := body.(problem); ok {
-				platform.Error(w, p.status, p.code, p.message)
-			} else if c.location != "" {
-				w.Header().Set("Cache-Control", "no-store")
-				http.Redirect(w, r, c.location, http.StatusSeeOther)
-			} else {
-				platform.JSON(w, c.status, body)
-			}
-		})
-	}
+	route := func(method, path, access string, fn Action) { s.Route(m, method, path, access, bodyLimit, fn) }
 	route("GET", "sessions/options", "public", options)
 	route("POST", "sessions", "login", login)
 	route("POST", "sessions/mfa", "login", mfa)
@@ -105,39 +121,41 @@ func (s *Server) Register(m *http.ServeMux) {
 	route("PUT", "admin/credentials/{id}", "system", rotateIntegration)
 	route("DELETE", "admin/credentials/{id}", "system", revokeIntegration)
 	route("POST", "services/{id}/deployment-access", "cd", checkDeployment)
+	route("GET", "jobs/{id}", "member", job)
 }
 
-// A returned error rolls back. Returning a problem as the response commits
+// A returned error rolls back. Returning a Problem as the response commits
 // an intentional denial, e.g. a failed login attempt or a CD audit event.
-func (c *call) execute(access string, fn action) (any, error) {
-	if c.req.Method != http.MethodGet && c.req.Method != http.MethodHead && access != "cd" {
-		if c.req.Header.Get("Origin") != c.origin {
-			return nil, forbidden
+func (c *Call) execute(access string, fn Action) (any, error) {
+	if c.Req.Method != http.MethodGet && c.Req.Method != http.MethodHead && access != "cd" {
+		if c.Req.Header.Get("Origin") != c.origin {
+			return nil, Forbidden
 		}
 		if access == "login" && !c.validCSRF(c.cookie(formCookie)) {
-			return nil, forbidden
+			return nil, Forbidden
 		}
 	}
-	if c.req.PathValue("id") != "" && c.id() < 1 {
-		return nil, missing
+	if c.Req.PathValue("id") != "" && c.ID() < 1 {
+		return nil, Missing
 	}
 	tx, err := c.db.Begin(c)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(c)
-	c.tx = tx
+	c.Tx = tx
 	switch access {
 	case "public", "login", "cd":
-	case "member", "system":
+	case "member", "system", "security", "admin":
 		if err := c.authenticate(); err != nil {
 			return nil, err
 		}
-		if access == "system" && !c.has("system_admin") {
-			return nil, forbidden
+		if access == "system" && !c.Has("system_admin") || access == "security" && !c.Has("security_admin") ||
+			access == "admin" && len(c.roles) == 0 {
+			return nil, Forbidden
 		}
 	default:
-		return nil, forbidden
+		return nil, Forbidden
 	}
 	body, err := fn(c)
 	if err != nil {
@@ -146,29 +164,36 @@ func (c *call) execute(access string, fn action) (any, error) {
 	return body, tx.Commit(c)
 }
 
-func classify(err error) problem {
-	var p problem
+func classify(err error) Problem {
+	var p Problem
 	var dbErr *pgconn.PgError
 	var large *http.MaxBytesError
 	switch {
 	case errors.As(err, &p):
 		return p
 	case errors.As(err, &large):
-		return problem{413, "too_large", "請求過大。"}
+		return Problem{413, "too_large", "請求過大。"}
 	case errors.Is(err, pgx.ErrNoRows):
-		return missing
+		return Missing
 	case errors.As(err, &dbErr):
 		switch dbErr.Code {
 		case "23505", "40001", "40P01":
-			return conflict
+			return Conflict
 		case "23503", "23514", "22003":
-			return invalid
+			return Invalid
 		}
 	}
+	// The caller learns nothing about the cause. The log keeps a value-free hint.
+	code := "none"
+	if dbErr != nil {
+		code = dbErr.Code
+	}
+	log.Printf("request failed type=%T sqlstate=%s", errors.Unwrap(err), code)
 	return unavailable
 }
-func (c *call) read(dst any) error {
-	decoder := json.NewDecoder(c.req.Body)
+
+func (c *Call) Read(dst any) error {
+	decoder := json.NewDecoder(c.Req.Body)
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(dst)
 	if err == nil {
@@ -181,49 +206,49 @@ func (c *call) read(dst any) error {
 	if errors.As(err, &large) {
 		return err
 	}
-	return invalid
+	return Invalid
 }
 
-func (c *call) id() int64 {
-	id, err := strconv.ParseInt(c.req.PathValue("id"), 10, 64)
+func (c *Call) ID() int64 {
+	id, err := strconv.ParseInt(c.Req.PathValue("id"), 10, 64)
 	if err != nil {
 		return 0
 	}
 	return id
 }
-func (c *call) has(role string) bool { return slices.Contains(c.roles, role) }
-func (c *call) validCSRF(expected string) bool {
-	return expected != "" && subtle.ConstantTimeCompare([]byte(expected), []byte(c.req.Header.Get("X-CSRF-Token"))) == 1
+func (c *Call) Has(role string) bool { return slices.Contains(c.roles, role) }
+func (c *Call) validCSRF(expected string) bool {
+	return expected != "" && subtle.ConstantTimeCompare([]byte(expected), []byte(c.Req.Header.Get("X-CSRF-Token"))) == 1
 }
-func (c *call) audit(action, target, result string) error {
-	_, err := c.tx.Exec(c, "INSERT INTO audit_event(actor,action,target,result) VALUES($1,$2,$3,$4)", c.actor, action, target, result)
+func (c *Call) Audit(action, target, result string) error {
+	_, err := c.Tx.Exec(c, "INSERT INTO audit_event(actor,action,target,result) VALUES($1,$2,$3,$4)", c.actor, action, target, result)
 	return err
 }
-func (c *call) changed(action string, id int64) (any, error) {
-	return map[string]int64{"id": id}, c.audit(action, fmt.Sprint(id), "success")
+func (c *Call) Changed(action string, id int64) (any, error) {
+	return map[string]int64{"id": id}, c.Audit(action, fmt.Sprint(id), "success")
 }
-func (c *call) row(query string, args ...any) pgx.Row { return c.tx.QueryRow(c, query, args...) }
+func (c *Call) Row(query string, args ...any) pgx.Row { return c.Tx.QueryRow(c, query, args...) }
 
-func validName(s string) bool {
+func ValidName(s string) bool {
 	return len(s) > 0 && len(s) <= 160 && strings.TrimSpace(s) == s && !strings.ContainsAny(s, "\x00\r\n\t")
 }
 
 // Only static SELECTs from handlers are interpolated. They return authorized
 // (id, item) rows. Both count and cursor operate on this same result.
-func (c *call) page(selectSQL string, args ...any) (any, error) {
-	q := c.req.URL.Query()
+func (c *Call) Page(selectSQL string, args ...any) (any, error) {
+	q := c.Req.URL.Query()
 	cursor, limit := int64(0), int64(50)
 	var err error
 	if q.Has("cursor") {
 		cursor, err = strconv.ParseInt(q.Get("cursor"), 10, 64)
 		if err != nil || cursor < 0 {
-			return nil, invalid
+			return nil, Invalid
 		}
 	}
 	if q.Has("limit") {
 		limit, err = strconv.ParseInt(q.Get("limit"), 10, 64)
 		if err != nil || limit < 1 || limit > 100 {
-			return nil, invalid
+			return nil, Invalid
 		}
 	}
 	query := fmt.Sprintf(`WITH visible(id,item) AS (%s), batch AS (
@@ -234,6 +259,35 @@ func (c *call) page(selectSQL string, args ...any) (any, error) {
   'nextCursor',CASE WHEN (SELECT max(id) FROM visible)>max(id) THEN max(id)::text END)
  FROM batch`, selectSQL, len(args)+1, len(args)+2)
 	var data json.RawMessage
-	err = c.row(query, append(args, cursor, limit)...).Scan(&data)
+	err = c.Row(query, append(args, cursor, limit)...).Scan(&data)
+	return data, err
+}
+
+// Newest pages by descending id. The ids query returns authorized rows as (id)
+// and is the only part evaluated beyond the current batch. The item query
+// renders one row of that batch, b.id. Both are static SQL from handlers.
+func (c *Call) Newest(ids, item string, args ...any) (any, error) {
+	q := c.Req.URL.Query()
+	cursor, limit := int64(math.MaxInt64), int64(50)
+	var err error
+	if q.Has("cursor") {
+		if cursor, err = strconv.ParseInt(q.Get("cursor"), 10, 64); err != nil || cursor < 1 {
+			return nil, Invalid
+		}
+	}
+	if q.Has("limit") {
+		if limit, err = strconv.ParseInt(q.Get("limit"), 10, 64); err != nil || limit < 1 || limit > 100 {
+			return nil, Invalid
+		}
+	}
+	query := fmt.Sprintf(`WITH visible(id) AS (%s), batch AS (
+  SELECT id FROM visible WHERE id<$%d ORDER BY id DESC LIMIT $%d
+ ) SELECT jsonb_build_object(
+  'total',(SELECT count(*) FROM visible),
+  'items',(SELECT coalesce(jsonb_agg(i.item ORDER BY b.id DESC),'[]') FROM batch b CROSS JOIN LATERAL (%s) i(item)),
+  'nextCursor',(SELECT min(id)::text FROM batch HAVING min(id)>(SELECT min(id) FROM visible)))`,
+		ids, len(args)+1, len(args)+2, item)
+	var data json.RawMessage
+	err = c.Row(query, append(args, cursor, limit)...).Scan(&data)
 	return data, err
 }

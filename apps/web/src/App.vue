@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import LoginPanel from './LoginPanel.vue'
+import StaleNotice from './StaleNotice.vue'
 import StatusPanel from './StatusPanel.vue'
 
 const session = useSession()
@@ -32,6 +33,8 @@ function signOut() {
   </header>
   <nav v-if="session.user">
     <RouterLink to="/">服務範圍</RouterLink>
+    <RouterLink to="/intelligence">威脅情報</RouterLink>
+    <RouterLink to="/sources">情資來源</RouterLink>
     <template v-if="session.admin">
       <RouterLink to="/accounts">團隊與帳號</RouterLink>
       <RouterLink to="/integrations">整合憑證</RouterLink>
@@ -41,6 +44,7 @@ function signOut() {
   <main>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="ready">
+      <StaleNotice v-if="session.user" :key="'stale' + session.user.id" />
       <LoginPanel v-if="!session.user" />
       <p v-else-if="route.meta.admin && !session.admin">無管理權限。<RouterLink to="/">查看服務範圍</RouterLink></p>
       <RouterView v-else :key="session.user.id" />

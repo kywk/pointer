@@ -26,7 +26,8 @@ func Work(ctx context.Context, db *pgxpool.Pool, version string) {
 			}
 			if err == nil {
 				_, err = db.Exec(tick, `WITH old_challenges AS (DELETE FROM login_challenge WHERE expires_at<=now()),
-    old_sessions AS (DELETE FROM web_session WHERE expires_at<=now())
+    old_sessions AS (DELETE FROM web_session WHERE expires_at<=now()),
+    old_keys AS (DELETE FROM idempotency WHERE created_at<=now()-interval '1 day')
     DELETE FROM login_attempt WHERE expires_at<=now()`)
 			}
 			cancel()

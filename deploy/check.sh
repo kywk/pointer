@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Run on the local Docker host. Keep the isolated run available for evidence review.
+# Usage: bash deploy/check.sh <task>, for example T03. Runs on the local Docker
+# host in an isolated copy. A failed run stays available for review.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-base="$HOME/workspace/tests/pointer/T02"
+export TASK="${1:?usage: bash deploy/check.sh <task>}"
+[[ "$TASK" =~ ^T[0-9]{2}$ ]] || { echo "Task must look like T03" >&2; exit 1; }
+base="$HOME/workspace/tests/pointer/$TASK"
 mkdir -p "$base"
 test "$(realpath "$base")" = "$base"
 case "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" in
@@ -14,7 +17,8 @@ test -z "${DOCKER_HOST:-}"
 w=$(mktemp -d "$base/$(date +%Y%m%d).XXXXXX")
 echo "Test directory $w"
 mkdir "$w"/{src,tmp,docker,cache,evidence}
-printf 'Pointer T02 %s，測試執行中或中斷，先查核該批容器與掛載，再評估清理。\n' "$(date +%F)" > "$w/KEEP.md"
+printf 'Pointer %s %s，測試執行中或中斷，先查核該批容器與掛載，再評估清理。\n' "$TASK" "$(date +%F)" > "$w/KEEP.md"
+unset GOROOT
 export TMPDIR="$w/tmp" npm_config_cache="$w/cache/npm" XDG_CACHE_HOME="$w/cache"
 export GOTELEMETRY=off GOENV=off
 export GOCACHE="$w/cache/build" GOPATH="$w/cache/go" GOMODCACHE="$w/cache/go/pkg/mod" GOTOOLCHAIN=local
@@ -24,11 +28,43 @@ export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8
 mkdir "$TLS_DIR"
 rsync -rlt --exclude=.git --exclude=node_modules --exclude=dist --exclude=.env ./ "$w/src/"
 cd "$w/src"
-(cd services/server && go test ./... && go vet ./...)
-(cd deploy/tests && npm ci --no-audit --no-fund &&
-  node -e "require('@apidevtools/swagger-parser').validate('../../contracts/openapi.yaml').then(()=>console.log('OpenAPI OK'))")
-docker compose -p "$VERSION" -f deploy/compose.yaml build api web
-python3 -Bu deploy/tests/verify.py | tee "$w/evidence/matrix.txt"
+
+server_tests() {
+  local db="$VERSION-unit"
+  mkdir "$w/docker/unit"
+  docker run -d --name "$db" -e POSTGRES_USER=unit -e POSTGRES_PASSWORD="$PGPASSWORD" -p 127.0.0.1::5432 \
+    -v "$w/docker/unit:/var/lib/postgresql/data" postgres:17-alpine
+  docker run --rm --network "container:$db" -v "$PWD/db/migrations:/flyway/sql:ro" \
+    -e FLYWAY_URL=jdbc:postgresql://127.0.0.1:5432/unit -e FLYWAY_USER=unit -e FLYWAY_PASSWORD="$PGPASSWORD" \
+    -e FLYWAY_CONNECT_RETRIES=20 flyway/flyway:13.13.0 -q migrate
+  (cd services/server && go vet ./... &&
+    PGHOST=127.0.0.1 PGPORT="$(docker port "$db" 5432/tcp | cut -d: -f2)" PGUSER=unit PGDATABASE=unit PGSSLMODE=disable \
+      TEST_TEMPLATE=unit go test -count=1 ./...)
+  docker rm -f "$db"
+}
+contract() {
+  (cd deploy/tests && npm ci --no-audit --no-fund &&
+    node -e "require('@apidevtools/swagger-parser').validate('../../contracts/openapi.yaml').then(()=>console.log('OpenAPI OK'))")
+}
+images() { docker compose -p "$VERSION" -f deploy/compose.yaml build api web; }
+
+# These parts do not depend on each other. Each keeps its own log.
+parts=(server_tests contract images)
+pids=()
+for part in "${parts[@]}"; do
+  (set -e; "$part") > "$w/evidence/$part.log" 2>&1 &
+  pids+=($!)
+done
+failed=0
+for i in "${!parts[@]}"; do
+  if wait "${pids[$i]}"; then echo "${parts[$i]} OK"; else
+    failed=1
+    echo "${parts[$i]} FAILED" >&2
+    tail -40 "$w/evidence/${parts[$i]}.log" >&2
+  fi
+done
+test "$failed" = 0
+python3 -Bu deploy/tests/verify.py
 docker image rm "pointer-server:$VERSION" "pointer-web:$VERSION"
 cd "$w"
 test -z "$(docker ps -aq --filter "name=$VERSION")"
@@ -40,8 +76,8 @@ from datetime import date
 import os
 from pathlib import Path
 import shutil
-work = Path.cwd()
-if work.parent != Path.home() / 'workspace/tests/pointer/T02' or work / 'tmp' != Path(os.environ['TMPDIR']):
+work, task = Path.cwd(), os.environ['TASK']
+if work.parent != Path.home() / 'workspace/tests/pointer' / task or work / 'tmp' != Path(os.environ['TMPDIR']):
     raise RuntimeError('Unexpected work directory')
 for name in ('src', 'docker', 'cache', 'tmp'):
     path = work / name
@@ -50,5 +86,6 @@ for name in ('src', 'docker', 'cache', 'tmp'):
     for directory, _, _ in os.walk(path):
         os.chmod(directory, 0o700)
     shutil.rmtree(path)
-(work / 'KEEP.md').write_text(f'Pointer T02 {date.today()}。保留 evidence/matrix.txt 供發布核對。新版驗收取代本批且無追溯需求時可重新評估清理。\n')
+(work / 'KEEP.md').write_text(f'Pointer {task} {date.today()}。保留 evidence 供發布核對。新版驗收取代本批且無追溯需求時可重新評估清理。\n')
 PY
+echo "$TASK PASS, evidence in $w/evidence"

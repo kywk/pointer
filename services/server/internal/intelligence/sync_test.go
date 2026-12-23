@@ -1,0 +1,283 @@
+package intelligence
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"pointer/server/internal/platform"
+	"pointer/server/internal/testdb"
+)
+
+// site is a local HTTPS source whose files a test can replace between runs.
+type site struct {
+	*httptest.Server
+	mu    sync.Mutex
+	files map[string]string
+	asked []string
+}
+
+func (s *site) set(path, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.files[path] = body
+}
+
+func (s *site) url() string { return strings.Replace(s.URL, "127.0.0.1", "localhost", 1) }
+
+func setup(t *testing.T) (*Collector, *site) {
+	db := testdb.New(t)
+	s := &site{files: map[string]string{}}
+	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.asked = append(s.asked, r.URL.RequestURI())
+		body, ok := s.files[r.URL.Path]
+		if target, redirect := strings.CutPrefix(body, "redirect "); redirect {
+			http.Redirect(w, r, target, http.StatusFound)
+		} else if !ok {
+			http.NotFound(w, r)
+		} else {
+			w.Write([]byte(body))
+		}
+	}))
+	t.Cleanup(s.Close)
+	t.Setenv("SOURCE_INTERNAL_HOSTS", "localhost")
+	c, err := New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(s.Certificate())
+	c.client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: pool, ServerName: "example.com"}
+	return c, s
+}
+
+func (c *Collector) add(t *testing.T, kind, url string) int64 {
+	t.Helper()
+	return testdb.Value[int64](t, c.db, `INSERT INTO source(name,kind,url,trust,interval_minutes,enabled,active_since)
+ VALUES($1,$2,$3,'B',60,true,now()) RETURNING id`, kind+url, kind, url)
+}
+
+// sync runs the source once and returns "state added/revised/unchanged/rejected code".
+func (c *Collector) sync(t *testing.T, id int64) string {
+	t.Helper()
+	testdb.Exec(t, c.db, "INSERT INTO job(kind,source_id) VALUES('source.sync',$1)", id)
+	if n := platform.Drain(context.Background(), c.db, platform.Lane{"source.sync": c.Sync}); n != 1 {
+		t.Fatalf("ran %d jobs", n)
+	}
+	return testdb.Value[string](t, c.db, `SELECT concat_ws(' ',state,added||'/'||revised||'/'||unchanged||'/'||rejected,error_code)
+ FROM fetch_run WHERE source_id=$1 ORDER BY id DESC LIMIT 1`, id)
+}
+
+func want(t *testing.T, got, expected string) {
+	t.Helper()
+	if got != expected {
+		t.Fatalf("got %q, want %q", got, expected)
+	}
+}
+
+func osvRecord(id, modified, vector, aliases string) string {
+	return fmt.Sprintf(`{"id":%q,"modified":%q,"published":"2026-12-01T00:00:00Z","summary":"帳本遠端漏洞","aliases":[%s],
+ "severity":[{"type":"CVSS_V3","score":%q}],"references":[{"type":"ADVISORY","url":"https://vendor.example/advisory/1"}],
+ "affected":[{"package":{"ecosystem":"Maven","name":"org.example:ledger"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.5"}]}]}]}`,
+		id, modified, aliases, vector)
+}
+
+func archiveOf(t *testing.T, files ...string) string {
+	t.Helper()
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for i, body := range files {
+		w, err := z.Create(fmt.Sprintf("%d.json", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write([]byte(body))
+	}
+	z.Close()
+	return out.String()
+}
+
+const (
+	high     = "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" // 8.8
+	critical = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" // 9.8
+)
+
+func TestOSVRevisionsAndRetry(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "osv", s.url()+"/osv/")
+	s.set("/osv/modified_id.csv", "2026-12-20T00:00:00Z,T-1\n")
+	s.set("/osv/all.zip", archiveOf(t, osvRecord("T-1", "2026-12-20T00:00:00Z", high, `"CVE-2026-0001"`)))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+	want(t, c.sync(t, id), "succeeded 0/0/0/0")
+
+	// The revision keeps the old score, and repeating it changes nothing.
+	s.set("/osv/modified_id.csv", "2026-12-21T00:00:00Z,T-1\n2026-12-20T00:00:00Z,T-1\n")
+	s.set("/osv/T-1.json", osvRecord("T-1", "2026-12-21T00:00:00Z", critical, `"CVE-2026-0001"`))
+	want(t, c.sync(t, id), "succeeded 0/1/0/0")
+	want(t, testdb.Value[string](t, c.db, "SELECT string_agg(base::text,' ' ORDER BY s.id) FROM score_revision s"), "8.8 9.8")
+	testdb.Exec(t, c.db, `UPDATE source SET position='{"through":"2026-12-20T00:00:00Z"}'`)
+	want(t, c.sync(t, id), "succeeded 0/0/1/0")
+	want(t, testdb.Value[string](t, c.db, "SELECT count(*)::text FROM document_revision"), "2")
+
+	// An older copy cannot replace the current revision.
+	testdb.Exec(t, c.db, `UPDATE source SET position='{"through":"2026-12-20T00:00:00Z"}'`)
+	s.set("/osv/T-1.json", osvRecord("T-1", "2026-12-19T00:00:00Z", high, ""))
+	want(t, c.sync(t, id), "succeeded 0/0/1/0")
+
+	// One damaged record is reported and retried without losing the others.
+	s.set("/osv/modified_id.csv", "2026-12-22T00:00:00Z,T-3\n2026-12-22T00:00:00Z,T-2\n")
+	s.set("/osv/T-2.json", osvRecord("T-2", "2026-12-22T00:00:00Z", high, ""))
+	s.set("/osv/T-3.json", "{broken")
+	success := testdb.Value[time.Time](t, c.db, "SELECT last_success FROM source WHERE id=$1", id)
+	want(t, c.sync(t, id), "partial 1/0/0/1")
+	want(t, c.sync(t, id), "partial 0/0/0/1")
+	if again := testdb.Value[time.Time](t, c.db, "SELECT last_success FROM source WHERE id=$1", id); !again.Equal(success) {
+		t.Error("a partial run must not count as success")
+	}
+	s.set("/osv/T-3.json", osvRecord("T-3", "2026-12-22T00:00:00Z", high, ""))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+
+	// An outage keeps the data and the success time, and counts failures.
+	s.set("/osv/modified_id.csv", "redirect https://elsewhere.example/")
+	want(t, c.sync(t, id), "failed 0/0/0/0 unapproved_redirect")
+	want(t, c.sync(t, id), "failed 0/0/0/0 unapproved_redirect")
+	want(t, testdb.Value[string](t, c.db, "SELECT failures||' '||(last_success<last_attempt)||' '||(SELECT count(*) FROM document) FROM source WHERE id=$1", id), "2 true 3")
+	want(t, testdb.Value[string](t, c.db, "SELECT count(*)::text FROM job WHERE kind='match'"), "4")
+}
+
+func TestPrivateDestinationIsRefused(t *testing.T) {
+	c, s := setup(t)
+	c.internal = nil
+	id := c.add(t, "feed", s.url()+"/feed")
+	want(t, c.sync(t, id), "failed 0/0/0/0 blocked_destination")
+	if len(s.asked) != 0 {
+		t.Error("the private host received a request")
+	}
+}
+
+func TestKEVIsACompleteCatalog(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "kev", s.url()+"/kev.json")
+	catalog := func(ids ...string) {
+		items := make([]string, len(ids))
+		for i, cve := range ids {
+			items[i] = fmt.Sprintf(`{"cveID":%q,"vulnerabilityName":"n","dateAdded":"2026-12-01"}`, cve)
+		}
+		s.set("/kev.json", fmt.Sprintf(`{"dateReleased":"2026-12-20T00:00:00Z","count":%d,"vulnerabilities":[%s]}`, len(ids), strings.Join(items, ",")))
+	}
+	catalog("CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003", "CVE-2026-0004")
+	want(t, c.sync(t, id), "succeeded 4/0/0/0")
+	catalog("CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003")
+	want(t, c.sync(t, id), "succeeded 0/1/3/0")
+	want(t, testdb.Value[string](t, c.db, `SELECT string_agg(external_id,' ') FROM document d JOIN document_revision r ON r.id=d.revision_id WHERE withdrawn`), "CVE-2026-0004")
+	catalog("CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003", "CVE-2026-0004")
+	want(t, c.sync(t, id), "succeeded 0/1/3/0")
+	catalog("CVE-2026-0001")
+	want(t, c.sync(t, id), "failed 0/0/0/0 unexpected_shrink")
+	s.set("/kev.json", `{"dateReleased":"2026-12-20T00:00:00Z","count":9,"vulnerabilities":[]}`)
+	want(t, c.sync(t, id), "failed 0/0/0/0 invalid_format")
+	want(t, testdb.Value[string](t, c.db, `SELECT count(*)::text FROM document d JOIN document_revision r ON r.id=d.revision_id WHERE NOT withdrawn`), "4")
+}
+
+func TestNewsRelatesWithoutEvidence(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "feed", s.url()+"/rss")
+	s.set("/rss", `<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>
+ <item><title>兩個漏洞 CVE-2026-0001</title><link>https://news.example/1</link><guid>1</guid><pubDate>Tue, 1 Dec 2026 00:00:00 GMT</pubDate>
+  <description><![CDATA[<p>另見 cve-2026-0002</p><script>fetch('/api/v1/me')</script>]]></description></item>
+ <item><title>javascript</title><link>javascript:alert(1)</link></item></channel></rss>`)
+	want(t, c.sync(t, id), "partial 1/0/0/1")
+	want(t, testdb.Value[string](t, c.db, "SELECT body||' '||kind FROM document_revision r JOIN document d ON d.revision_id=r.id"), "另見 cve-2026-0002 article")
+	want(t, testdb.Value[string](t, c.db, "SELECT string_agg(key,' ' ORDER BY key) FROM document_vulnerability JOIN vulnerability v ON v.id=vulnerability_id"), "CVE-2026-0001 CVE-2026-0002")
+	want(t, testdb.Value[string](t, c.db, "SELECT count(*)::text FROM job WHERE kind='match'"), "0")
+	s.set("/rss", `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom</title><id>a</id>
+ <link rel="alternate" href="https://news.example/a"/><updated>2026-12-02T00:00:00Z</updated><content type="html">&lt;b&gt;text&lt;/b&gt;</content></entry></feed>`)
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+}
+
+func TestCVEListFollowsTheChangeLog(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "cve", s.url()+"/cves/deltaLog.json")
+	entry := func(at time.Time, ids ...string) string {
+		items := make([]string, len(ids))
+		for i, cve := range ids {
+			items[i] = fmt.Sprintf(`{"cveId":%q,"githubLink":"https://elsewhere.example/ignored"}`, cve)
+		}
+		return fmt.Sprintf(`{"fetchTime":%q,"new":[%s],"updated":[]}`, at.UTC().Format(time.RFC3339), strings.Join(items, ","))
+	}
+	cve := func(id string) string {
+		return fmt.Sprintf(`{"cveMetadata":{"cveId":%q,"state":"PUBLISHED","dateUpdated":"2026-12-20T00:00:00Z"},"containers":{"cna":{"title":"t"}}}`, id)
+	}
+	now := time.Now()
+	s.set("/cves/deltaLog.json", "["+entry(now.Add(-time.Hour), "CVE-2026-12345")+","+entry(now.Add(-30*24*time.Hour), "CVE-2026-0009")+"]")
+	s.set("/cves/2026/12xxx/CVE-2026-12345.json", cve("CVE-2026-12345"))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+	s.set("/cves/deltaLog.json", "["+entry(now, "CVE-2026-0001")+","+entry(now.Add(-time.Hour), "CVE-2026-12345")+"]")
+	s.set("/cves/2026/0xxx/CVE-2026-0001.json", cve("CVE-2026-0001"))
+	s.asked = nil
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+	want(t, strings.Join(s.asked, " "), "/cves/deltaLog.json /cves/2026/0xxx/CVE-2026-0001.json")
+}
+
+func TestNVDPagesThenModifications(t *testing.T) {
+	c, s := setup(t)
+	nvdPause = 0
+	id := c.add(t, "nvd", s.url()+"/nvd")
+	page := func(start, total int, cve string) string {
+		return fmt.Sprintf(`{"startIndex":%d,"totalResults":%d,"vulnerabilities":[{"cve":{"id":%q,"published":"2026-01-01T00:00:00.000","lastModified":"2026-12-20T00:00:00.000"}}]}`, start, total, cve)
+	}
+	s.set("/nvd", page(0, 1, "CVE-2026-0001"))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+	want(t, c.sync(t, id), "succeeded 0/0/1/0")
+	if last := s.asked[len(s.asked)-1]; !strings.Contains(last, "lastModStartDate") {
+		t.Errorf("second run asked %s", last)
+	}
+	// A page that ends early or answers another position is not accepted.
+	s.set("/nvd", page(5, 9, "CVE-2026-0002"))
+	want(t, c.sync(t, id), "failed 0/0/0/0 invalid_format")
+	if testdb.Value[bool](t, c.db, "SELECT position ? 'index' FROM source WHERE id=$1", id) {
+		t.Error("a failed page moved the position")
+	}
+}
+
+func keyOf(t *testing.T, db *pgxpool.Pool, doc string) string {
+	return testdb.Value[string](t, db, `SELECT string_agg(v.key,' ' ORDER BY v.key) FROM document d JOIN document_vulnerability l ON l.document_id=d.id
+ JOIN vulnerability v ON v.id=l.vulnerability_id WHERE d.external_id=$1`, doc)
+}
+
+func TestAliasesMergeOnlyWithProof(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "osv", s.url()+"/osv/")
+	day := func(n int) string { return fmt.Sprintf("2026-12-%02dT00:00:00Z", n) }
+	publish := func(n int, name, aliases string) {
+		s.set("/osv/modified_id.csv", day(n)+","+name+"\n")
+		s.set("/osv/"+name+".json", osvRecord(name, day(n), high, aliases))
+		want(t, c.sync(t, id), "succeeded 1/0/0/0")
+	}
+	s.set("/osv/modified_id.csv", day(1)+",PYSEC-1\n")
+	s.set("/osv/all.zip", archiveOf(t, osvRecord("PYSEC-1", day(1), high, `"GHSA-1"`)))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+	want(t, keyOf(t, c.db, "PYSEC-1"), "PYSEC-1")
+	publish(2, "GHSA-1", `"CVE-2026-0001"`)
+	want(t, keyOf(t, c.db, "PYSEC-1"), "CVE-2026-0001")
+	publish(3, "GO-1", `"GHSA-1"`)
+	want(t, keyOf(t, c.db, "GO-1"), "CVE-2026-0001")
+	// A record naming two CVEs does not make them one vulnerability.
+	publish(4, "GHSA-2", `"CVE-2026-0001","CVE-2026-0002"`)
+	want(t, keyOf(t, c.db, "GHSA-2"), "CVE-2026-0001 CVE-2026-0002")
+	publish(5, "GHSA-3", `"CVE-2026-0002"`)
+	want(t, keyOf(t, c.db, "GHSA-3"), "CVE-2026-0002")
+	want(t, testdb.Value[string](t, c.db, "SELECT count(*)||' '||count(merged_into) FROM vulnerability"), "3 1")
+}

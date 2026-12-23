@@ -21,13 +21,15 @@ func Error(w http.ResponseWriter, status int, code, message string) {
 	JSON(w, status, map[string]string{"code": code, "message": message, "requestId": rand.Text()})
 }
 
+// schema is the newest migration that this build relies on.
+const schema = "3"
+
 func Ready(ctx context.Context, db *pgxpool.Pool) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	var ready bool
 	err := db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM flyway_schema_history
-   WHERE version='2' AND success) AND NOT EXISTS(SELECT FROM flyway_schema_history WHERE NOT success)
-   AND to_regclass('worker_heartbeat') IS NOT NULL AND to_regclass('web_session') IS NOT NULL`).Scan(&ready)
+   WHERE version=$1 AND success) AND NOT EXISTS(SELECT FROM flyway_schema_history WHERE NOT success)`, schema).Scan(&ready)
 	return err == nil && ready
 }
 

@@ -1,5 +1,6 @@
 """Run only in an isolated source copy below ~/workspace/tests/pointer/<task>/<run>/src."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -18,23 +19,23 @@ assert Path(os.environ['TMPDIR']).resolve() == WORK / 'tmp'
 os.chdir(DEPLOY)
 os.umask(0o077)
 VERSION = 'pointer-' + WORK.name.lower().replace('.', '-')
+MIGRATIONS = len(list((DEPLOY.parent / 'db/migrations').glob('V*.sql')))
 TLS = WORK / 'docker/tls'
 TLS.mkdir(exist_ok=True, parents=True)
 assert TLS.resolve() == TLS
-os.environ.update(VERSION=VERSION, PGPASSWORD=secrets.token_hex(24), TLS_DIR=str(TLS),
-                  BIND_ADDRESS='127.0.0.1', PGSSLMODE='disable', PGPORT='5432')
-subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-                '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer',
+subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+                '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer,DNS:feeds',
                 '-keyout', TLS / 'site.key', '-out', TLS / 'site.crt'],
                check=True, stderr=subprocess.DEVNULL)
 context = ssl.create_default_context(cafile=str(TLS / 'site.crt'))
 
 
-def run(*args):
-    result = subprocess.run(args, capture_output=True, text=True, timeout=180)
-    if result.returncode:
-        raise RuntimeError(result.stderr.replace(os.environ['PGPASSWORD'], '[redacted]')[-1200:])
-    return result.stdout.strip()
+def subnets(count):
+    """Pick unused /24 prefixes from the benchmark range 198.18.0.0/16."""
+    ids = subprocess.check_output(['docker', 'network', 'ls', '-q'], text=True).split()
+    used = subprocess.check_output(['docker', 'network', 'inspect', '--format', '{{range .IPAM.Config}}{{.Subnet}} {{end}}', *ids], text=True)
+    free = [prefix for prefix in (f'198.18.{n}' for n in range(256)) if prefix + '.' not in used]
+    return secrets.SystemRandom().sample(free, count)
 
 
 def wait(check):
@@ -50,35 +51,63 @@ def wait(check):
         time.sleep(.5)
 
 
-def verify(external, split):
+def verify(external, split, subnet):
+    """Check one deployment. Combinations share only the images, so they run together."""
     name = ('external' if external else 'bundled') + ('-split' if split else '-all')
+    report = []
+
+    def say(*parts):
+        report.append(' '.join(map(str, parts)))
+        print(f'[{name}]', *parts, flush=True)
+
     db = 'independent' if external else 'db'
     user = 'fixture' if external else 'pointer'
     project = VERSION + '-' + name + '-' + secrets.token_hex(3)
     data = WORK / 'docker' / project
-    assert data.resolve() == data
-    data.mkdir()
+    feeds = WORK / 'docker' / (project + '-feeds')
+    for folder in (data, feeds):
+        assert folder.resolve() == folder
+        folder.mkdir()
+    feeds.chmod(0o755)
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
         port = str(s.getsockname()[1])
     url = 'https://127.0.0.1:' + port
-    os.environ.update(PGHOST=db, PGUSER=user, PGDATABASE=user, PGDATA_DIR=str(data), HTTPS_PORT=port)
-    args = ['docker', 'compose', '-p', project, '-f', 'compose.yaml',
-            '-f', 'tests/external.yaml' if external else 'postgres.yaml']
     mode = 'smoke' if external else ('timeout' if split else 'full')
-    os.environ.update(PUBLIC_ORIGIN=url, MASTER_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
-                      OIDC_ISSUER='', OIDC_CLIENT_SECRET='', OIDC_CLIENT_ID='',
-                      LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m',
-                      REQUIRE_MFA='true' if mode == 'timeout' else 'false')
+    # The split run on an external database reaches sources through a proxy only.
+    synthetic, proxied = mode == 'full' or external and split, external
+    master, password, secret = base64.b64encode(secrets.token_bytes(32)).decode(), secrets.token_hex(24), ''
+    args = ['docker', 'compose', '-p', project, '-f', 'compose.yaml',
+            '-f', 'tests/external.yaml' if external else 'postgres.yaml', '-f', 'tests/networks.yaml']
     if mode == 'full':
-        os.environ.update(OIDC_ISSUER='https://issuer:9443', OIDC_CLIENT_ID='pointer',
-                          OIDC_CLIENT_SECRET=secrets.token_hex(24))
+        secret = secrets.token_hex(24)
         args.extend(['-f', 'tests/idp.yaml'])
+    if synthetic:
+        args.extend(['-f', 'tests/feeds.yaml', *(['-f', 'tests/proxy.yaml'] if proxied else [])])
     if split:
         args.extend(['-f', 'split.yaml'])
+    env = os.environ | dict(
+        VERSION=VERSION, TLS_DIR=str(TLS), BIND_ADDRESS='127.0.0.1', HTTPS_PORT=port, PUBLIC_ORIGIN=url, MASTER_KEY=master,
+        PGHOST=db, PGPORT='5432', PGUSER=user, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data),
+        OIDC_ISSUER='https://issuer:9443' if secret else '', OIDC_CLIENT_ID='pointer' if secret else '', OIDC_CLIENT_SECRET=secret,
+        LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m', REQUIRE_MFA='true' if mode == 'timeout' else 'false',
+        FEEDS_DIR=str(feeds), TEST_SUBNET=subnet,
+        SOURCE_INTERNAL_HOSTS='feeds' if synthetic and not proxied else '',
+        SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '')
+
+    def run(*command, **options):
+        result = subprocess.run(command, capture_output=True, text=True, env=env, **{'timeout': 180} | options)
+        if result.returncode:
+            text = (result.stdout + result.stderr).replace(password, '[redacted]')
+            raise RuntimeError(f'{name} {" ".join(map(str, command[-3:]))}\n{text[-3000:]}')
+        return result.stdout.strip()
 
     def compose(*command):
         return run(*args, *command)
+
+    def scenario(file, **payload):
+        for line in run('node', f'tests/{file}.mjs', input=json.dumps(payload)).splitlines():
+            say(line)
 
     def get(path, expected, body):
         try:
@@ -95,9 +124,8 @@ def verify(external, split):
         status = 200 if up else 503
         wait(lambda: get('/health/ready', status, {'status': 'ready'}))
         wait(lambda: get('/api/v1/status', status, {'status': 'ready', 'version': VERSION}))
-        print(run('node', 'tests/status.mjs', url, VERSION, 'up' if up else 'down'))
+        say(run('node', 'tests/status.mjs', url, VERSION, 'up' if up else 'down'))
 
-    print(name, VERSION, flush=True)
     worker = 'worker' if split else 'api'
     try:
         assert ('db' in compose('config', '--services').splitlines()) != external
@@ -114,32 +142,37 @@ def verify(external, split):
             for entry in mounts or []:
                 source = Path(entry['Source']).resolve()
                 assert entry['Type'] == 'bind' and WORK in source.parents
-        migration = compose('logs', 'migrate').lower()
-        assert 'successfully applied 2 migrations' in migration
-        print('Flyway V1 + V2 applied')
+        assert f'successfully applied {MIGRATIONS} migration' in compose('logs', 'migrate').lower()
+        say(f'Flyway V1 to V{MIGRATIONS} applied')
         check_status(True)
         wait(lambda: 'worker heartbeat completed' in compose('logs', worker))
-        print('Migration, probes, heartbeat and database mount OK', data.name, flush=True)
+        say('Migration, probes, heartbeat and database mount OK')
         seed = secrets.token_bytes(20)
         admin = dict(name='first', password=secrets.token_hex(24), totp=base64.b32encode(seed).decode())
         for attempt in (0, 1):
-            result = subprocess.run([*args, 'exec', '-T', 'api', '/pointer', 'bootstrap'],
+            result = subprocess.run([*args, 'exec', '-T', 'api', '/pointer', 'bootstrap'], env=env,
                                     input=json.dumps(admin), text=True, capture_output=True, timeout=15)
             assert (result.returncode == 0) == (attempt == 0), 'bootstrap must succeed exactly once'
-        address = 'https://' + compose('port', 'issuer', '9443') if mode == 'full' else None
         keys = [secrets.token_hex(32) for _ in range(2)]
-        payload = dict(keys=keys, mode=mode, issuer=address, seed=seed.hex(), admin=admin, origin=url)
-        subprocess.run(['node', 'tests/identity.mjs'], input=json.dumps(payload), text=True, check=True, timeout=90)
+        shared = dict(seed=seed.hex(), admin=admin, origin=url)
+        address = 'https://' + compose('port', 'issuer', '9443') if mode == 'full' else None
+        scenario('identity', keys=keys, mode=mode, issuer=address, **shared)
+        if synthetic:
+            sql = [*args, 'exec', '-T', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', user, '-qAtc']
+            scenario('intelligence', feeds=str(feeds), proxied=proxied, sql=sql, **shared)
+            if proxied:
+                assert 'CONNECT feeds:443' in compose('logs', 'proxy')
+                say('Sources reached through the proxy only OK')
         logs = compose('logs')
-        for item in (*keys, admin['totp'], admin['password'], os.environ['MASTER_KEY'], os.environ['OIDC_CLIENT_SECRET']):
+        for item in (*keys, admin['totp'], admin['password'], master, secret):
             if item and item in logs:
                 raise RuntimeError('Sensitive log output')
         if mode == 'full':
             snapshot = compose('exec', '-T', db, 'pg_dump', '--data-only', '-U', user, user)
-            for item in (*keys, admin['totp'], admin['password'], os.environ['MASTER_KEY']):
+            for item in (*keys, admin['totp'], admin['password'], master):
                 if item in snapshot or item.encode().hex() in snapshot:
                     raise RuntimeError('Unexpected plaintext in database')
-            print('Database and log redaction OK')
+            say('Database and log redaction OK')
         if split:
             assert 'worker started' not in compose('logs', 'api')
             compose('stop', 'worker')
@@ -158,14 +191,21 @@ def verify(external, split):
             check_status(True)
         compose('stop', worker)
         assert 'worker stopped' in compose('logs', worker)
-        print(name, 'PASS', flush=True)
+        say('PASS')
+        return f'## {name}\n' + '\n'.join(report)
+    except BaseException:
+        (WORK / f'evidence/{name}-failure.log').write_text(compose('logs', '--no-color').replace(password, '[redacted]'))
+        raise
     finally:
         compose('down', '--timeout', '8')
 
 
 if __name__ == '__main__':
-    for image in ('pointer-server', 'pointer-web'):
-        print(image, run('docker', 'image', 'inspect', '--format', '{{.Id}}', image + ':' + VERSION))
-    for existing in (False, True):
-        for separate in (False, True):
-            verify(existing, separate)
+    images = [f"{image} {subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', image + ':' + VERSION], text=True).strip()}"
+              for image in ('pointer-server', 'pointer-web')]
+    matrix = [(existing, separate) for existing in (False, True) for separate in (False, True)]
+    with ThreadPoolExecutor(len(matrix)) as pool:
+        runs = [pool.submit(verify, *kind, subnet) for kind, subnet in zip(matrix, subnets(len(matrix)))]
+    # Leaving the pool waits for every run, so each one removes its own containers.
+    (WORK / 'evidence/matrix.txt').write_text('\n'.join([VERSION, *images, *(r.result() for r in runs)]) + '\n')
+    print('4 of 4 deployments passed')

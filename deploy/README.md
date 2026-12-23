@@ -9,7 +9,7 @@
 ```bash
 set -eu
 umask 077
-base="$HOME/workspace/tests/pointer/T02"
+base="$HOME/workspace/tests/pointer/demo"
 mkdir -p "$base"
 test "$(realpath "$base")" = "$base"
 run=$(mktemp -d "$base/demo.XXXXXX")
@@ -66,6 +66,23 @@ json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
 - MASTER_KEY 使用 32 位元組隨機值的標準 Base64。所有程序注入同一把，與 PostgreSQL 備份分開保管。它用於 AES-256-GCM 加密 TOTP 設定及整合密鑰，也保護短效 OIDC 流程 Cookie。直接改值會讓既有密文無法解密。整合密鑰輪替不替換主金鑰。本機密碼採用 Argon2id，參考 [OWASP 密碼保存建議](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。
 - 網站寫入請帶精確 Origin 及 `X-CSRF-Token`。登入前以 `GET /api/v1/sessions/options` 取得 csrf，登入後改用 `GET /api/v1/me` 的 csrf。使用 Secure、HttpOnly、SameSite=Lax Cookie。API 欄位與錯誤見 [OpenAPI](../contracts/openapi.yaml)。
 
+## 啟用情資來源
+
+遷移會建立 15 個公開來源，全部預設停用，系統不會自行連外。系統管理者可在「情資來源」逐一啟用、調整間隔、立即更新，或新增 HTTPS 來源。
+
+| 資料 | 首次更新 | 之後 |
+| --- | --- | --- |
+| CVE List | 最近七天的變更 | 依官方變更紀錄逐筆取得 |
+| NVD | 分批取得全部歷史。頁面顯示進度，中斷後從下一頁接續 | 依修改時間取得 |
+| CISA KEV | 完整目錄 | 每次核對完整目錄。項目移除時標為撤回，筆數驟減時拒收並保留原資料 |
+| OSV 各生態系 | 完整壓縮檔 | 依變更清單逐筆取得 |
+| RSS、Atom | 目前內容 | 目前內容 |
+
+- **對外連線**　主機需能以 HTTPS 連到各來源。經企業代理時設定 `SOURCE_PROXY`，由代理解析與限制目的地。直連時程式拒絕私有及保留位址。內網鏡像需把主機名稱加入 `SOURCE_INTERNAL_HOSTS`，以逗號分隔。重新導向只接受來源本身及事先列出的主機。
+- **信任等級**　新來源一律為 C 級，只供閱讀與預警。管理者可申請調整，由資安管理者核准後生效。
+- **更新逾期**　超過一個間隔再加兩分鐘仍未成功，網站各頁會提示。失敗保留既有資料與最後成功時間。
+- **暫存空間**　OSV 壓縮檔先存到容器的 `/tmp`，完成後刪除。npm 約 230 MB，請預留 1 GB。
+
 ## 重跑驗收
 
-在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh`，會在上述 workspace 下建立隔離副本，跑 Go 測試與靜態檢查、驗證 OpenAPI、建置映像，逐組建立空庫並從 HTTPS 探針、瀏覽器與程序日誌驗證四種組合。第二個獨立 PostgreSQL 由測試設定預先建立。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/matrix.txt` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
+在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站與代理由測試設定建立。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。

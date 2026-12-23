@@ -1,58 +1,12 @@
-import { request, chromium } from 'playwright-core'
-import { createHmac, randomBytes } from 'node:crypto'
+import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { clean, client as connect, enrollmentKey, pause, random, sensitive, totp } from './client.mjs'
 
 const { admin, seed, keys, origin, issuer, mode } = JSON.parse(readFileSync(0, 'utf8'))
-const random = () => randomBytes(32).toString('hex')
-const sensitive = [admin.password, admin.totp]
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const client = () => connect(origin)
 const password = random()
-sensitive.push(password)
-
-function enrollmentKey() {
-  const seed = randomBytes(20)
-  const bits = Array.from(seed, byte => byte.toString(2).padStart(8, '0')).join('')
-  const totp = bits.match(/.{5}/g).map(chunk => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[parseInt(chunk, 2)]).join('')
-  sensitive.push(totp)
-  return { seed:seed.toString('hex'), totp }
-}
-
-function totp(hex) {
-  const step = Buffer.alloc(8)
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)))
-  const h = createHmac('sha1', Buffer.from(hex, 'hex')).update(step).digest()
-  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0')
-}
-
-function clean(text) {
-  for (const item of sensitive) if (text.includes(item)) throw Error('Sensitive response')
-}
-
-async function client() {
-  const http = await request.newContext({ ignoreHTTPSErrors: true, baseURL: origin + '/api/v1/' })
-  let csrf = ''
-  async function api(path, data, status = 200, method = data ? 'POST' : 'GET', headers = {}) {
-    const res = await http.fetch(path, { data, method, maxRedirects: 0, headers: {
-      Origin: origin, 'X-CSRF-Token': csrf, ...headers,
-    } })
-    assert.equal(res.status(), status, method + ' ' + path.split('?')[0] + ' got ' + res.status() + ', expected ' + status)
-    if (status === 302 || status === 303) return new URL(res.headers().location, origin)
-    const text = await res.text()
-    clean(text)
-    const result = JSON.parse(text)
-    if (status >= 400) assert.ok(result.requestId && result.code && result.message)
-    if (result.csrf) csrf = result.csrf
-    return result
-  }
-  api.cookie = async () => {
-    const item = (await http.storageState()).cookies.find(c => c.name === '__Host-pointer')
-    assert.ok(item.httpOnly && item.secure && item.sameSite === 'Lax')
-    return item.name + '=' + item.value
-  }
-  await api('sessions/options')
-  return api
-}
+sensitive.push(admin.password, admin.totp, password)
 
 async function oidc(user, mfa, expected, wrongNonce = false) {
   const api = await client()

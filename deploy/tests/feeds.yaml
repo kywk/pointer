@@ -1,0 +1,15 @@
+# Test fixture only. Plays the public sites.
+x-trust: &trust
+  environment:
+    SSL_CERT_FILE: /trust.crt
+  volumes:
+    - ${TLS_DIR}/site.crt:/trust.crt:ro
+services:
+  api: *trust
+  worker: *trust
+  feeds:
+    image: nginx:stable-alpine
+    volumes:
+      - ${TLS_DIR}:/tls:ro
+      - ${FEEDS_DIR}:/usr/share/nginx/html:ro
+      - ./tests/feeds.conf:/etc/nginx/conf.d/default.conf:ro

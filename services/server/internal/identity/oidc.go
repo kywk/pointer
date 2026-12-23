@@ -19,9 +19,9 @@ type flow struct {
 	Expires                int64
 }
 
-func (c *call) provider() (*oidc.Provider, *oauth2.Config, error) {
+func (c *Call) provider() (*oidc.Provider, *oauth2.Config, error) {
 	if c.issuer == "" {
-		return nil, nil, missing
+		return nil, nil, Missing
 	}
 	p, err := oidc.NewProvider(c, c.issuer)
 	if err != nil {
@@ -38,7 +38,7 @@ func (c *call) provider() (*oidc.Provider, *oauth2.Config, error) {
 		RedirectURL: c.origin + "/api/v1/oidc/callback", Scopes: []string{oidc.ScopeOpenID}}, nil
 }
 
-func oidcStart(c *call) (any, error) {
+func oidcStart(c *Call) (any, error) {
 	_, client, err := c.provider()
 	if err != nil {
 		return nil, err
@@ -53,7 +53,7 @@ func oidcStart(c *call) (any, error) {
 	return nil, nil
 }
 
-func oidcCallback(c *call) (any, error) {
+func oidcCallback(c *Call) (any, error) {
 	c.setCookie(flowCookie, "", -1)
 	data, err := base64.RawURLEncoding.DecodeString(c.cookie(flowCookie))
 	if err != nil {
@@ -61,7 +61,7 @@ func oidcCallback(c *call) (any, error) {
 	}
 	raw, err := c.open(data, "oidc:"+c.issuer)
 	var f flow
-	q := c.req.URL.Query()
+	q := c.Req.URL.Query()
 	if err != nil || json.Unmarshal([]byte(raw), &f) != nil || time.Now().Unix() >= f.Expires || f.State != q.Get("state") || q.Get("code") == "" {
 		return unauthorized, nil
 	}
@@ -87,7 +87,7 @@ func oidcCallback(c *call) (any, error) {
 	}
 	var id int64
 	var admin bool
-	err = c.row(`SELECT a.id,cardinality(a.roles)>0 FROM account a JOIN external_identity e ON e.account_id=a.id
+	err = c.Row(`SELECT a.id,cardinality(a.roles)>0 FROM account a JOIN external_identity e ON e.account_id=a.id
  WHERE e.issuer=$1 AND e.subject=$2 AND a.enabled FOR SHARE OF a`, c.issuer, idToken.Subject).Scan(&id, &admin)
 	if err != nil {
 		return unauthorized, nil
@@ -95,7 +95,7 @@ func oidcCallback(c *call) (any, error) {
 	verified := slices.Contains(claims.AMR, "mfa")
 	if (admin || c.mfaAll) && !verified {
 		c.actor = fmt.Sprintf("account:%d", id)
-		return forbidden, c.audit("oidc.mfa", fmt.Sprint(id), "denied")
+		return Forbidden, c.Audit("oidc.mfa", fmt.Sprint(id), "denied")
 	}
 	c.location = "/"
 	return c.issueSession(id, verified)

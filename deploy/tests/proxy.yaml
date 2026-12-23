@@ -1,0 +1,16 @@
+# Test fixture only. Plays the company proxy, the only way to the sites.
+services:
+  feeds:
+    networks: !override [public]
+  proxy:
+    image: node:24.21.0-alpine
+    command: ["node", "/proxy.mjs"]
+    volumes:
+      - ./tests/proxy.mjs:/proxy.mjs:ro
+    networks: [default, public]
+networks:
+  public:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${TEST_SUBNET}.16/28

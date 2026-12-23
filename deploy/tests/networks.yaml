@@ -1,0 +1,7 @@
+# Test fixture only. Named subnets keep the checks independent of the shared
+# address pool of the Docker host, which other projects can exhaust.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${TEST_SUBNET}.0/28

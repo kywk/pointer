@@ -27,8 +27,10 @@
 | T02 | `/admin/accounts`、`/admin/credentials`、`/admin/audit` | 管理帳號、輪替與撤銷憑證、查閱授權範圍內稽核資訊。密鑰不回顯 |
 | T02 | `GET /public/references` | 企業成員共用公開資料集連結，不含內部影響 |
 | T02 | `POST /services/{id}/deployment-access` | 獨立 CD 憑證查核服務與環境，不寫入事件 |
-| T03 | `/sources`、`POST /sources/{id}/sync`、`POST /sources/{id}/trust-reviews` | 管理排程、查詢健康、觸發更新與資安審核。新來源預設 C 級 |
-| T03 | `GET /jobs/{id}` | 查閱已授權的來源、清冊、離線匯入及重評工作 |
+| T03 | `/sources`、`GET /sources/{id}/runs`、`POST /sources/{id}/sync` | 所有成員可查健康與更新紀錄，系統管理者管理排程及觸發更新。新來源預設 C 級，網址建立後固定 |
+| T03 | `POST /sources/{id}/trust-reviews`、`GET /trust-reviews`、`PUT /trust-reviews/{id}` | 管理者申請調整等級，只有資安管理者能核准或駁回。核准後重新比對該來源的漏洞 |
+| T03 | `GET /documents`、`GET /documents/{id}` | 全文搜尋公開情資，查閱修訂、評分歷程、公告範圍及共用的原始證據 |
+| T03 | `GET /jobs/{id}` | 服務工作依服務可見範圍，來源工作限管理者，全公司重評限資安管理者，其餘回 404 |
 | T04 | `POST /services/{id}/sboms`、`GET /services/{id}/sboms` | 上傳 CycloneDX 檔案、建置識別碼及歷史標記，查詢歷次修訂 |
 | T05 | `GET /assessments`、`POST /assessments/{id}/reviews` | 查閱判定、原因及證據，資安團隊記錄覆核結論與依據 |
 | T06 | `POST /services/{id}/deployments/events`、`POST /services/{id}/deployments/snapshots` | CD 回報單次異動或指定環境完整版本集合 |

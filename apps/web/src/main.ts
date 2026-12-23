@@ -10,6 +10,9 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: ServicePage },
+    { path: '/intelligence', component: () => import('./IntelligencePage.vue') },
+    { path: '/intelligence/:id(\\d+)', component: () => import('./DocumentPage.vue') },
+    { path: '/sources', component: () => import('./SourcePage.vue') },
     { path: '/accounts', meta: { admin: true }, component: () => import('./AccountPage.vue') },
     { path: '/integrations', meta: { admin: true }, component: () => import('./IntegrationPage.vue') },
     { path: '/audit', meta: { admin: true }, component: () => import('./AuditPage.vue') },

@@ -5,6 +5,7 @@ export type Membership = { teamId: number; role: string }
 export type Account = {
   id: number; name: string; roles: string[]; memberships: Membership[]
 }
+export type Job = { id: number; state: 'queued' | 'running' | 'succeeded' | 'partial' | 'failed'; errorCode: string | null; result: unknown }
 export type Named = { id: number; name: string }
 export type Page<T> = { items: T[]; nextCursor: string | null; total: number }
 export const roleNames: Record<string, string> = {
@@ -15,14 +16,20 @@ export const roleNames: Record<string, string> = {
 export const useSession = defineStore('session', () => {
   const user = shallowRef<Account & { csrf: string }>()
   const admin = computed(() => user.value?.roles.includes('system_admin'))
+  const security = computed(() => user.value?.roles.includes('security_admin'))
   const owners = computed(() => user.value?.memberships.filter(m => m.role === 'team_owner').map(m => m.teamId) ?? [])
 
-  async function api<T>(path: string, method = 'GET', data?: unknown, token = user.value?.csrf): Promise<T> {
+  async function api<T>(path: string, method = 'GET', data?: unknown, token = user.value?.csrf, key?: string): Promise<T> {
+    const form = data instanceof FormData
     const res = await fetch('/api/v1/' + path, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token ?? '' },
-      body: data == null ? undefined : JSON.stringify(data),
-      signal: AbortSignal.timeout(15000),
+      headers: {
+        'X-CSRF-Token': token ?? '',
+        ...(form ? {} : { 'Content-Type': 'application/json' }),
+        ...(key ? { 'Idempotency-Key': key } : {}),
+      },
+      body: form ? data : data == null ? undefined : JSON.stringify(data),
+      signal: AbortSignal.timeout(form ? 60000 : 15000),
     })
     if (res.status === 401) user.value = undefined
     if (!res.headers.get('content-type')?.includes('application/json')) throw Error('暫時無法連線。')
@@ -42,6 +49,20 @@ export const useSession = defineStore('session', () => {
     return items
   }
 
+  // The key lets the same request be repeated safely after a lost answer.
+  async function start<T>(path: string, key: string, data?: unknown) {
+    return api<T & { jobId: number }>(path, 'POST', data, undefined, key)
+  }
+  async function finished(id: number): Promise<Job> {
+    const deadline = Date.now() + 10 * 60000
+    for (let wait = 400; Date.now() < deadline; wait = Math.min(wait * 1.5, 5000)) {
+      const job = await api<Job>('jobs/' + id)
+      if (job.state !== 'queued' && job.state !== 'running') return job
+      await new Promise(resolve => setTimeout(resolve, wait))
+    }
+    throw Error('工作仍在執行，請稍後重新載入。')
+  }
+
   async function refresh() {
     user.value = await api('me')
   }
@@ -49,5 +70,5 @@ export const useSession = defineStore('session', () => {
     await api('sessions/current', 'DELETE')
     user.value = undefined
   }
-  return { user, admin, owners, refresh, logout, api, list }
+  return { user, admin, security, owners, refresh, logout, api, list, start, finished }
 })

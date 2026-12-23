@@ -10,11 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func integrations(c *call) (any, error) {
-	return c.page(`SELECT id,jsonb_build_object('id',id,'name',name,'kind',kind,'serviceId',service_id,
+func integrations(c *Call) (any, error) {
+	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name,'kind',kind,'serviceId',service_id,
  'environment',environment,'version',version,'revokedAt',revoked_at,'lastUsedAt',last_used_at)
  FROM integration_credential
- WHERE service_id IS NULL OR service_id IN (SELECT id FROM visible_services($1))`, c.accountID)
+ WHERE service_id IS NULL OR service_id IN (SELECT id FROM visible_services($1))`, c.AccountID)
 }
 
 type integration struct {
@@ -33,108 +33,108 @@ func validSecret(kind, secret string) bool {
 }
 func label(id, version int64) string { return fmt.Sprintf("integration:%d:%d", id, version) }
 
-func createIntegration(c *call) (any, error) {
+func createIntegration(c *Call) (any, error) {
 	var in integration
-	if err := c.read(&in); err != nil {
+	if err := c.Read(&in); err != nil {
 		return nil, err
 	}
-	if !validName(in.Name) || !validSecret(in.Kind, in.Secret) {
-		return nil, invalid
+	if !ValidName(in.Name) || !validSecret(in.Kind, in.Secret) {
+		return nil, Invalid
 	}
 	if in.Kind == "cd" {
-		if in.ServiceID == nil || in.Environment == nil || !validName(*in.Environment) {
-			return nil, invalid
+		if in.ServiceID == nil || in.Environment == nil || !ValidName(*in.Environment) {
+			return nil, Invalid
 		}
 		var visible bool
-		if err := c.row("SELECT EXISTS(SELECT FROM visible_services($1) WHERE id=$2)", c.accountID, *in.ServiceID).Scan(&visible); err != nil {
+		if err := c.Row("SELECT EXISTS(SELECT FROM visible_services($1) WHERE id=$2)", c.AccountID, *in.ServiceID).Scan(&visible); err != nil {
 			return nil, err
 		}
 		if !visible {
-			return nil, missing
+			return nil, Missing
 		}
 	} else if in.ServiceID != nil || in.Environment != nil {
-		return nil, invalid
+		return nil, Invalid
 	}
 	var id int64
-	err := c.row(`INSERT INTO integration_credential(name,kind,service_id,environment)
+	err := c.Row(`INSERT INTO integration_credential(name,kind,service_id,environment)
  VALUES($1,$2,$3,$4) RETURNING id`, in.Name, in.Kind, in.ServiceID, in.Environment).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = c.tx.Exec(c, "UPDATE integration_credential SET ciphertext=$1 WHERE id=$2", c.seal(in.Secret, label(id, 1)), id); err != nil {
+	if _, err = c.Tx.Exec(c, "UPDATE integration_credential SET ciphertext=$1 WHERE id=$2", c.seal(in.Secret, label(id, 1)), id); err != nil {
 		return nil, err
 	}
-	return c.changed("integration.create", id)
+	return c.Changed("integration.create", id)
 }
-func rotateIntegration(c *call) (any, error) { return c.modifyIntegration(false) }
-func revokeIntegration(c *call) (any, error) { return c.modifyIntegration(true) }
-func (c *call) modifyIntegration(revoke bool) (any, error) {
+func rotateIntegration(c *Call) (any, error) { return c.modifyIntegration(false) }
+func revokeIntegration(c *Call) (any, error) { return c.modifyIntegration(true) }
+func (c *Call) modifyIntegration(revoke bool) (any, error) {
 	var in struct {
 		Version int64
 		Secret  string
 	}
-	if err := c.read(&in); err != nil {
+	if err := c.Read(&in); err != nil {
 		return nil, err
 	}
 	var kind string
 	var encrypted []byte
 	var version int64
-	err := c.row(`SELECT version,kind,ciphertext FROM integration_credential WHERE id=$1
- AND (service_id IS NULL OR service_id IN (SELECT id FROM visible_services($2))) FOR UPDATE`, c.id(), c.accountID).Scan(&version, &kind, &encrypted)
+	err := c.Row(`SELECT version,kind,ciphertext FROM integration_credential WHERE id=$1
+ AND (service_id IS NULL OR service_id IN (SELECT id FROM visible_services($2))) FOR UPDATE`, c.ID(), c.AccountID).Scan(&version, &kind, &encrypted)
 	if err != nil {
 		return nil, err
 	}
 	if encrypted == nil || version != in.Version {
-		return nil, conflict
+		return nil, Conflict
 	}
 	if revoke {
-		_, err = c.tx.Exec(c, "UPDATE integration_credential SET version=version+1,revoked_at=now(),ciphertext=NULL WHERE id=$1", c.id())
+		_, err = c.Tx.Exec(c, "UPDATE integration_credential SET version=version+1,revoked_at=now(),ciphertext=NULL WHERE id=$1", c.ID())
 		if err != nil {
 			return nil, err
 		}
-		return c.changed("integration.revoke", c.id())
+		return c.Changed("integration.revoke", c.ID())
 	}
 	if !validSecret(kind, in.Secret) {
-		return nil, invalid
+		return nil, Invalid
 	}
-	old, err := c.open(encrypted, label(c.id(), version))
+	old, err := c.open(encrypted, label(c.ID(), version))
 	if err != nil {
 		return nil, err
 	}
 	if old == in.Secret {
-		return nil, conflict
+		return nil, Conflict
 	}
-	_, err = c.tx.Exec(c, "UPDATE integration_credential SET version=version+1,ciphertext=$2 WHERE id=$1", c.id(), c.seal(in.Secret, label(c.id(), version+1)))
+	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET version=version+1,ciphertext=$2 WHERE id=$1", c.ID(), c.seal(in.Secret, label(c.ID(), version+1)))
 	if err != nil {
 		return nil, err
 	}
-	return c.changed("integration.rotate", c.id())
+	return c.Changed("integration.rotate", c.ID())
 }
 
-func checkDeployment(c *call) (any, error) {
+func checkDeployment(c *Call) (any, error) {
 	var in struct{ Environment string }
-	if err := c.read(&in); err != nil {
+	if err := c.Read(&in); err != nil {
 		return nil, err
 	}
-	if !validName(in.Environment) {
-		return nil, invalid
+	if !ValidName(in.Environment) {
+		return nil, Invalid
 	}
-	if err := c.authorizeCD(c.id(), in.Environment); err != nil {
-		if errors.Is(err, forbidden) || errors.Is(err, unauthorized) {
+	if err := c.authorizeCD(c.ID(), in.Environment); err != nil {
+		if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) {
 			if c.actor == "" {
 				c.actor = "anonymous"
 			}
-			return err, c.audit("cd.access", fmt.Sprint(c.id()), "denied")
+			return err, c.Audit("cd.access", fmt.Sprint(c.ID()), "denied")
 		}
 		return nil, err
 	}
-	return map[string]bool{"allowed": true}, c.audit("cd.access", fmt.Sprint(c.id()), "success")
+	return map[string]bool{"allowed": true}, c.Audit("cd.access", fmt.Sprint(c.ID()), "success")
 }
 
 // The credential is locked through the caller's transaction so that revocation
 // cannot race the authorized write. This check never consumes browser roles.
-func (c *call) authorizeCD(service int64, environment string) error {
-	bearer, ok := strings.CutPrefix(c.req.Header.Get("Authorization"), "Bearer ")
+func (c *Call) authorizeCD(service int64, environment string) error {
+	bearer, ok := strings.CutPrefix(c.Req.Header.Get("Authorization"), "Bearer ")
 	raw, secret, found := strings.Cut(bearer, ".")
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if !ok || !found || err != nil || id <= 0 {
@@ -143,7 +143,7 @@ func (c *call) authorizeCD(service int64, environment string) error {
 	var ciphertext []byte
 	var scope, version int64
 	var env string
-	err = c.row(`SELECT ciphertext,service_id,environment,version FROM integration_credential
+	err = c.Row(`SELECT ciphertext,service_id,environment,version FROM integration_credential
  WHERE kind='cd' AND id=$1 AND revoked_at IS NULL FOR UPDATE`, id).Scan(&ciphertext, &scope, &env, &version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return unauthorized
@@ -160,8 +160,8 @@ func (c *call) authorizeCD(service int64, environment string) error {
 	}
 	c.actor = fmt.Sprintf("cd:%d", id)
 	if scope != service || env != environment {
-		return forbidden
+		return Forbidden
 	}
-	_, err = c.tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", id)
+	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", id)
 	return err
 }
