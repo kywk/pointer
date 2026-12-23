@@ -14,6 +14,7 @@ const router = createRouter({
     { path: '/intelligence/:id(\\d+)', component: () => import('./DocumentPage.vue') },
     { path: '/sources', component: () => import('./SourcePage.vue') },
     { path: '/services/:id(\\d+)/sboms', component: () => import('./InventoryPage.vue') },
+    { path: '/services/:id(\\d+)/deployments', component: () => import('./DeploymentPage.vue') },
     { path: '/sboms/:id(\\d+)', component: () => import('./SbomPage.vue') },
     { path: '/assessments', component: () => import('./AssessmentPage.vue') },
     { path: '/assessments/:id(\\d+)', component: () => import('./AssessmentDetailPage.vue') },

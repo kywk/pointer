@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.4.0
+  version: 1.5.0
 paths:
   /health/live:
     get:
@@ -810,6 +810,92 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Accepted'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/deployments:
+    get:
+      summary: 各環境的有效部署版本、執行個體數量、證據狀態與清冊缺口
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Deployments'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/deployments/events:
+    post:
+      summary: CD 回報一次部署、回滾或移除。只表示該次變動，不證明其他版本已退出。相同 eventId 重送回傳既有結果
+      security: [{CD: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeploymentEvent'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeploymentResult'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/deployments/snapshots:
+    post:
+      summary: CD 回報指定時間點的部署版本與數量。complete 為 true 時須列出全部版本。相同 snapshotId 重送回傳既有結果
+      security: [{CD: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeploymentSnapshot'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeploymentResult'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/deployments/manual:
+    post:
+      summary: 主要團隊負責人或資安管理者登錄附證據的部署紀錄
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManualDeployment'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeploymentResult'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/deployments/reports:
+    get:
+      summary: 部署回報歷程，由新到舊，包含未改變現況的遲到回報
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: environment, schema: {type: integer, format: int64, minimum: 1}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeploymentReportPage'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -1578,3 +1664,127 @@ components:
       properties:
         conclusion: {type: string, enum: [confirmed, not_affected]}
         rationale: {type: string, minLength: 1, maxLength: 2000}
+    DeploymentEvent:
+      type: object
+      additionalProperties: false
+      required: [eventId, environment, observedAt, action, buildId, imageDigest]
+      properties:
+        eventId: {type: string, minLength: 1, maxLength: 160}
+        environment: {type: string, minLength: 1, maxLength: 160}
+        observedAt: {type: string, format: date-time}
+        action: {type: string, enum: [deploy, rollback, remove]}
+        buildId: {type: string, minLength: 1, maxLength: 160}
+        imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+    DeploymentMember:
+      type: object
+      additionalProperties: false
+      required: [buildId, imageDigest, count]
+      properties:
+        buildId: {type: string, minLength: 1, maxLength: 160}
+        imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        count: {type: integer, minimum: 0, maximum: 1000000, description: 0 表示已停止運行}
+    DeploymentSnapshot:
+      type: object
+      additionalProperties: false
+      required: [snapshotId, environment, observedAt, complete, members]
+      properties:
+        snapshotId: {type: string, minLength: 1, maxLength: 160}
+        environment: {type: string, minLength: 1, maxLength: 160}
+        observedAt: {type: string, format: date-time}
+        complete: {type: boolean, description: 是否列出該時間點的全部版本}
+        members: {type: array, maxItems: 1000, items: {$ref: '#/components/schemas/DeploymentMember'}}
+    ManualDeployment:
+      type: object
+      additionalProperties: false
+      required: [environment, observedAt, complete, evidence, members]
+      properties:
+        environment: {type: string, minLength: 1, maxLength: 160}
+        observedAt: {type: string, format: date-time}
+        complete: {type: boolean, description: 是否列出該時間點的全部版本}
+        evidence: {type: string, minLength: 1, maxLength: 1000}
+        members: {type: array, maxItems: 1000, items: {$ref: '#/components/schemas/ManualMember'}}
+    ManualMember:
+      type: object
+      additionalProperties: false
+      required: [buildId, count]
+      properties:
+        buildId: {type: string, minLength: 1, maxLength: 160}
+        imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        count: {type: integer, minimum: 0, maximum: 1000000, description: 0 表示已停止運行}
+    DeploymentConflict:
+      type: object
+      additionalProperties: false
+      required: [code, builds]
+      properties:
+        code: {type: string, enum: [same_time, manual_cd, image_mismatch]}
+        builds: {type: array, items: {type: string}}
+    DeploymentResult:
+      type: object
+      additionalProperties: false
+      required: [id, state, conflicts]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        state: {$ref: '#/components/schemas/DeploymentState'}
+        conflicts: {type: array, items: {$ref: '#/components/schemas/DeploymentConflict'}}
+    DeploymentState: {type: string, enum: [partial, confirmed, unconfirmed], description: partial 缺少完整快照。confirmed 以完整快照為準。unconfirmed 表示證據互相矛盾，部署待確認}
+    Deployments:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DeploymentEnvironment'}}
+    DeploymentEnvironment:
+      type: object
+      additionalProperties: false
+      required: [id, name, production, state, completeAt, updatedAt, conflicts, versions]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        production: {type: boolean}
+        state: {$ref: '#/components/schemas/DeploymentState'}
+        completeAt: {type: string, format: date-time, nullable: true, description: 最新完整快照的觀測時間}
+        updatedAt: {type: string, format: date-time}
+        conflicts: {type: array, items: {$ref: '#/components/schemas/DeploymentConflict'}}
+        versions: {type: array, items: {$ref: '#/components/schemas/DeployedVersion'}}
+    DeployedVersion:
+      type: object
+      additionalProperties: false
+      required: [buildId, imageDigest, count, status, observedAt, reportId, version, historical, gap, sbomId, risks]
+      properties:
+        buildId: {type: string}
+        imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$', nullable: true}
+        count: {type: integer, nullable: true, minimum: 0, description: 事件未提供數量時為 null}
+        status: {type: string, enum: [running, removal_reported], description: removal_reported 仍待完整快照確認}
+        observedAt: {type: string, format: date-time}
+        reportId: {type: integer, format: int64, minimum: 1}
+        version: {type: string, nullable: true}
+        historical: {type: boolean}
+        gap: {type: string, nullable: true, enum: [no_inventory, digest_mismatch, digest_unverified, null], description: 清冊缺口，不可視為安全}
+        sbomId: {type: integer, format: int64, minimum: 1, nullable: true}
+        risks: {type: object, nullable: true, description: 沒有清冊時為 null, required: [immediate, daily, watch, suspected], additionalProperties: false, properties: {immediate: {type: integer}, daily: {type: integer}, watch: {type: integer}, suspected: {type: integer}}}
+    DeploymentReportPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DeploymentReport'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}
+    DeploymentReport:
+      type: object
+      additionalProperties: false
+      required: [id, environment, source, kind, action, complete, externalId, observedAt, receivedAt, credentialId, accountId, evidence, members]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        environment: {type: string}
+        source: {type: string, enum: [cd, manual]}
+        kind: {type: string, enum: [event, snapshot]}
+        action: {type: string, nullable: true, enum: [deploy, rollback, remove, null]}
+        complete: {type: boolean}
+        externalId: {type: string, nullable: true}
+        observedAt: {type: string, format: date-time}
+        receivedAt: {type: string, format: date-time}
+        credentialId: {type: integer, format: int64, minimum: 1, nullable: true}
+        accountId: {type: integer, format: int64, minimum: 1, nullable: true}
+        evidence: {type: string, nullable: true}
+        members: {type: array, items: {type: object, required: [buildId, imageDigest, count], additionalProperties: false, properties: {buildId: {type: string}, imageDigest: {type: string, nullable: true}, count: {type: integer, nullable: true}}}}

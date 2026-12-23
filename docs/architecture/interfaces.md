@@ -37,7 +37,7 @@
 | T05 | `GET /assessments`、`GET /assessments/{id}` | 查閱有效清冊的判定、理由、採用的公告修訂與評分、相依路徑及歷次判定。清單與總數只含獲授權服務 |
 | T05 | `POST /assessments/{id}/reviews` | 資安管理者記錄覆核結論與依據，回傳重算工作 |
 | T06 | `POST /services/{id}/deployments/events`、`POST /services/{id}/deployments/snapshots` | CD 回報單次異動或指定環境完整版本集合 |
-| T06 | `POST /services/{id}/deployments/manual`、`GET /services/{id}/deployments` | 手動附證據登錄及查看有效版本、數量與衝突 |
+| T06 | `POST /services/{id}/deployments/manual`、`GET /services/{id}/deployments`、`GET /services/{id}/deployments/reports` | 手動附證據登錄，查看有效版本、數量、衝突與回報歷程 |
 | T07 | `GET /alerts`、`GET /alerts/{id}`、`POST /alerts/{id}/actions` | 查詢、接手、指派、備註、處理、提交修復、驗證及排除，保留活動歷程 |
 | T07 | `POST /alerts/{id}/risk-requests`、`POST /risk-requests/{id}/decisions` | 提交適用範圍、理由與期限，另一名具權限者核准或拒絕 |
 | T08 | `GET /notifications`、`PUT /notifications/{id}/read`、`POST /deliveries/{id}/retry` | 個人閱讀與指定管道人工補送，均不代替正式接手 |
@@ -89,6 +89,16 @@
 ```
 
 不完整資料、重複成員、無法關聯清冊或互相矛盾的證據不能用來解除正式告警。手動登錄須附可追溯的證據、環境及觀測時間，操作者由工作階段決定。
+
+每次收到回報，伺服器在同一筆交易核對權限、保存原始回報，再依觀測時間重新推導該環境的現況。收到的順序不影響結果。
+
+- **現況的起點**　以觀測時間最新的完整快照為準。更早的回報只留歷程。沒有完整快照時狀態為 `partial`，列出所有曾回報的版本。
+- **快照之後的變動**　部署與回滾會加入版本，不移除其他版本。移除事件或部分清單中的數量 0 標為 `removal_reported`，仍視為未退出，等下一份完整快照確認。事件沒有數量，沿用快照的數量或顯示未回報。
+- **互相矛盾**　狀態為 `unconfirmed`，相關版本全部保留。`same_time` 是同一時間的內容不同，數量不同時不採用任何一方。`manual_cd` 是手動完整清單漏列 CD 回報仍在運行的版本。`image_mismatch` 是同一建置識別碼出現不同映像。收到較新的 CD 完整快照後以新快照為準。
+- **清冊缺口**　`no_inventory` 沒有可用清冊，`risks` 為 null。`digest_mismatch` 是運行的映像與清冊登錄的不同。`digest_unverified` 是任一方缺少映像摘要，只依建置識別碼對應。
+- **撤回停止運行證據**　現況顯示建置在運行時，自動撤回該建置的停止運行證據並記入稽核，因此不再免發預警。仍在運行的建置無法登錄停止運行，回 409 `still_deployed`。
+- **重送與拒收**　相同識別碼與內容回傳既有結果，內容不同回 409 `report_conflict`。成員重複，或觀測時間比伺服器時間晚五分鐘以上，回 422。
+- **正式環境**　名稱列在 `PRODUCTION_ENVIRONMENTS`（預設 `production,prod`，不分大小寫）的環境視為正式環境。
 
 ### AI、通知及離線 CLI
 

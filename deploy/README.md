@@ -56,7 +56,7 @@ json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
 
 1. 在「團隊與帳號」建立付款組與物流組，分別建立團隊負責人。公司角色可複選，各團隊各自指定團隊負責人、開發人員或檢視者。啟用 REQUIRE_MFA 前，先確認所有本機帳號已設定 TOTP。M1 僅在建立帳號時綁定，未綁定者需另建帳號再停用舊帳號。
 2. 各負責人從「服務範圍」建立自己的專案和服務。付款組可在其中一個服務指定物流組編號，授權不含同專案其他服務。唯主要團隊負責人能變更協作範圍。資安管理者可見公司服務，系統管理者的設定權本身不提供服務明細。
-3. 系統管理者可在「整合憑證」登錄、輪替或撤銷憑證。CD 另限管理者可見的服務及指定環境。請以密鑰管理工具產生各自獨立的高熵值，CD 至少 32 字元，發送格式為 `Authorization: Bearer <編號>.<密鑰>`。透過 `POST /api/v1/services/{id}/deployment-access` 與 `{"environment":"test"}` 驗證授權。此端點不新增部署。其他整合的實際使用由對應任務驗證。
+3. 系統管理者可在「整合憑證」登錄、輪替或撤銷憑證。CD 另限管理者可見的服務及指定環境。請以密鑰管理工具產生各自獨立的高熵值，CD 至少 32 字元，發送格式為 `Authorization: Bearer <編號>.<密鑰>`。透過 `POST /api/v1/services/{id}/deployment-access` 與 `{"environment":"test"}` 驗證授權。此端點不新增部署，實際回報見[回報部署狀態](#回報部署狀態)。
 4. 重要操作可在「稽核紀錄」核對時間、操作人、動作、目標和結果。工作階段、驗證碼、密鑰不應放入名稱欄位。保護容器管理權限，勿匯出含實際環境變數的 Compose 設定。
 
 ## 企業登入和密鑰保管
@@ -79,6 +79,7 @@ json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
 | RSS、Atom | 目前內容 | 目前內容 |
 
 - **對外連線**　主機需能以 HTTPS 連到各來源。經企業代理時設定 `SOURCE_PROXY`，由代理解析與限制目的地。直連時程式拒絕私有及保留位址。內網鏡像需把主機名稱加入 `SOURCE_INTERNAL_HOSTS`，以逗號分隔。重新導向只接受來源本身及事先列出的主機。
+- **BleepingComputer**　此來源對程式連線回應 403，維持停用。程式不偽裝瀏覽器。
 - **信任等級**　新來源一律為 C 級，只供閱讀與預警。管理者可申請調整，由資安管理者核准後生效。
 - **更新逾期**　超過一個間隔再加兩分鐘仍未成功，網站各頁會提示。失敗保留既有資料與最後成功時間。
 - **暫存空間**　OSV 壓縮檔先存到容器的 `/tmp`，完成後刪除。npm 約 230 MB，請預留 1 GB。
@@ -102,6 +103,22 @@ json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
 | 無法判定 | 清冊沒有提供必要資料，不代表安全。請補齊清冊後重新匯入 |
 
 判定只採用 A、B 級來源。來源調整等級、公告修訂或撤回後會自動重算。
+
+## 回報部署狀態
+
+從「服務範圍」開啟服務的「部署狀態」，可查看各環境運行的版本、數量、清冊缺口及回報歷程。上線流程先送部署事件，完成後再送完整快照。只有完整快照能證明舊版已退出。
+
+```bash
+curl --fail-with-body "$POINTER_URL/api/v1/services/$SERVICE_ID/deployments/snapshots" \
+  -H "Authorization: Bearer $POINTER_CD_TOKEN" -H 'Content-Type: application/json' -d '{
+  "snapshotId": "rollout-08", "environment": "production", "observedAt": "2026-12-23T02:00:00Z", "complete": true,
+  "members": [{"buildId": "pay-1.5", "imageDigest": "sha256:<64 位十六進位>", "count": 10}]}'
+```
+
+- **識別碼**　`eventId`、`snapshotId` 請用流程內唯一的值，例如流水線編號。逾時後以相同內容重送，不會重複。`buildId` 需與匯入清冊時相同。
+- **觀測時間**　填實際查看平台的時間，並維持主機校時。系統依此時間排序，不看送達順序。
+- **沒有 CD 串接時**　主要團隊負責人或資安管理者可在同一頁手動登錄，附上證據。與 CD 回報不一致時標為「部署待確認」。
+- **正式環境名稱**　公司使用其他名稱時，以 `PRODUCTION_ENVIRONMENTS` 設定，用逗號分隔。變更後於下次回報該環境時生效。
 
 ## 重跑驗收
 

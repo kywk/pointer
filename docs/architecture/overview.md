@@ -47,7 +47,8 @@ pointer/
 │   ├── cmd/                  伺服器與獨立 pointer-cli 執行入口
 │   └── internal/
 │       ├── intelligence/     情資來源、蒐集與匯入
-│       ├── inventory/        服務、建置版本、SBOM 與部署證據
+│       ├── inventory/        建置版本、SBOM 與相依關係
+│       ├── deployment/       部署證據與有效部署版本
 │       ├── matching/         元件及版本比對
 │       ├── alerts/           告警、修復與風險接受
 │       ├── notification/     收件人、通知派送及重試

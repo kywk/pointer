@@ -331,6 +331,21 @@ func retire(c *identity.Call) (any, error) {
 	if in.Retired == nil || *in.Retired != (evidence != "") || len(evidence) > 1000 || strings.ContainsRune(evidence, 0) {
 		return nil, identity.Invalid
 	}
+	if *in.Retired {
+		// The lock keeps a deployment report from arriving between check and change.
+		if err = c.Row("SELECT id FROM build WHERE id=$1 FOR UPDATE", c.ID()).Scan(new(int64)); err != nil {
+			return nil, err
+		}
+		var running bool
+		err = c.Row(`SELECT EXISTS(SELECT FROM build b JOIN environment e ON e.service_id=b.service_id
+ JOIN deployed_version v ON v.environment_id=e.id AND v.build_name=b.name WHERE b.id=$1 AND v.status='running')`, c.ID()).Scan(&running)
+		if err != nil {
+			return nil, err
+		}
+		if running {
+			return nil, identity.Problem{Status: 409, Code: "still_deployed", Message: "部署紀錄顯示此建置仍在運行，請先更新部署紀錄。"}
+		}
+	}
 	action := "build.reopen"
 	query := "UPDATE build SET row_version=row_version+1,retired_at=NULL,retired_by=NULL,retirement_evidence=NULL WHERE id=$1 AND row_version=$2"
 	args := []any{c.ID(), in.Version}

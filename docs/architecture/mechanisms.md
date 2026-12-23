@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | identity | account、external_identity、session、team、membership、service_grant、integration_credential | OIDC 依簽發者與主體識別。角色、團隊、個別服務授權及憑證環境共同限定範圍 |
 | inventory | project → service → build → sbom_revision → component_occurrence，dependency_edge | 每次有效匯入保留來源、內容摘要與修訂。元件出現紀錄屬於某份清冊，相依邊兩端必須在同一份清冊內 |
-| inventory | deployment_evidence → deployment_member | 以服務、環境、來源及來源事件識別碼去重。區分發生與接收時間，原始事件及快照可追溯 |
+| deployment | environment → deployment_report → deployment_member，deployed_version | 以服務、環境、來源及來源事件識別碼去重。區分發生與接收時間，原始事件及快照可追溯 |
 | intelligence | source → fetch_run → document_revision，advisory ↔ article，vulnerability ↔ alias | 保存來源原始識別碼、修訂、發布與取得時間。轉載保留引用，原始證據只計一次。無 CVE 的報導仍可閱讀 |
 | intelligence | affected_range、score_revision、kev_entry、watchlist、bundle_import | 評分與版本範圍各自關聯原始出處。KEV 紀錄與版本適用性分開。清單條件有個人或團隊歸屬 |
 | matching | assessment → evidence_ref | 保留清冊修訂、元件出現紀錄、漏洞、適用性、原因、公告修訂及規則版本。同一輸入重算得相同結果 |

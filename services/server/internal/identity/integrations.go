@@ -119,26 +119,34 @@ func checkDeployment(c *Call) (any, error) {
 	if !ValidName(in.Environment) {
 		return nil, Invalid
 	}
-	if err := c.authorizeCD(c.ID(), in.Environment); err != nil {
-		if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) {
-			if c.actor == "" {
-				c.actor = "anonymous"
-			}
-			return err, c.Audit("cd.access", fmt.Sprint(c.ID()), "denied")
-		}
-		return nil, err
+	if _, denied, err := c.AuthorizeCD(in.Environment); err != nil || denied != nil {
+		return denied, err
 	}
 	return map[string]bool{"allowed": true}, c.Audit("cd.access", fmt.Sprint(c.ID()), "success")
 }
 
+// AuthorizeCD returns the credential that may report on this environment of the
+// service in the path. The caller must answer with a denial that is not nil,
+// which commits its audit event.
+func (c *Call) AuthorizeCD(environment string) (credential int64, denied any, err error) {
+	credential, err = c.authorizeCD(c.ID(), environment)
+	if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) {
+		if c.actor == "" {
+			c.actor = "anonymous"
+		}
+		return 0, err, c.Audit("cd.access", fmt.Sprint(c.ID()), "denied")
+	}
+	return credential, nil, err
+}
+
 // The credential is locked through the caller's transaction so that revocation
 // cannot race the authorized write. This check never consumes browser roles.
-func (c *Call) authorizeCD(service int64, environment string) error {
+func (c *Call) authorizeCD(service int64, environment string) (int64, error) {
 	bearer, ok := strings.CutPrefix(c.Req.Header.Get("Authorization"), "Bearer ")
 	raw, secret, found := strings.Cut(bearer, ".")
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if !ok || !found || err != nil || id <= 0 {
-		return unauthorized
+		return 0, unauthorized
 	}
 	var ciphertext []byte
 	var scope, version int64
@@ -146,22 +154,22 @@ func (c *Call) authorizeCD(service int64, environment string) error {
 	err = c.Row(`SELECT ciphertext,service_id,environment,version FROM integration_credential
  WHERE kind='cd' AND id=$1 AND revoked_at IS NULL FOR UPDATE`, id).Scan(&ciphertext, &scope, &env, &version)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return unauthorized
+		return 0, unauthorized
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	key, err := c.open(ciphertext, label(id, version))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if subtle.ConstantTimeCompare(digest(key), digest(secret)) != 1 {
-		return unauthorized
+		return 0, unauthorized
 	}
 	c.actor = fmt.Sprintf("cd:%d", id)
 	if scope != service || env != environment {
-		return Forbidden
+		return 0, Forbidden
 	}
 	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", id)
-	return err
+	return id, err
 }
