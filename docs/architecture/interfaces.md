@@ -31,7 +31,9 @@
 | T03 | `POST /sources/{id}/trust-reviews`、`GET /trust-reviews`、`PUT /trust-reviews/{id}` | 管理者申請調整等級，只有資安管理者能核准或駁回。核准後重新比對該來源的漏洞 |
 | T03 | `GET /documents`、`GET /documents/{id}` | 全文搜尋公開情資，查閱修訂、評分歷程、公告範圍及共用的原始證據 |
 | T03 | `GET /jobs/{id}` | 服務工作依服務可見範圍，來源工作限管理者，全公司重評限資安管理者，其餘回 404 |
-| T04 | `POST /services/{id}/sboms`、`GET /services/{id}/sboms` | 上傳 CycloneDX 檔案、建置識別碼及歷史標記，查詢歷次修訂 |
+| T04 | `POST /services/{id}/sboms`、`GET /services/{id}/sboms` | 主要負責團隊上傳 CycloneDX 檔案、建置識別碼及歷史標記，查詢歷次修訂 |
+| T04 | `GET /sboms/{id}`、`GET /sboms/{id}/components`、`GET /sboms/{id}/components/{component}` | 查閱來源、涵蓋程度、資料缺口、元件及最短相依路徑 |
+| T04 | `PUT /builds/{id}/retirement` | 團隊負責人或資安管理者登錄或撤回停止運行的證據，留下稽核 |
 | T05 | `GET /assessments`、`POST /assessments/{id}/reviews` | 查閱判定、原因及證據，資安團隊記錄覆核結論與依據 |
 | T06 | `POST /services/{id}/deployments/events`、`POST /services/{id}/deployments/snapshots` | CD 回報單次異動或指定環境完整版本集合 |
 | T06 | `POST /services/{id}/deployments/manual`、`GET /services/{id}/deployments` | 手動附證據登錄及查看有效版本、數量與衝突 |
@@ -49,7 +51,11 @@
 
 ### 清冊匯入
 
-網站以 multipart 表單提交 `file`、`buildId`、`version`、`historical` 及選用的 `imageDigest`。驗證使用者有權管理該服務，檔案必須是支援的 CycloneDX JSON。工作結果回傳清冊識別碼、來源版本、五類元件涵蓋程度與資料缺口。歷史標記不構成已下線的證據。
+網站以 multipart 表單提交 `file`、`buildId`、`version`、`historical` 及選用的 `imageDigest`。驗證使用者有權管理該服務，檔案必須是支援的 CycloneDX JSON。工作結果回傳清冊識別碼、五類元件涵蓋程度與資料缺口。歷史標記不構成已下線的證據。
+
+- **先檢查再接受**　格式、版本、必要欄位、識別碼重複及相依引用有誤時回 422，超過 `SBOM_MAX_BYTES`（預設 20 MiB）、50,000 個元件或 500,000 條相依時回 413。拒收的檔案不留紀錄，原有清冊繼續有效。
+- **建置與修訂**　同一建置識別碼固定對應一個版本及映像摘要，不同時回 409。相同內容回傳既有清冊。內容不同時新增修訂，全部元件寫入後才切換為有效清冊。較早送出卻較晚完成的修訂只留歷史。
+- **涵蓋程度**　`listed` 表示已列出，`partial` 附上缺口與數量，`unknown` 表示清冊沒有提供。依 CycloneDX 規則，未出現在 `dependencies` 的元件視為相依未知。
 
 ### 部署回報
 

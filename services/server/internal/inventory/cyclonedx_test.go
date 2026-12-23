@@ -1,0 +1,107 @@
+package inventory
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"pointer/server/internal/identity"
+)
+
+// sample describes a payment service whose web package pulls in the ledger.
+func sample(spec, ledger string) string {
+	return fmt.Sprintf(`{"bomFormat":"CycloneDX","specVersion":%q,"serialNumber":"urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79","version":1,
+ "metadata":{"component":{"bom-ref":"app","type":"application","name":"payment","version":"1.0"}},
+ "components":[
+  {"bom-ref":"base","type":"container","name":"eclipse-temurin","version":"21-jre","purl":"pkg:oci/eclipse-temurin@sha256%%3Aabc"},
+  {"bom-ref":"ssl","type":"library","name":"libssl3","version":"3.0.15-1","purl":"pkg:deb/debian/libssl3@3.0.15-1?distro=debian-12&upstream=openssl"},
+  {"bom-ref":"jre","type":"platform","name":"openjdk","version":"21.0.5","cpe":"cpe:2.3:a:oracle:openjdk:21.0.5:*:*:*:*:*:*:*"},
+  {"bom-ref":"web","type":"framework","group":"org.example","name":"web","version":"3.1","purl":"pkg:maven/org.example/web@3.1"},
+  {"bom-ref":"ledger","type":"library","group":"org.example","name":"ledger","version":%q,"purl":"pkg:maven/org.example/ledger@%s"}],
+ "dependencies":[{"ref":"app","dependsOn":["web"]},{"ref":"web","dependsOn":["ledger"]},{"ref":"ledger","dependsOn":[]}]}`, spec, ledger, ledger)
+}
+
+func states(d *document) string {
+	var out []string
+	for _, c := range d.coverage {
+		text := c.Category + "=" + c.State
+		for _, g := range c.Gaps {
+			text += "/" + g.Code
+		}
+		out = append(out, text)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestParseClassifiesBothVersions(t *testing.T) {
+	for _, spec := range []string{"1.6", "1.7"} {
+		d, err := parse([]byte(sample(spec, "1.4")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range d.components {
+			got = append(got, fmt.Sprintf("%s:%s:%s:%s:%d", c.category, c.identity, c.matchVersion, c.release, c.depth))
+		}
+		want := "subject:name/payment:1.0::0 base_image:oci/eclipse-temurin:sha256:abc::-1 os:deb/debian/openssl:3.0.15-1:12:-1 " +
+			"runtime:cpe/oracle/openjdk:21.0.5::-1 direct:maven/org.example/web:3.1::1 indirect:maven/org.example/ledger:1.4::2"
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s\n got %s\nwant %s", spec, s, want)
+		}
+		if s := states(d); s != "base_image=listed os=listed runtime=listed direct=listed indirect=listed" {
+			t.Error(s)
+		}
+	}
+}
+
+func TestCoverageNamesTheGaps(t *testing.T) {
+	bare := `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[{"type":"library","name":"ledger"}]}`
+	d, err := parse([]byte(bare))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := states(d); s != "base_image=unknown/not_listed os=unknown/not_listed runtime=unknown/not_listed "+
+		"direct=unknown/unlinked_components/no_dependency_graph indirect=unknown/unlinked_components/no_dependency_graph" {
+		t.Error(s)
+	}
+	partial := strings.Replace(sample("1.7", ""), `,{"ref":"ledger","dependsOn":[]}`, "", 1)
+	partial = strings.Replace(partial, `"dependencies"`, `"compositions":[{"aggregate":"incomplete_first_party_only"}],"dependencies"`, 1)
+	if d, err = parse([]byte(partial)); err != nil {
+		t.Fatal(err)
+	}
+	if s := states(d); !strings.HasSuffix(s, "direct=partial/declared_incomplete indirect=partial/missing_version/declared_incomplete/undeclared_dependencies") {
+		t.Error(s)
+	}
+}
+
+func TestParseRejects(t *testing.T) {
+	good := sample("1.6", "1.4")
+	for name, test := range map[string]struct {
+		body string
+		want identity.Problem
+	}{
+		"not JSON":       {"<bom/>", errFormat},
+		"cut off":        {good[:len(good)-2], errFormat},
+		"trailing data":  {good + "{}", errFormat},
+		"other format":   {`{"spdxVersion":"SPDX-2.3"}`, errFormat},
+		"old version":    {strings.Replace(good, `"1.6"`, `"1.5"`, 1), errVersion},
+		"wrong type":     {strings.Replace(good, `"name":"web"`, `"name":7`, 1), errFormat},
+		"no name":        {strings.Replace(good, `"name":"web"`, `"name":" "`, 1), errStructure},
+		"unknown kind":   {strings.Replace(good, `"framework"`, `"gadget"`, 1), errStructure},
+		"empty":          {`{"bomFormat":"CycloneDX","specVersion":"1.7"}`, errStructure},
+		"NUL":            {strings.Replace(good, `"name":"web"`, `"name":"we\u0000b"`, 1), errStructure},
+		"duplicate ref":  {strings.Replace(good, `"bom-ref":"ledger"`, `"bom-ref":"web"`, 1), errReference},
+		"dangling ref":   {strings.Replace(good, `"dependsOn":["ledger"]`, `"dependsOn":["gone"]`, 1), errReference},
+		"declared twice": {strings.Replace(good, `{"ref":"ledger","dependsOn":[]}`, `{"ref":"web"}`, 1), errReference},
+		"too many":       {`{"bomFormat":"CycloneDX","specVersion":"1.6","components":[` + strings.Repeat(`{"type":"file","name":"f"},`, maxComponents) + `{"type":"file","name":"f"}]}`, errSize},
+	} {
+		if _, err := parse([]byte(test.body)); !errors.Is(err, test.want) {
+			t.Errorf("%s: %v, want %v", name, err, test.want)
+		}
+	}
+	// Cycles are legal in a dependency graph and must not loop.
+	if _, err := parse([]byte(strings.Replace(good, `"ref":"ledger","dependsOn":[]`, `"ref":"ledger","dependsOn":["app","ledger","web"]`, 1))); err != nil {
+		t.Error(err)
+	}
+}

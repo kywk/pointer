@@ -158,6 +158,8 @@ def verify(external, split, subnet):
         address = 'https://' + compose('port', 'issuer', '9443') if mode == 'full' else None
         scenario('identity', keys=keys, mode=mode, issuer=address, **shared)
         if synthetic:
+            scenario('inventory', **shared)
+        if synthetic:
             sql = [*args, 'exec', '-T', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', user, '-qAtc']
             scenario('intelligence', feeds=str(feeds), proxied=proxied, sql=sql, **shared)
             if proxied:

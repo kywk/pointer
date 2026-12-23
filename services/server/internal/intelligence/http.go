@@ -50,7 +50,7 @@ const runFields = `SELECT id,state,started_at AS "startedAt",finished_at AS "fin
  rejected_ids AS "rejectedIds",error_code AS "errorCode" FROM fetch_run`
 
 func runs(c *identity.Call) (any, error) {
-	return c.Newest("SELECT id FROM fetch_run WHERE source_id=$1", "SELECT to_jsonb(r) FROM ("+runFields+" WHERE id=b.id) r", c.ID())
+	return c.Newest("SELECT id FROM fetch_run WHERE source_id=$1", "SELECT to_jsonb(r) FROM ("+runFields+" WHERE id=batch.id) r", c.ID())
 }
 
 func createSource(c *identity.Call) (any, error) {
@@ -161,7 +161,7 @@ func requestTrust(c *identity.Call) (any, error) {
 func trustReviews(c *identity.Call) (any, error) {
 	return c.Newest("SELECT id FROM trust_review WHERE $1='' OR state=$1", `SELECT jsonb_build_object('id',t.id,'sourceId',s.id,'sourceName',s.name,'url',s.url,
  'currentLevel',s.trust,'level',t.level,'reason',t.reason,'state',t.state,'requestedBy',t.requested_by,'requestedAt',t.requested_at,
- 'note',t.note,'decidedBy',t.decided_by,'decidedAt',t.decided_at) FROM trust_review t JOIN source s ON s.id=t.source_id WHERE t.id=b.id`,
+ 'note',t.note,'decidedBy',t.decided_by,'decidedAt',t.decided_at) FROM trust_review t JOIN source s ON s.id=t.source_id WHERE t.id=batch.id`,
 		c.Req.URL.Query().Get("state"))
 }
 
@@ -212,7 +212,7 @@ func documents(c *identity.Call) (any, error) {
  'publishedAt',r.published_at,'modifiedAt',r.modified_at,'withdrawn',r.withdrawn,'source',jsonb_build_object('id',s.id,'name',s.name,'trust',s.trust),
  'vulnerabilities',(SELECT coalesce(jsonb_agg(v.key ORDER BY v.key),'[]') FROM document_vulnerability l JOIN vulnerability v ON v.id=l.vulnerability_id WHERE l.document_id=d.id),
  'score',(SELECT max(base) FROM score_revision WHERE revision_id=r.id AND cvss<>'2.0'))
- FROM document d JOIN document_revision r ON r.id=d.revision_id JOIN source s ON s.id=d.source_id WHERE d.id=b.id`,
+ FROM document d JOIN document_revision r ON r.id=d.revision_id JOIN source s ON s.id=d.source_id WHERE d.id=batch.id`,
 		searchTerms(text), q.Get("kind"), q.Get("source"), strings.ToUpper(q.Get("vulnerability")))
 }
 

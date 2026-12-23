@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/intelligence"
+	"pointer/server/internal/inventory"
 	"pointer/server/internal/platform"
 )
 
@@ -54,6 +55,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	limit, err := inventory.Limit()
+	if err != nil {
+		return err
+	}
 	var wg sync.WaitGroup
 	if mode != "api" {
 		wg.Go(func() { platform.Work(ctx, db, version) })
@@ -62,12 +67,15 @@ func run() error {
 		// A first load of CVE List or NVD takes long. Four lanes let KEV and
 		// the feeds continue beside it.
 		wg.Go(func() { platform.Consume(ctx, db, download, download, download, download) })
+		// Company data has its own lane, which no public source can delay.
+		wg.Go(func() { platform.Consume(ctx, db, platform.Lane{"sbom.import": inventory.Import}) })
 	}
 	var serveErr error
 	if mode != "worker" {
 		mux := platform.Routes(db, version)
 		auth.Register(mux)
 		intelligence.Register(mux, auth)
+		inventory.Register(mux, auth, limit)
 		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)

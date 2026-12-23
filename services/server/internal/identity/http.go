@@ -265,7 +265,7 @@ func (c *Call) Page(selectSQL string, args ...any) (any, error) {
 
 // Newest pages by descending id. The ids query returns authorized rows as (id)
 // and is the only part evaluated beyond the current batch. The item query
-// renders one row of that batch, b.id. Both are static SQL from handlers.
+// renders one row of that batch, batch.id. Both are static SQL from handlers.
 func (c *Call) Newest(ids, item string, args ...any) (any, error) {
 	q := c.Req.URL.Query()
 	cursor, limit := int64(math.MaxInt64), int64(50)
@@ -284,7 +284,7 @@ func (c *Call) Newest(ids, item string, args ...any) (any, error) {
   SELECT id FROM visible WHERE id<$%d ORDER BY id DESC LIMIT $%d
  ) SELECT jsonb_build_object(
   'total',(SELECT count(*) FROM visible),
-  'items',(SELECT coalesce(jsonb_agg(i.item ORDER BY b.id DESC),'[]') FROM batch b CROSS JOIN LATERAL (%s) i(item)),
+  'items',(SELECT coalesce(jsonb_agg(i.item ORDER BY batch.id DESC),'[]') FROM batch CROSS JOIN LATERAL (%s) i(item)),
   'nextCursor',(SELECT min(id)::text FROM batch HAVING min(id)>(SELECT min(id) FROM visible)))`,
 		ids, len(args)+1, len(args)+2, item)
 	var data json.RawMessage

@@ -83,6 +83,13 @@ json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
 - **更新逾期**　超過一個間隔再加兩分鐘仍未成功，網站各頁會提示。失敗保留既有資料與最後成功時間。
 - **暫存空間**　OSV 壓縮檔先存到容器的 `/tmp`，完成後刪除。npm 約 230 MB，請預留 1 GB。
 
+## 匯入軟體清冊
+
+主要負責團隊從「服務範圍」開啟該服務的「軟體清冊」，上傳 CycloneDX JSON 1.6 或 1.7，填入建置識別碼與版本。可先用[合成清冊](samples/README.md)試用。頁面列出五類元件的涵蓋程度及缺口，「未知」不代表安全。
+
+- 檔案上限由 `SBOM_MAX_BYTES` 設定，預設 20971520（20 MiB），最高約 64 MiB。網站伺服器的上限為 64 MiB，超過此值需同時調整 [nginx.conf](../apps/web/nginx.conf)。
+- 補登舊版時勾選歷史標記。確認已停止運行後，由團隊負責人或資安管理者在清冊頁登錄證據。兩者都具備才符合免發預警的條件。
+
 ## 重跑驗收
 
 在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站與代理由測試設定建立。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。

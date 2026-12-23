@@ -1,0 +1,111 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:6f1d5f57-6b7c-4a63-9a35-2f0f5c1b1e14",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-20T00:00:00Z",
+    "component": {
+      "type": "application",
+      "bom-ref": "payment",
+      "name": "payment-service",
+      "version": "1.4"
+    }
+  },
+  "components": [
+    {
+      "type": "container",
+      "bom-ref": "image",
+      "name": "eclipse-temurin",
+      "version": "21-jre-alpine",
+      "purl": "pkg:oci/eclipse-temurin@sha256%3Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?tag=21-jre-alpine"
+    },
+    {
+      "type": "library",
+      "bom-ref": "openssl",
+      "name": "libssl3",
+      "version": "3.3.2-r1",
+      "purl": "pkg:apk/alpine/libssl3@3.3.2-r1?arch=x86_64&distro=alpine-3.20.3&upstream=openssl"
+    },
+    {
+      "type": "platform",
+      "bom-ref": "java",
+      "name": "openjdk",
+      "version": "21.0.5",
+      "cpe": "cpe:2.3:a:oracle:openjdk:21.0.5:*:*:*:*:*:*:*"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "web",
+      "group": "org.example",
+      "name": "web-kit",
+      "version": "3.1.0",
+      "purl": "pkg:maven/org.example/web-kit@3.1.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "report",
+      "group": "org.example",
+      "name": "report-kit",
+      "version": "2.0.0",
+      "purl": "pkg:maven/org.example/report-kit@2.0.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "ledger",
+      "group": "org.example",
+      "name": "ledger",
+      "version": "1.4",
+      "purl": "pkg:maven/org.example/ledger@1.4"
+    },
+    {
+      "type": "library",
+      "bom-ref": "ledger-npm",
+      "name": "ledger",
+      "version": "1.4",
+      "purl": "pkg:npm/ledger@1.4"
+    },
+    {
+      "type": "library",
+      "bom-ref": "legacy",
+      "group": "org.example",
+      "name": "legacy-codec",
+      "purl": "pkg:maven/org.example/legacy-codec"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "payment",
+      "dependsOn": [
+        "web",
+        "report",
+        "ledger-npm"
+      ]
+    },
+    {
+      "ref": "web",
+      "dependsOn": [
+        "ledger"
+      ]
+    },
+    {
+      "ref": "report",
+      "dependsOn": [
+        "ledger",
+        "legacy"
+      ]
+    },
+    {
+      "ref": "ledger",
+      "dependsOn": []
+    },
+    {
+      "ref": "ledger-npm",
+      "dependsOn": []
+    },
+    {
+      "ref": "legacy",
+      "dependsOn": []
+    }
+  ]
+}

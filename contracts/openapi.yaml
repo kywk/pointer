@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.2.0
+  version: 1.3.0
 paths:
   /health/live:
     get:
@@ -654,6 +654,107 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DocumentDetail'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/sboms:
+    get:
+      summary: 歷次清冊，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SbomPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 主要負責團隊匯入 CycloneDX JSON 1.6 或 1.7，檢查通過後回傳處理工作。相同內容回傳既有清冊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/SbomForm'}
+      responses:
+        '202':
+          description: 已接受，依 Location 查詢工作
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Accepted'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sboms/{id}:
+    get:
+      summary: 清冊來源、狀態、涵蓋程度與資料缺口
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Sbom'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sboms/{id}/components:
+    get:
+      summary: 清冊內的元件
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: q, schema: {type: string}}
+        - {in: query, name: category, schema: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ComponentPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sboms/{id}/components/{component}:
+    get:
+      summary: 元件與最短相依路徑，每個直接上層各一條，最多 20 條
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: path, name: component, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ComponentDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/builds/{id}/retirement:
+    put:
+      summary: 團隊負責人或資安管理者登錄或撤回建置已停止運行的證據
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Retirement'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -1188,3 +1289,126 @@ components:
         affected: {type: array, items: {type: object, required: [package, release, otherwise, conditional, spans], additionalProperties: false, properties: {package: {type: string}, release: {type: string}, otherwise: {type: string, enum: [affected, unaffected, unknown]}, conditional: {type: boolean}, spans: {type: array, items: {$ref: '#/components/schemas/Span'}}}}}
         revisions: {type: array, items: {$ref: '#/components/schemas/Revision'}}
         related: {type: array, items: {type: object, required: [id, title, kind, source, trust, url, sameOrigin], additionalProperties: false, properties: {id: {type: integer}, title: {type: string}, kind: {type: string}, source: {type: string}, trust: {type: string}, url: {type: string}, sameOrigin: {type: boolean}}}}
+    SbomForm:
+      type: object
+      additionalProperties: false
+      required: [file, buildId, version]
+      properties:
+        file: {type: string, format: binary, description: 預設上限 20 MiB}
+        buildId: {type: string}
+        version: {type: string}
+        historical: {type: boolean, default: false, description: 標為歷史補登，不等於已停止運行}
+        imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+    Coverage:
+      type: object
+      additionalProperties: false
+      required: [category, state, count, gaps]
+      properties:
+        category: {type: string, enum: [base_image, os, runtime, direct, indirect]}
+        state: {type: string, enum: [listed, partial, unknown], description: unknown 不可視為安全}
+        count: {type: integer}
+        gaps: {type: array, items: {type: object, required: [code], additionalProperties: false, properties: {code: {type: string, enum: [not_listed, no_dependency_graph, missing_version, missing_identity, missing_release, unlinked_components, declared_incomplete, undeclared_dependencies]}, count: {type: integer}}}}
+    Build:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, imageDigest, historical, rowVersion, retiredAt, retiredBy, retirementEvidence]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        version: {type: string}
+        imageDigest: {type: string, nullable: true}
+        historical: {type: boolean}
+        rowVersion: {type: integer, format: int64, minimum: 1}
+        retiredAt: {type: string, format: date-time, nullable: true}
+        retiredBy: {type: integer, nullable: true}
+        retirementEvidence: {type: string, nullable: true}
+    ServiceName:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+    Sbom:
+      type: object
+      additionalProperties: false
+      required: [id, number, specVersion, digest, state, errorCode, effective, components, coverage, createdAt, createdBy, jobId, service, build]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        number: {type: integer}
+        specVersion: {type: string, enum: ['1.6', '1.7']}
+        digest: {type: string}
+        state: {type: string, enum: [pending, ready, failed]}
+        errorCode: {type: string, nullable: true}
+        effective: {type: boolean, description: 該建置目前用於比對的清冊}
+        components: {type: integer}
+        coverage: {type: array, items: {$ref: '#/components/schemas/Coverage'}}
+        createdAt: {type: string, format: date-time}
+        createdBy: {type: integer, format: int64, minimum: 1}
+        jobId: {type: integer, nullable: true}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        build: {$ref: '#/components/schemas/Build'}
+    SbomPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Sbom'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    Component:
+      type: object
+      additionalProperties: false
+      required: [id, category, kind, name, version, purl, identity, release, matchVersion, depth]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
+        kind: {type: string}
+        name: {type: string}
+        version: {type: string}
+        purl: {type: string, nullable: true}
+        identity: {type: string, description: 不含版本的穩定識別}
+        release: {type: string}
+        matchVersion: {type: string, description: 用於比對的版本，作業系統套件可能為來源套件版本}
+        depth: {type: integer, nullable: true}
+    ComponentPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Component'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    Step:
+      type: object
+      additionalProperties: false
+      required: [id, name, version]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        version: {type: string}
+    ComponentDetail:
+      type: object
+      additionalProperties: false
+      required: [id, category, kind, name, version, purl, identity, release, matchVersion, depth, parents, paths]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}
+        kind: {type: string}
+        name: {type: string}
+        version: {type: string}
+        purl: {type: string, nullable: true}
+        identity: {type: string}
+        release: {type: string}
+        matchVersion: {type: string}
+        depth: {type: integer, nullable: true}
+        parents: {type: integer}
+        paths: {type: array, items: {type: array, items: {$ref: '#/components/schemas/Step'}}}
+    Retirement:
+      type: object
+      additionalProperties: false
+      required: [version, retired]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        retired: {type: boolean}
+        evidence: {type: string, description: 登錄時必填}
