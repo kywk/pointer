@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.6.0
+  version: 1.7.0
 paths:
   /health/live:
     get:
@@ -1042,6 +1042,264 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Accepted'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notifications:
+    get:
+      summary: 本人的通知，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: unread, schema: {type: string, description: 有值時只列未讀}}
+        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notifications/status:
+    get:
+      summary: 本人的未讀數與待顯示彈窗數
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationStatus'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notifications/read:
+    put:
+      summary: 將指定編號以前的本人通知標為已讀。不影響告警
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReadAll'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Changed'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notifications/popups:
+    post:
+      summary: 領取尚未顯示的瀏覽器彈窗，每則只交給一個分頁。只含公開資訊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Popups'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notifications/{id}:
+    get:
+      summary: 通知內容。收件人，或可查看其中任一告警的人可開啟。告警依目前權限列出
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notifications/{id}/read:
+    put:
+      summary: 更新本人的閱讀狀態
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReadOne'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notification-settings:
+    get:
+      summary: 系統管理者查閱管道、摘要排程與提醒
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationSettings'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 取代全公司通知設定
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NotificationSettingsInput'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notification-settings/tests:
+    post:
+      summary: 系統管理者透過指定管道寄送測試訊息，回傳派送編號
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeliveryTest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notification-policies:
+    get:
+      summary: 本人可管理的收件設定
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notification-policies/{scope}/{id}:
+    get:
+      summary: 收件設定。服務未另設時回傳沿用的團隊設定。公司層級的編號為 1
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: path, name: scope, required: true, schema: {type: string, enum: [team, service, security, management, system]}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 更新收件設定。服務首次覆寫時 version 為 0
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: path, name: scope, required: true, schema: {type: string, enum: [team, service, security, management, system]}}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PolicyInput'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/notification-policies/service/{id}:
+    delete:
+      summary: 服務恢復沿用團隊設定
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Version'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/deliveries:
+    get:
+      summary: 系統管理者查閱站外派送，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: state, schema: {type: string, enum: [problem, pending, sending, sent, failed, unknown, skipped], description: problem 為失敗與結果未知}}
+        - {in: query, name: channel, schema: {type: string, enum: [mail, slack]}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeliveryPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/deliveries/{id}:
+    get:
+      summary: 單筆派送與每次嘗試
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeliveryDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/deliveries/{id}/retry:
+    post:
+      summary: 人工補送單一管道。限失敗、結果未知或已略過者
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Version'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -1135,10 +1393,11 @@ components:
     Account:
       type: object
       additionalProperties: false
-      required: [id, name, roles, memberships, enabled, oidc, totpEnrolled, version]
+      required: [id, name, email, roles, memberships, enabled, oidc, totpEnrolled, version]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
+        email: {type: string, nullable: true}
         roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
         memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
         enabled: {type: boolean}
@@ -1157,11 +1416,13 @@ components:
         password: {type: string, writeOnly: true, minLength: 12}
         totp: {type: string, writeOnly: true}
         subject: {type: string}
+        email: {type: string, maxLength: 254, description: 個人通知信箱}
     Access:
       type: object
       additionalProperties: false
       required: [roles, memberships, enabled, version]
       properties:
+        email: {type: string, maxLength: 254, description: 個人通知信箱。未提供時不變，空字串則移除}
         roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
         memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
         enabled: {type: boolean}
@@ -2079,3 +2340,266 @@ components:
         items: {type: array, items: {$ref: '#/components/schemas/ServiceName'}}
         nextCursor: {type: string, nullable: true}
         total: {type: integer}
+    Notification:
+      type: object
+      additionalProperties: false
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, createdAt, readAt, alerts]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        hours: {type: integer, minimum: 1, nullable: true}
+        since: {type: string, format: date-time, nullable: true}
+        until: {type: string, format: date-time, nullable: true}
+        source: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        channel: {type: string, nullable: true, enum: [mail, slack, null]}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: string, format: date-time, nullable: true}
+        alerts: {type: integer, minimum: 0}
+    NotificationPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Notification'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}
+    NotificationStatus:
+      type: object
+      additionalProperties: false
+      required: [unread, popups, latest]
+      properties:
+        unread: {type: integer, minimum: 0}
+        popups: {type: integer, minimum: 0}
+        latest: {type: integer, format: int64, minimum: 1, nullable: true}
+    Changed:
+      type: object
+      additionalProperties: false
+      required: [changed]
+      properties:
+        changed: {type: integer, minimum: 0}
+    ReadAll:
+      type: object
+      additionalProperties: false
+      required: [upTo]
+      properties:
+        upTo: {type: integer, format: int64, minimum: 1}
+    ReadOne:
+      type: object
+      additionalProperties: false
+      required: [read]
+      properties:
+        read: {type: boolean}
+    Popup:
+      type: object
+      additionalProperties: false
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, createdAt]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        hours: {type: integer, minimum: 1, nullable: true}
+        since: {type: string, format: date-time, nullable: true}
+        until: {type: string, format: date-time, nullable: true}
+        source: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        channel: {type: string, nullable: true, enum: [mail, slack, null]}
+        createdAt: {type: string, format: date-time}
+    Popups:
+      type: object
+      additionalProperties: false
+      required: [total, items]
+      properties:
+        total: {type: integer, minimum: 0}
+        items: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/Popup'}}
+    AlertLine:
+      type: object
+      additionalProperties: false
+      required: [id, state, urgency, score, kev, openedAt, closedAt, acceptedUntil, vulnerability, service, environment, assignee]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}
+        urgency: {type: string, enum: [immediate, daily, watch]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        openedAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time, nullable: true}
+        acceptedUntil: {type: string, format: date-time, nullable: true}
+        vulnerability: {type: object, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        environment: {type: string, nullable: true}
+        assignee: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        event: {type: string}
+    Digest:
+      type: object
+      additionalProperties: false
+      required: [opened, closed, unfinished, states, fresh, pending, expiring, trend, news]
+      properties:
+        opened: {type: integer, minimum: 0}
+        closed: {type: integer, minimum: 0}
+        unfinished: {type: integer, minimum: 0}
+        states: {type: object, additionalProperties: {type: integer}}
+        fresh: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}
+        pending: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}
+        expiring: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}
+        trend: {type: array, items: {type: object, required: [from, to, opened, closed, unfinished], additionalProperties: false, properties: {from: {type: string, format: date-time}, to: {type: string, format: date-time}, opened: {type: integer, minimum: 0}, closed: {type: integer, minimum: 0}, unfinished: {type: integer, minimum: 0}}}}
+        news: {type: array, items: {type: object, required: [id, key, title, kev, score], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}, title: {type: string}, kev: {type: boolean}, score: {type: number, nullable: true, minimum: 0, maximum: 10}}}}
+    NotificationDetail:
+      type: object
+      additionalProperties: false
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, createdAt, readAt, recipient, alerts, digest]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        hours: {type: integer, minimum: 1, nullable: true}
+        since: {type: string, format: date-time, nullable: true}
+        until: {type: string, format: date-time, nullable: true}
+        source: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        channel: {type: string, nullable: true, enum: [mail, slack, null]}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: string, format: date-time, nullable: true}
+        recipient: {type: boolean}
+        alerts: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}
+        digest: {nullable: true, allOf: [{$ref: '#/components/schemas/Digest'}]}
+    NotificationSettings:
+      type: object
+      additionalProperties: false
+      required: [version, mail, slackCredentialId, timeZone, dailyAt, weeklyAt, weeklyDay, reminders, nextDaily, nextWeekly]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        mail: {type: object, nullable: true, required: [host, port, security, username, sender, credentialId], additionalProperties: false, properties: {host: {type: string}, port: {type: integer, minimum: 1, maximum: 65535}, security: {type: string, enum: [starttls, tls, none]}, username: {type: string}, sender: {type: string}, credentialId: {type: integer, format: int64, minimum: 1, nullable: true}}}
+        slackCredentialId: {type: integer, format: int64, minimum: 1, nullable: true}
+        timeZone: {type: string, description: IANA 時區名稱}
+        dailyAt: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$'}
+        weeklyAt: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$'}
+        weeklyDay: {type: integer, minimum: 0, maximum: 6, description: 0 為星期日}
+        reminders: {type: array, maxItems: 6, items: {type: object, required: [hours, to], additionalProperties: false, properties: {hours: {type: integer, minimum: 1, maximum: 720}, to: {type: string, enum: [owners, team, security, management]}}}}
+        nextDaily: {type: string, format: date-time, nullable: true}
+        nextWeekly: {type: string, format: date-time, nullable: true}
+    NotificationSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [version, mail, slackCredentialId, timeZone, dailyAt, weeklyAt, weeklyDay, reminders]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        mail: {type: object, nullable: true, required: [host, port, security, username, sender, credentialId], additionalProperties: false, properties: {host: {type: string}, port: {type: integer, minimum: 1, maximum: 65535}, security: {type: string, enum: [starttls, tls, none]}, username: {type: string}, sender: {type: string}, credentialId: {type: integer, format: int64, minimum: 1, nullable: true}}}
+        slackCredentialId: {type: integer, format: int64, minimum: 1, nullable: true}
+        timeZone: {type: string, description: IANA 時區名稱}
+        dailyAt: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$'}
+        weeklyAt: {type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$'}
+        weeklyDay: {type: integer, minimum: 0, maximum: 6, description: 0 為星期日}
+        reminders: {type: array, maxItems: 6, items: {type: object, required: [hours, to], additionalProperties: false, properties: {hours: {type: integer, minimum: 1, maximum: 720}, to: {type: string, enum: [owners, team, security, management]}}}}
+    DeliveryTest:
+      type: object
+      additionalProperties: false
+      required: [channel, target]
+      properties:
+        channel: {type: string, enum: [mail, slack]}
+        target: {type: string, description: 電子郵件地址或 Slack 頻道編號}
+    Policy:
+      type: object
+      additionalProperties: false
+      required: [scope, id, name, version, mail, mailboxes, slackChannel, popups, people, channels]
+      properties:
+        scope: {type: string, enum: [team, service, security, management, system]}
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string, nullable: true}
+        version: {type: integer, minimum: 0}
+        mail: {type: boolean}
+        mailboxes: {type: array, items: {type: string}}
+        slackChannel: {type: string, nullable: true}
+        popups: {type: boolean}
+        people: {type: array, items: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}}
+        channels: {type: object, required: [mail, slack], additionalProperties: false, properties: {mail: {type: boolean}, slack: {type: boolean}}}
+    PolicyPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Policy'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}
+    PolicyDetail:
+      type: object
+      additionalProperties: false
+      required: [scope, id, name, version, mail, mailboxes, slackChannel, popups, people, channels, inherited, candidates]
+      properties:
+        scope: {type: string, enum: [team, service, security, management, system]}
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string, nullable: true}
+        version: {type: integer, minimum: 0}
+        mail: {type: boolean}
+        mailboxes: {type: array, items: {type: string}}
+        slackChannel: {type: string, nullable: true}
+        popups: {type: boolean}
+        people: {type: array, items: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}}
+        channels: {type: object, required: [mail, slack], additionalProperties: false, properties: {mail: {type: boolean}, slack: {type: boolean}}}
+        inherited: {type: boolean}
+        candidates: {type: array, items: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}}
+    PolicyInput:
+      type: object
+      additionalProperties: false
+      required: [version, accounts, mail, mailboxes, slackChannel, popups]
+      properties:
+        version: {type: integer, minimum: 0}
+        accounts: {type: array, maxItems: 200, items: {type: integer, format: int64, minimum: 1}, description: 僅服務與管理階層可指定}
+        mail: {type: boolean}
+        mailboxes: {type: array, maxItems: 20, items: {type: string}}
+        slackChannel: {type: string, nullable: true}
+        popups: {type: boolean}
+    Delivery:
+      type: object
+      additionalProperties: false
+      required: [id, version, notificationId, kind, vulnerability, channel, target, state, attempts, nextAt, error, receipt, createdAt, finishedAt]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        version: {type: integer, format: int64, minimum: 1}
+        notificationId: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        vulnerability: {type: string, nullable: true}
+        channel: {type: string, enum: [mail, slack]}
+        target: {type: string}
+        state: {type: string, enum: [pending, sending, sent, failed, unknown, skipped]}
+        attempts: {type: integer, minimum: 0}
+        nextAt: {type: string, format: date-time, nullable: true}
+        error: {type: string, nullable: true}
+        receipt: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time, nullable: true}
+    DeliveryPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Delivery'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}
+    DeliveryDetail:
+      type: object
+      additionalProperties: false
+      required: [id, version, notificationId, kind, vulnerability, channel, target, state, attempts, nextAt, error, receipt, createdAt, finishedAt, tries]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        version: {type: integer, format: int64, minimum: 1}
+        notificationId: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        vulnerability: {type: string, nullable: true}
+        channel: {type: string, enum: [mail, slack]}
+        target: {type: string}
+        state: {type: string, enum: [pending, sending, sent, failed, unknown, skipped]}
+        attempts: {type: integer, minimum: 0}
+        nextAt: {type: string, format: date-time, nullable: true}
+        error: {type: string, nullable: true}
+        receipt: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time, nullable: true}
+        tries: {type: array, items: {type: object, required: [number, startedAt, finishedAt, result, error, startedBy], additionalProperties: false, properties: {number: {type: integer, format: int64, minimum: 1}, startedAt: {type: string, format: date-time}, finishedAt: {type: string, format: date-time, nullable: true}, result: {type: string, nullable: true, enum: [sent, failed, unknown, null]}, error: {type: string, nullable: true}, startedBy: {type: string, nullable: true}}}}

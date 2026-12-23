@@ -1,0 +1,20 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
+import { useInbox } from './inbox'
+
+const inbox = useInbox()
+// The page itself reports connection problems.
+const check = () => inbox.refresh().catch(() => {})
+onMounted(check)
+const timer = setInterval(check, 20000)
+onUnmounted(() => clearInterval(timer))
+</script>
+
+<template>
+  <RouterLink to="/notifications">通知中心<span v-if="inbox.unread" class="count"><span class="hidden">，未讀 </span>{{ inbox.unread > 99 ? '99+' : inbox.unread }}</span></RouterLink>
+</template>
+
+<style scoped>
+.count { margin-left: .4rem; padding: .05rem .5rem; border-radius: 1rem; background: #b3311d; color: white; font-size: .78rem; font-weight: 650; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>

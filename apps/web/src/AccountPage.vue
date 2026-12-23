@@ -7,7 +7,7 @@ import { useTask } from './useTask'
 import AccountEditor from './AccountEditor.vue'
 
 export type RecordAccount = Account & {
-  version: number; enabled: boolean; oidc: boolean; totpEnrolled: boolean
+  version: number; email: string | null; enabled: boolean; oidc: boolean; totpEnrolled: boolean
 }
 const session = useSession()
 const { run, busy, error } = useTask()
@@ -55,7 +55,7 @@ function revoke(account: RecordAccount) {
     <div class="row spread"><h2>帳號清單</h2><button @click="editing = null">新增帳號</button></div>
     <p v-if="notice">{{ notice }}</p>
     <DataTable :value="accounts" data-key="id">
-      <Column header="帳號"><template #body="{data}">{{ data.name }} <small>#{{ data.id }}</small></template></Column>
+      <Column header="帳號"><template #body="{data}">{{ data.name }} <small>#{{ data.id }}</small><div v-if="data.email" class="muted">{{ data.email }}</div></template></Column>
       <Column header="登入"><template #body="{data}">{{ !data.enabled ? '停用' : data.oidc ? 'OIDC' : data.totpEnrolled ? '本機 + TOTP' : '本機' }}</template></Column>
       <Column header="角色"><template #body="{data}">
         <div v-for="role in data.roles" :key="role">{{ roleNames[role] }}</div>

@@ -24,7 +24,7 @@ TLS = WORK / 'docker/tls'
 TLS.mkdir(exist_ok=True, parents=True)
 assert TLS.resolve() == TLS
 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-                '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer,DNS:feeds',
+                '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer,DNS:feeds,DNS:mail,DNS:slack',
                 '-keyout', TLS / 'site.key', '-out', TLS / 'site.crt'],
                check=True, stderr=subprocess.DEVNULL)
 context = ssl.create_default_context(cafile=str(TLS / 'site.crt'))
@@ -64,11 +64,12 @@ def verify(external, split, subnet):
     user = 'fixture' if external else 'pointer'
     project = VERSION + '-' + name + '-' + secrets.token_hex(3)
     data = WORK / 'docker' / project
-    feeds = WORK / 'docker' / (project + '-feeds')
-    for folder in (data, feeds):
+    feeds, inbox = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox'))
+    for folder in (data, feeds, inbox):
         assert folder.resolve() == folder
         folder.mkdir()
-    feeds.chmod(0o755)
+    for folder in (feeds, inbox):
+        folder.chmod(0o755)
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
         port = str(s.getsockname()[1])
@@ -83,7 +84,7 @@ def verify(external, split, subnet):
         secret = secrets.token_hex(24)
         args.extend(['-f', 'tests/idp.yaml'])
     if synthetic:
-        args.extend(['-f', 'tests/feeds.yaml', *(['-f', 'tests/proxy.yaml'] if proxied else [])])
+        args.extend(['-f', 'tests/feeds.yaml', '-f', 'tests/receiver.yaml', *(['-f', 'tests/proxy.yaml'] if proxied else [])])
     if split:
         args.extend(['-f', 'split.yaml'])
     env = os.environ | dict(
@@ -91,7 +92,7 @@ def verify(external, split, subnet):
         PGHOST=db, PGPORT='5432', PGUSER=user, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data),
         OIDC_ISSUER='https://issuer:9443' if secret else '', OIDC_CLIENT_ID='pointer' if secret else '', OIDC_CLIENT_SECRET=secret,
         LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m', REQUIRE_MFA='true' if mode == 'timeout' else 'false',
-        FEEDS_DIR=str(feeds), TEST_SUBNET=subnet,
+        FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
         SOURCE_INTERNAL_HOSTS='feeds' if synthetic and not proxied else '',
         SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '')
 
@@ -165,16 +166,18 @@ def verify(external, split, subnet):
             scenario('matching', feeds=str(feeds), sql=sql, **shared)
             scenario('deployment', feeds=str(feeds), sql=sql, **shared)
             scenario('alerts', feeds=str(feeds), sql=sql, **shared)
+            scenario('notification', feeds=str(feeds), inbox=str(inbox), sql=sql, **shared)
             if proxied:
-                assert 'CONNECT feeds:443' in compose('logs', 'proxy')
-                say('Sources reached through the proxy only OK')
+                assert {'CONNECT feeds:443', 'CONNECT slack:443'} <= {line.split('| ')[-1] for line in compose('logs', 'proxy').splitlines()}
+                say('Sources and Slack reached through the proxy only OK')
         logs = compose('logs')
-        for item in (*keys, admin['totp'], admin['password'], master, secret):
+        # Every synthetic Slack token starts with the same letters.
+        for item in (*keys, admin['totp'], admin['password'], master, secret, 'xoxb-'):
             if item and item in logs:
                 raise RuntimeError('Sensitive log output')
         if mode == 'full':
             snapshot = compose('exec', '-T', db, 'pg_dump', '--data-only', '-U', user, user)
-            for item in (*keys, admin['totp'], admin['password'], master):
+            for item in (*keys, admin['totp'], admin['password'], master, 'xoxb-'):
                 if item in snapshot or item.encode().hex() in snapshot:
                     raise RuntimeError('Unexpected plaintext in database')
             say('Database and log redaction OK')

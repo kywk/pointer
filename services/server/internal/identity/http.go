@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"net/mail"
 	"slices"
 	"strconv"
 	"strings"
@@ -228,6 +229,12 @@ func (c *Call) Changed(action string, id int64) (any, error) {
 	return map[string]int64{"id": id}, c.Audit(action, fmt.Sprint(id), "success")
 }
 func (c *Call) Row(query string, args ...any) pgx.Row { return c.Tx.QueryRow(c, query, args...) }
+
+// ValidAddress accepts one plain mail address without a display name.
+func ValidAddress(s string) bool {
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Address == s && len(s) <= 254 && !strings.ContainsAny(s, "\r\n<> ")
+}
 
 func ValidName(s string) bool {
 	return len(s) > 0 && len(s) <= 160 && strings.TrimSpace(s) == s && !strings.ContainsAny(s, "\x00\r\n\t")

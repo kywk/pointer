@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -173,3 +174,19 @@ func (c *Call) authorizeCD(service int64, environment string) (int64, error) {
 	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", id)
 	return id, err
 }
+
+// OpenIntegration decrypts a credential of one kind for a module that is about
+// to use it. A revoked credential is missing.
+func (s *Server) OpenIntegration(ctx context.Context, tx pgx.Tx, id int64, kind string) (string, error) {
+	var encrypted []byte
+	var version int64
+	err := tx.QueryRow(ctx, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1 AND kind=$2 AND ciphertext IS NOT NULL RETURNING ciphertext,version", id, kind).
+		Scan(&encrypted, &version)
+	if err != nil {
+		return "", err
+	}
+	return s.open(encrypted, label(id, version))
+}
+
+// Origin is the address under which people open Pointer.
+func (s *Server) Origin() string { return s.origin }

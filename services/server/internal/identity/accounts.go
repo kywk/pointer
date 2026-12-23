@@ -23,6 +23,7 @@ type accountInput struct {
 	Password string `json:"password"`
 	TOTP     string `json:"totp"`
 	Subject  string `json:"subject"`
+	Email    string `json:"email"`
 	permissions
 }
 
@@ -58,7 +59,7 @@ func (s *Server) Bootstrap(ctx context.Context, in io.Reader) error {
 
 func accounts(c *Call) (any, error) {
 	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name,'roles',roles,'enabled',enabled,
- 'version',version,'oidc',password_hash IS NULL,'totpEnrolled',totp IS NOT NULL,
+ 'email',email,'version',version,'oidc',password_hash IS NULL,'totpEnrolled',totp IS NOT NULL,
  'memberships',coalesce((SELECT jsonb_agg(jsonb_build_object('teamId',team_id,'role',role) ORDER BY team_id)
  FROM membership WHERE account_id=a.id),'[]')) FROM account a`)
 }
@@ -79,7 +80,7 @@ func (p permissions) valid() bool {
 	return len(p.Roles) <= 2 && (len(p.Roles) != 2 || p.Roles[0] != p.Roles[1])
 }
 func (c *Call) insertAccount(in accountInput) (any, error) {
-	if !ValidName(in.Name) || !in.valid() {
+	if !ValidName(in.Name) || !in.valid() || in.Email != "" && !ValidAddress(in.Email) {
 		return nil, Invalid
 	}
 	var hash *string
@@ -112,7 +113,7 @@ func (c *Call) insertAccount(in accountInput) (any, error) {
 		return nil, Invalid
 	}
 	var id int64
-	err := c.Row(`INSERT INTO account(name,password_hash,totp,roles) VALUES($1,$2,$3,coalesce($4::text[],'{}')) RETURNING id`, in.Name, hash, seed, in.Roles).Scan(&id)
+	err := c.Row(`INSERT INTO account(name,password_hash,totp,roles,email) VALUES($1,$2,$3,coalesce($4::text[],'{}'),nullif(lower($5),'')) RETURNING id`, in.Name, hash, seed, in.Roles, in.Email).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
@@ -143,12 +144,13 @@ func updateAccount(c *Call) (any, error) {
 	var in struct {
 		permissions
 		Enabled *bool
+		Email   *string // Missing keeps the address, empty removes it.
 		Version int64
 	}
 	if err := c.Read(&in); err != nil {
 		return nil, err
 	}
-	if !in.valid() || in.Enabled == nil || in.Memberships == nil || in.Roles == nil {
+	if !in.valid() || in.Enabled == nil || in.Memberships == nil || in.Roles == nil || in.Email != nil && *in.Email != "" && !ValidAddress(*in.Email) {
 		return nil, Invalid
 	}
 	id := c.ID()
@@ -166,7 +168,7 @@ func updateAccount(c *Call) (any, error) {
 	if len(in.Roles) > 0 && !canMFA {
 		return nil, Invalid
 	}
-	if _, err := c.Tx.Exec(c, "UPDATE account SET roles=$1,enabled=$2,version=version+1 WHERE id=$3", in.Roles, *in.Enabled, id); err != nil {
+	if _, err := c.Tx.Exec(c, "UPDATE account SET roles=$1,enabled=$2,version=version+1,email=CASE WHEN $4::text IS NULL THEN email ELSE nullif(lower($4),'') END WHERE id=$3", in.Roles, *in.Enabled, id, in.Email); err != nil {
 		return nil, err
 	}
 	if err := c.setMemberships(id, in.Memberships); err != nil {

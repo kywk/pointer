@@ -1,6 +1,8 @@
-# Test fixture only. Plays the company proxy, the only way to the sites.
+# Test fixture only. Plays the company proxy, the only way to the sites and to Slack.
 services:
   feeds:
+    networks: !override [public]
+  slack:
     networks: !override [public]
   proxy:
     image: node:24.21.0-alpine

@@ -15,6 +15,7 @@ const memberships = reactive<Record<number, string>>(Object.fromEntries(
 ))
 const name = shallowRef('')
 const subject = shallowRef('')
+const email = shallowRef(account?.email ?? '')
 const password = shallowRef('')
 const totp = shallowRef('')
 const oidc = shallowRef(false)
@@ -23,6 +24,7 @@ const self = account?.id === session.user?.id
 function save() {
   run(async () => {
     const access = {
+      email: email.value,
       roles: roles.value,
       memberships: teams.filter(t => memberships[t.id]).map(t => ({ teamId: t.id, role: memberships[t.id] })),
     }
@@ -59,7 +61,8 @@ function save() {
           <label>TOTP 設定金鑰（Base32，管理者必填）<input v-model.trim="totp" type="password" autocomplete="off" :required="roles.length > 0" /></label>
         </template>
       </template>
-      <label v-else><input v-model="enabled" type="checkbox" :disabled="self" /> 啟用帳號</label>
+      <label v-if="account"><input v-model="enabled" type="checkbox" :disabled="self" /> 啟用帳號</label>
+      <label>通知信箱（選填）<input v-model.trim="email" type="email" maxlength="254" autocomplete="off" /></label>
       <div class="row">
         <label v-for="role in ['system_admin', 'security_admin']" :key="role">
           <input v-model="roles" type="checkbox" :value="role" :disabled="self" /> {{ roleNames[role] }}
