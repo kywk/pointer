@@ -1,6 +1,6 @@
 # 對外介面與模組契約
 
-本頁是第一版實作起點。URL、欄位命名及錯誤格式為工程選擇，已實作端點見 [OpenAPI](../../contracts/openapi.yaml)。T01 在 `contracts/` 建立版本化 OpenAPI 契約，後續任務按範圍同步更新契約、前端使用端、Go 處理邏輯與合成範例。若調整這些選擇，須維持[已核定的行為](../requirements/spec.md)。
+本頁是第一版實作起點。URL、欄位命名及錯誤格式為工程選擇，已實作端點見 [OpenAPI](../../contracts/openapi.yaml)。T01 已在 `contracts/` 建立版本化 OpenAPI 契約，後續任務按範圍同步更新契約、前端使用端、Go 處理邏輯與合成範例。若調整這些選擇，須維持[已核定的行為](../requirements/spec.md)。
 
 ## 通用約定
 
@@ -20,10 +20,13 @@
 | --- | --- | --- |
 | T01 | `GET /health/live`、`GET /health/ready`（根路徑） | 存活與就緒分開。只提供必要狀態，資料庫或遷移未就緒時 readiness 回 503 |
 | T01 | `GET /status` | 網站確認 API 可用及發布版次，不回傳連線字串或內部拓撲 |
+| T02 | `GET /sessions/options` | 以 Cookie 綁定登入表單的 CSRF，回傳企業登入及 MFA 政策 |
 | T02 | `POST /sessions`、`POST /sessions/mfa`、`DELETE /sessions/current`、`GET /me` | 本機登入、完成第二因素、登出、查詢本人及可用範圍 |
 | T02 | `GET /oidc/start`、`GET /oidc/callback` | 企業登入，驗證回應並映射本機身分及管理者 MFA 要求 |
 | T02 | `/teams`、`/projects`、`/services`、`/services/{id}/grants` | 依權限查詢與管理層級、主要負責團隊及協作範圍 |
 | T02 | `/admin/accounts`、`/admin/credentials`、`/admin/audit` | 管理帳號、輪替與撤銷憑證、查閱授權範圍內稽核資訊。密鑰不回顯 |
+| T02 | `GET /public/references` | 企業成員共用公開資料集連結，不含內部影響 |
+| T02 | `POST /services/{id}/deployment-access` | 獨立 CD 憑證查核服務與環境，不寫入事件 |
 | T03 | `/sources`、`POST /sources/{id}/sync`、`POST /sources/{id}/trust-reviews` | 管理排程、查詢健康、觸發更新與資安審核。新來源預設 C 級 |
 | T03 | `GET /jobs/{id}` | 查閱已授權的來源、清冊、離線匯入及重評工作 |
 | T04 | `POST /services/{id}/sboms`、`GET /services/{id}/sboms` | 上傳 CycloneDX 檔案、建置識別碼及歷史標記，查詢歷次修訂 |

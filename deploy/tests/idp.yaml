@@ -1,0 +1,16 @@
+services:
+  issuer:
+    image: node:24.21.0-alpine
+    command: ["node", "/fixture.mjs"]
+    ports: ["127.0.0.1::9443"]
+    environment:
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+    volumes:
+      - ${TLS_DIR}:/tls:ro
+      - ./tests/idp.mjs:/fixture.mjs:ro
+  api:
+    environment:
+      SSL_CERT_FILE: /trust.crt
+    volumes:
+      - ${TLS_DIR}/site.crt:/trust.crt:ro

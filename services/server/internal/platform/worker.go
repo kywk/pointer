@@ -24,6 +24,11 @@ func Work(ctx context.Context, db *pgxpool.Pool, version string) {
 			} else {
 				_, err = db.Exec(tick, "UPDATE worker_heartbeat SET last_run=now(), runs=runs+1 WHERE worker_id=$1", id)
 			}
+			if err == nil {
+				_, err = db.Exec(tick, `WITH old_challenges AS (DELETE FROM login_challenge WHERE expires_at<=now()),
+    old_sessions AS (DELETE FROM web_session WHERE expires_at<=now())
+    DELETE FROM login_attempt WHERE expires_at<=now()`)
+			}
 			cancel()
 			if err == nil {
 				log.Print("worker heartbeat completed")

@@ -1,15 +1,22 @@
 # Pointer 開工交接
 
-**目前接續點　M1 → T02 可開工。** T01 已通過四種部署組合，見[驗收紀錄](tasks.md)與[部署手冊](../deploy/README.md)。以下保留原始任務邊界。尚未完成登入及授權，不可標記正式發布。
+**目前接續點　M2 → T03 情資取得與 T04 軟體清冊，兩者可開工。** M1 的 T01、T02 已完成開發驗收。先核對[任務與證據](tasks.md)、[部署和首次登入](../deploy/README.md)及[現有 API](../contracts/openapi.yaml)。正式企業 OIDC、真實來源及發布候選版尚未驗證。
 
-## 最短閱讀路徑
+## 第二批接續方式
+
+1. T03 讀[來源及修訂規則](architecture/mechanisms.md)、[安全與維運](requirements/security-operations.md)的 S04、S06、S07，按[計畫](implementation-plan.md)先重播合成公告，再獨立記錄實際來源連線。現有 `/public/references` 只提供共讀的公開來源網址，尚無本機公告或來源同步結果。
+2. T04 依[清冊案例](requirements/mvp.md)與 S05 驗收 CycloneDX JSON 1.6、1.7。沿用 `visible_services` 授權範圍與主要團隊負責人檢查，不可因取得協作權而開放整個專案。T05 等兩邊取得可重播資料後再驗收。
+3. 下一份 Flyway 遷移從 V3 開始，同步更新就緒條件、驗收腳本的遷移斷言、OpenAPI 與前端。保留 `bash deploy/check.sh` 的 M1 回歸情境，新任務的測試目錄須依實際任務編號隔離。
+4. S03 現有測試只驗證 CD 服務與環境授權，T06 要在部署寫入交易重驗，手動登錄須查核 `can_deploy` 並留證據。T07 再驗證 Q50 的獨立核准。上線前依 R01、R05 重跑正式整合。
+
+## 第一批閱讀路徑（已交付）
 
 1. 先讀專案與個人規則，再讀[正式規格](requirements/spec.md)的問題、實作與測試決策，查閱[詞彙表](../GLOSSARY.md)。
 2. 讀[開發計畫](implementation-plan.md)的當批任務與跨任務規則，核對[任務分工](tasks.md)和前置項目。第一批目標是可部署、可登入、可驗證資料隔離。
 3. T01 讀[架構總覽](architecture/overview.md)、[架構圖](architecture/pointer-system.html)、[介面契約](architecture/interfaces.md)及[上線驗收表](requirements/release.md)的 R01。核心決策是 [ADR 0001](adr/0001-frontend-backend-monorepo.md)、[0005](adr/0005-go-modular-monolith.md)、[0006](adr/0006-postgresql-job-queue.md)。
 4. T02 再讀[登入與權限](requirements/mvp.md)、[安全與維運](requirements/security-operations.md)的 S01～S03、[資料歸屬與授權](architecture/mechanisms.md)。其餘模組按需查閱[使用流程](requirements/experience.md)及[流程圖](architecture/flows.md)。
 
-## 第一批如何動工
+## 第一批原始驗收範圍
 
 ### T01　從空儲存庫建立可運行的基礎
 

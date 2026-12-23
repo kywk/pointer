@@ -1,4 +1,5 @@
 """Run only in an isolated source copy below ~/workspace/tests/pointer/<task>/<run>/src."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ assert TLS.resolve() == TLS
 os.environ.update(VERSION=VERSION, PGPASSWORD=secrets.token_hex(24), TLS_DIR=str(TLS),
                   BIND_ADDRESS='127.0.0.1', PGSSLMODE='disable', PGPORT='5432')
 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-                '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
+                '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer',
                 '-keyout', TLS / 'site.key', '-out', TLS / 'site.crt'],
                check=True, stderr=subprocess.DEVNULL)
 context = ssl.create_default_context(cafile=str(TLS / 'site.crt'))
@@ -64,6 +65,15 @@ def verify(external, split):
     os.environ.update(PGHOST=db, PGUSER=user, PGDATABASE=user, PGDATA_DIR=str(data), HTTPS_PORT=port)
     args = ['docker', 'compose', '-p', project, '-f', 'compose.yaml',
             '-f', 'tests/external.yaml' if external else 'postgres.yaml']
+    mode = 'smoke' if external else ('timeout' if split else 'full')
+    os.environ.update(PUBLIC_ORIGIN=url, MASTER_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
+                      OIDC_ISSUER='', OIDC_CLIENT_SECRET='', OIDC_CLIENT_ID='',
+                      LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m',
+                      REQUIRE_MFA='true' if mode == 'timeout' else 'false')
+    if mode == 'full':
+        os.environ.update(OIDC_ISSUER='https://issuer:9443', OIDC_CLIENT_ID='pointer',
+                          OIDC_CLIENT_SECRET=secrets.token_hex(24))
+        args.extend(['-f', 'tests/idp.yaml'])
     if split:
         args.extend(['-f', 'split.yaml'])
 
@@ -99,10 +109,37 @@ def verify(external, split):
             compose('up', '--no-build', '--no-deps', '-d', 'api', 'web')
             check_status(False)
         compose('up', '-d', '--no-build')
-        assert 'successfully applied' in compose('logs', 'migrate').lower()
+        for cid in compose('ps', '-a', '-q').splitlines():
+            mounts = json.loads(run('docker', 'inspect', '--format', '{{json .Mounts}}', cid))
+            for entry in mounts or []:
+                source = Path(entry['Source']).resolve()
+                assert entry['Type'] == 'bind' and WORK in source.parents
+        migration = compose('logs', 'migrate').lower()
+        assert 'successfully applied 2 migrations' in migration
+        print('Flyway V1 + V2 applied')
         check_status(True)
         wait(lambda: 'worker heartbeat completed' in compose('logs', worker))
         print('Migration, probes, heartbeat and database mount OK', data.name, flush=True)
+        seed = secrets.token_bytes(20)
+        admin = dict(name='first', password=secrets.token_hex(24), totp=base64.b32encode(seed).decode())
+        for attempt in (0, 1):
+            result = subprocess.run([*args, 'exec', '-T', 'api', '/pointer', 'bootstrap'],
+                                    input=json.dumps(admin), text=True, capture_output=True, timeout=15)
+            assert (result.returncode == 0) == (attempt == 0), 'bootstrap must succeed exactly once'
+        address = 'https://' + compose('port', 'issuer', '9443') if mode == 'full' else None
+        keys = [secrets.token_hex(32) for _ in range(2)]
+        payload = dict(keys=keys, mode=mode, issuer=address, seed=seed.hex(), admin=admin, origin=url)
+        subprocess.run(['node', 'tests/identity.mjs'], input=json.dumps(payload), text=True, check=True, timeout=90)
+        logs = compose('logs')
+        for item in (*keys, admin['totp'], admin['password'], os.environ['MASTER_KEY'], os.environ['OIDC_CLIENT_SECRET']):
+            if item and item in logs:
+                raise RuntimeError('Sensitive log output')
+        if mode == 'full':
+            snapshot = compose('exec', '-T', db, 'pg_dump', '--data-only', '-U', user, user)
+            for item in (*keys, admin['totp'], admin['password'], os.environ['MASTER_KEY']):
+                if item in snapshot or item.encode().hex() in snapshot:
+                    raise RuntimeError('Unexpected plaintext in database')
+            print('Database and log redaction OK')
         if split:
             assert 'worker started' not in compose('logs', 'api')
             compose('stop', 'worker')
@@ -127,6 +164,8 @@ def verify(external, split):
 
 
 if __name__ == '__main__':
+    for image in ('pointer-server', 'pointer-web'):
+        print(image, run('docker', 'image', 'inspect', '--format', '{{.Id}}', image + ':' + VERSION))
     for existing in (False, True):
         for separate in (False, True):
             verify(existing, separate)

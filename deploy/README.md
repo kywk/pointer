@@ -9,7 +9,7 @@
 ```bash
 set -eu
 umask 077
-base="$HOME/workspace/tests/pointer/T01"
+base="$HOME/workspace/tests/pointer/T02"
 mkdir -p "$base"
 test "$(realpath "$base")" = "$base"
 run=$(mktemp -d "$base/demo.XXXXXX")
@@ -17,6 +17,7 @@ export TMPDIR="$run"
 mkdir -p "$run"/docker/{tls,db}
 export TLS_DIR="$run/docker/tls" PGDATA_DIR="$run/docker/db"
 export VERSION="$(git rev-parse --short HEAD)" PGPASSWORD="$(openssl rand -hex 24)"
+export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8443
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
   -addext subjectAltName=DNS:localhost -keyout "$TLS_DIR/site.key" -out "$TLS_DIR/site.crt"
 pointer_compose() {
@@ -26,7 +27,7 @@ pointer_compose build api web
 pointer_compose up -d --no-build
 pointer_compose ps
 pointer_compose logs migrate api
-curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/health/ready
+curl --retry 12 --retry-connrefused --retry-delay 1 --fail --cacert "$TLS_DIR/site.crt" https://localhost:8443/health/ready
 curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 ```
 
@@ -34,8 +35,37 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 
 - 分開執行時，在函式內的最後一個設定檔之後、參數之前加上 `-f deploy/split.yaml`，可用 `pointer_compose stop worker`、`pointer_compose start worker` 和 `pointer_compose logs worker` 確認啟停。請勿另啟用 split profile。
 - 使用既有 PostgreSQL 時，移除 `-f deploy/postgres.yaml`，明確指定 PGHOST、PGPORT、PGDATABASE、PGUSER、PGPASSWORD、PGSSLMODE。主機名稱須可從容器解析，使用專用空庫及具遷移權限的帳號，既有資料先備份。外部連線應配置受信任的憑證與 verify-full。Flyway 及 Go 共用連線設定。參閱 [.env.example](.env.example)。
-- 關閉前以相同設定執行 `pointer_compose down`，不會刪除 bind mount 內的資料。持久部署請妥善保存設定，勿重新產生資料庫密碼。
+- 關閉前以相同設定執行 `pointer_compose down`，不會刪除 bind mount 內的資料。持久部署請妥善保存設定，勿重新產生資料庫密碼或主金鑰。
+
+## 首次登入
+
+使用單獨的管理帳號。在可信任的管理終端和密碼管理工具中產生隨機密碼與獨立 TOTP 設定金鑰（20 個隨機位元組編成 32 個大寫 Base32 字元，無等號），先把金鑰加入驗證器。設定 SHA-1、六位數、30 秒，主機與驗證器需校時。以下接續同一個 shell，從標準輸入傳給容器，避免密碼與金鑰進入命令列、歷史或日誌。
+
+```bash
+python3 -Bc '
+import getpass, json, sys
+print("管理帳號 ", file=sys.stderr, end="", flush=True)
+name = input()
+password = getpass.getpass("密碼（至少 12 字元） ")
+totp = getpass.getpass("TOTP 設定金鑰 ")
+json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
+' | pointer_compose exec -T api /pointer bootstrap
+```
+
+僅空帳號表能建立第一位 System Admin。同時執行也只允許一位成功。沒有共用帳號或預設密碼。開啟 PUBLIC_ORIGIN，依序輸入帳密及一次性代碼。工作階段預設 8 小時，可設定 SESSION_TTL。15 分鐘內失敗達 LOGIN_LIMIT（預設 5）後，本機帳號在該時窗內暫停登入。待驗證登入三分鐘失效。停用帳號、異動授權及強制登出會撤銷工作階段。
+
+1. 在「團隊與帳號」建立付款組與物流組，分別建立團隊負責人。公司角色可複選，各團隊各自指定團隊負責人、開發人員或檢視者。啟用 REQUIRE_MFA 前，先確認所有本機帳號已設定 TOTP。M1 僅在建立帳號時綁定，未綁定者需另建帳號再停用舊帳號。
+2. 各負責人從「服務範圍」建立自己的專案和服務。付款組可在其中一個服務指定物流組編號，授權不含同專案其他服務。唯主要團隊負責人能變更協作範圍。資安管理者可見公司服務，系統管理者的設定權本身不提供服務明細。
+3. 系統管理者可在「整合憑證」登錄、輪替或撤銷憑證。CD 另限管理者可見的服務及指定環境。請以密鑰管理工具產生各自獨立的高熵值，CD 至少 32 字元，發送格式為 `Authorization: Bearer <編號>.<密鑰>`。透過 `POST /api/v1/services/{id}/deployment-access` 與 `{"environment":"test"}` 驗證授權。此端點不新增部署。其他整合的實際使用由對應任務驗證。
+4. 重要操作可在「稽核紀錄」核對時間、操作人、動作、目標和結果。工作階段、驗證碼、密鑰不應放入名稱欄位。保護容器管理權限，勿匯出含實際環境變數的 Compose 設定。
+
+## 企業登入和密鑰保管
+
+- PUBLIC_ORIGIN 必須是使用者實際開啟的 HTTPS 來源，含非預設連接埠，結尾不加斜線。設定 OIDC_ISSUER、OIDC_CLIENT_ID、OIDC_CLIENT_SECRET，註冊回呼 `<PUBLIC_ORIGIN>/api/v1/oidc/callback`，啟用 Authorization Code、PKCE S256 及 openid。企業端探索文件、金鑰與 Token 端點需可由 API 連線並驗證憑證。
+- 由管理者預先建立 OIDC 帳號，輸入身分服務的 subject。依 issuer 與 subject 對應，不採用電郵自動關聯或遠端角色。依 [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation) 與 [go-oidc](https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc) 驗證簽章、發行者、對象、期限及 nonce。M1 只接受經驗證的 ID Token 中 amr 陣列含 mfa 作為多因素證明。兩個管理角色強制要求，一般企業帳號沿用企業政策，REQUIRE_MFA=true 時也要求此證明。
+- MASTER_KEY 使用 32 位元組隨機值的標準 Base64。所有程序注入同一把，與 PostgreSQL 備份分開保管。它用於 AES-256-GCM 加密 TOTP 設定及整合密鑰，也保護短效 OIDC 流程 Cookie。直接改值會讓既有密文無法解密。整合密鑰輪替不替換主金鑰。本機密碼採用 Argon2id，參考 [OWASP 密碼保存建議](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。
+- 網站寫入請帶精確 Origin 及 `X-CSRF-Token`。登入前以 `GET /api/v1/sessions/options` 取得 csrf，登入後改用 `GET /api/v1/me` 的 csrf。使用 Secure、HttpOnly、SameSite=Lax Cookie。API 欄位與錯誤見 [OpenAPI](../contracts/openapi.yaml)。
 
 ## 重跑驗收
 
-在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh`，會在上述 workspace 下建立隔離副本，跑 Go 測試與靜態檢查、驗證 OpenAPI、建置映像，逐組建立空庫並從 HTTPS 探針、瀏覽器與程序日誌驗證四種組合。第二個獨立 PostgreSQL 由測試設定預先建立。檢查結束會移除專用容器與網路，成功時移除本次映像。保留 evidence 內的摘要，確認已解除掛載且不再需要後清理該次副本、暫存和測試資料。
+在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh`，會在上述 workspace 下建立隔離副本，跑 Go 測試與靜態檢查、驗證 OpenAPI、建置映像，逐組建立空庫並從 HTTPS 探針、瀏覽器與程序日誌驗證四種組合。第二個獨立 PostgreSQL 由測試設定預先建立。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/matrix.txt` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。

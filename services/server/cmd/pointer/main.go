@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pointer/server/internal/identity"
 	"pointer/server/internal/platform"
 )
 
@@ -25,10 +26,10 @@ func main() {
 
 func run() error {
 	if len(os.Args) != 2 {
-		return errors.New("usage: pointer all|api|worker")
+		return errors.New("usage: pointer all|api|worker|bootstrap")
 	}
 	mode := os.Args[1]
-	if mode != "all" && mode != "api" && mode != "worker" {
+	if mode != "all" && mode != "api" && mode != "worker" && mode != "bootstrap" {
 		return errors.New("invalid mode")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -38,13 +39,25 @@ func run() error {
 		return errors.New("invalid database configuration")
 	}
 	defer db.Close()
+	auth, err := identity.New(db)
+	if err != nil {
+		return err
+	}
+	if mode == "bootstrap" {
+		if err := auth.Bootstrap(ctx, os.Stdin); err != nil {
+			return errors.New("bootstrap failed: check enrollment, migration and existing accounts")
+		}
+		return nil
+	}
 	var wg sync.WaitGroup
 	if mode != "api" {
 		wg.Go(func() { platform.Work(ctx, db, version) })
 	}
 	var serveErr error
 	if mode != "worker" {
-		srv := &http.Server{Addr: ":8080", Handler: platform.Routes(db, version), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		mux := platform.Routes(db, version)
+		auth.Register(mux)
+		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)
 			if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {

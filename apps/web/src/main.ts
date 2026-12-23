@@ -1,11 +1,19 @@
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
+import { createPinia } from 'pinia'
+import PrimeVue from 'primevue/config'
 import App from './App.vue'
-import StatusPanel from './StatusPanel.vue'
+import ServicePage from './ServicePage.vue'
 import './main.css'
 
 const router = createRouter({
   history: createWebHistory(),
-  routes: [{ path: '/', component: StatusPanel }],
+  routes: [
+    { path: '/', component: ServicePage },
+    { path: '/accounts', meta: { admin: true }, component: () => import('./AccountPage.vue') },
+    { path: '/integrations', meta: { admin: true }, component: () => import('./IntegrationPage.vue') },
+    { path: '/audit', meta: { admin: true }, component: () => import('./AuditPage.vue') },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
 })
-createApp(App).use(router).mount('#app')
+createApp(App).use(createPinia()).use(PrimeVue, { unstyled: true }).use(router).mount('#app')

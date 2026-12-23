@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.0.0
+  version: 1.1.0
 paths:
   /health/live:
     get:
@@ -48,8 +48,446 @@ paths:
                   status: {type: string, enum: [ready]}
                   version: {type: string, example: m1}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/sessions/options:
+    get:
+      summary: 取得登入用 CSRF 與公司政策
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Options'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sessions:
+    post:
+      summary: 本機密碼驗證，202 時須在三分鐘內完成第二因素
+      security: [{Form: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginResult'}
+        '202':
+          description: 等待 TOTP
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginResult'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sessions/mfa:
+    post:
+      summary: 提交 TOTP 並建立工作階段
+      security: [{Form: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Factor'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginResult'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/sessions/current:
+    delete:
+      summary: 登出並清除目前工作階段
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/oidc/start:
+    get:
+      summary: 導向企業身分服務
+      responses:
+        '303': {description: 重新導向, headers: {Location: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/oidc/callback:
+    get:
+      summary: 驗證授權碼與身分後導回網站
+      parameters:
+        - {$ref: '#/components/parameters/Code'}
+        - {$ref: '#/components/parameters/State'}
+      responses:
+        '303': {description: 重新導向, headers: {Location: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/me:
+    get:
+      summary: 讀取本人、角色、團隊與工作階段 CSRF
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/public/references:
+    get:
+      summary: 企業成員共用的公開資料連結
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReferencePage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/accounts:
+    get:
+      summary: 系統管理者查閱帳號及角色
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 系統管理者建立本機或 OIDC 帳號
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAccount'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/accounts/{id}:
+    put:
+      summary: 取代帳號授權並強制登出
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Access'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/accounts/{id}/sessions:
+    delete:
+      summary: 系統管理者撤銷此人的所有工作階段與待驗證登入
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/audit:
+    get:
+      summary: 系統管理者查閱稽核紀錄
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/teams:
+    get:
+      summary: 可見團隊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 系統管理者建立團隊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Name'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/projects:
+    get:
+      summary: 可見專案
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 團隊負責人建立專案
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateProject'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services:
+    get:
+      summary: 可見服務與範圍內總數
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {in: query, name: q, schema: {type: string}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServicePage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 團隊負責人建立服務，主要團隊沿用專案歸屬
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateService'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}:
+    get:
+      summary: 獲授權的服務詳情與操作權限
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Service'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/grants:
+    get:
+      summary: 主要團隊負責人查詢協作團隊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GrantPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 取代個別服務協作團隊，空陣列撤銷全部
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Grants'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/credentials:
+    get:
+      summary: 系統管理者查閱整合設定，不含密鑰
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IntegrationPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 建立整合憑證，CD 限單一服務及環境
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateIntegration'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/credentials/{id}:
+    put:
+      summary: 輪替並立即停用舊密鑰
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rotation'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      summary: 撤銷憑證並清除密文
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Version'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/deployment-access:
+    post:
+      summary: 僅查核 CD 回報權限，不寫入部署
+      security: [{CD: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Environment'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Allowed'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
+  securitySchemes:
+    Session: {type: apiKey, in: cookie, name: __Host-pointer}
+    Form: {type: apiKey, in: cookie, name: __Host-pointer-form, description: 第二步另須 __Host-pointer-mfa}
+    CD: {type: http, scheme: bearer, bearerFormat: 'id.secret'}
+  parameters:
+    ID: {in: path, name: id, required: true, schema: {type: integer, minimum: 1}}
+    Cursor: {in: query, name: cursor, schema: {type: string}}
+    Limit: {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    Origin: {in: header, name: Origin, required: true, schema: {type: string}}
+    CSRF: {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+    Code: {in: query, name: code, required: true, schema: {type: string}}
+    State: {in: query, name: state, required: true, schema: {type: string}}
   responses:
+    Problem:
+      description: 401 驗證失敗、403 無權限、404 不可見、409 衝突、413 過大、422 格式錯誤、429 限流或 503 暫不可用
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     Unavailable:
       description: 必要相依尚未就緒
       content:
@@ -64,3 +502,280 @@ components:
         code: {type: string}
         message: {type: string}
         requestId: {type: string}
+    Options:
+      type: object
+      additionalProperties: false
+      required: [csrf, oidc, requireMfa]
+      properties:
+        csrf: {type: string}
+        oidc: {type: boolean}
+        requireMfa: {type: boolean}
+    Login:
+      type: object
+      additionalProperties: false
+      required: [name, password]
+      properties:
+        name: {type: string}
+        password: {type: string, writeOnly: true}
+    Factor:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string, pattern: '^[0-9]{6}$'}
+    LoginResult:
+      type: object
+      additionalProperties: false
+      required: [mfaRequired]
+      properties:
+        mfaRequired: {type: boolean}
+    Id:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+    Version:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+    Membership:
+      type: object
+      additionalProperties: false
+      required: [teamId, role]
+      properties:
+        teamId: {type: integer, format: int64, minimum: 1}
+        role: {type: string, enum: [team_owner, developer, viewer]}
+    Me:
+      type: object
+      additionalProperties: false
+      required: [id, name, roles, memberships, csrf]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
+        memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
+        csrf: {type: string}
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, name, roles, memberships, enabled, oidc, totpEnrolled, version]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
+        memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
+        enabled: {type: boolean}
+        oidc: {type: boolean}
+        totpEnrolled: {type: boolean}
+        version: {type: integer, format: int64, minimum: 1}
+    CreateAccount:
+      type: object
+      description: 本機需密碼，管理者或公司強制 MFA 時另需 Base32 TOTP 設定金鑰。OIDC 僅提供 subject 作為身分對應。
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string}
+        roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
+        memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
+        password: {type: string, writeOnly: true, minLength: 12}
+        totp: {type: string, writeOnly: true}
+        subject: {type: string}
+    Access:
+      type: object
+      additionalProperties: false
+      required: [roles, memberships, enabled, version]
+      properties:
+        roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
+        memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
+        enabled: {type: boolean}
+        version: {type: integer, format: int64, minimum: 1}
+    Event:
+      type: object
+      additionalProperties: false
+      required: [id, actor, action, target, result, at]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        actor: {type: string}
+        action: {type: string}
+        target: {type: string}
+        result: {type: string}
+        at: {type: string, format: date-time}
+    Reference:
+      type: object
+      additionalProperties: false
+      required: [id, name, url]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        url: {type: string}
+    Name:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string}
+    Team:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+    Project:
+      type: object
+      additionalProperties: false
+      required: [id, name, teamId]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        teamId: {type: integer, format: int64, minimum: 1}
+    CreateProject:
+      type: object
+      additionalProperties: false
+      required: [name, teamId]
+      properties:
+        name: {type: string}
+        teamId: {type: integer, format: int64, minimum: 1}
+    CreateService:
+      type: object
+      additionalProperties: false
+      required: [name, projectId]
+      properties:
+        name: {type: string}
+        projectId: {type: integer, format: int64, minimum: 1}
+    Service:
+      type: object
+      additionalProperties: false
+      required: [id, name, projectId, ownerId, version, canManage, canWork, canDeploy]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        projectId: {type: integer, format: int64, minimum: 1}
+        ownerId: {type: integer, nullable: true}
+        version: {type: integer, format: int64, minimum: 1}
+        canManage: {type: boolean}
+        canWork: {type: boolean}
+        canDeploy: {type: boolean}
+    Grant:
+      type: object
+      additionalProperties: false
+      required: [teamId]
+      properties:
+        teamId: {type: integer, format: int64, minimum: 1}
+    Grants:
+      type: object
+      additionalProperties: false
+      required: [version, teamIds]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        teamIds: {type: array, items: {type: integer, format: int64, minimum: 1}}
+    CreateIntegration:
+      type: object
+      description: 僅 CD 必填 serviceId 與 environment，且密鑰至少 32 字元。
+      additionalProperties: false
+      required: [name, kind, secret]
+      properties:
+        name: {type: string}
+        kind: {type: string, enum: [cd, smtp, slack, ai]}
+        serviceId: {type: integer, format: int64, minimum: 1}
+        environment: {type: string}
+        secret: {type: string, writeOnly: true}
+    Integration:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, serviceId, environment, version, lastUsedAt, revokedAt]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        kind: {type: string, enum: [cd, smtp, slack, ai]}
+        serviceId: {type: integer, nullable: true}
+        environment: {type: string, nullable: true}
+        version: {type: integer, format: int64, minimum: 1}
+        lastUsedAt: {type: string, format: date-time, nullable: true}
+        revokedAt: {type: string, format: date-time, nullable: true}
+    Rotation:
+      type: object
+      additionalProperties: false
+      required: [version, secret]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        secret: {type: string, writeOnly: true}
+    Environment:
+      type: object
+      additionalProperties: false
+      required: [environment]
+      properties:
+        environment: {type: string}
+    Allowed:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+    AccountPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Account'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Event'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    TeamPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Team'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    ProjectPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Project'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    ServicePage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Service'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    GrantPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Grant'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    IntegrationPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Integration'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    ReferencePage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Reference'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
