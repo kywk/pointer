@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pointer｜內網情報比對與通知</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;   /* white-smoke */
+      --color-ink:     #2d3142;   /* jet-black */
+      --color-muted:   #4f5d75;   /* blue-slate */
+      --color-accent:  #bf4520;   /* burnt-tangerine */
+      --font-sans:     'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif TC', 'Songti TC', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">POINTER　/　V1　 •　 SYSTEM ARCHITECTURE</p>
+    <h1>從公開情資到內網告警</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pointer-system-title pointer-system-desc">
+        <title id="pointer-system-title">從公開情資到內網告警</title>
+        <desc id="pointer-system-desc">公開公告與公司清冊分開進入內網，背景工作依版本及部署證據判定告警，AI 只處理公開情資，收件人登入後才看得到服務明細。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <line x1="280" y1="96" x2="352" y2="96" stroke="#2e5aa8" stroke-width="1.6" marker-end="url(#arrow-link)"/>
+        <rect x="288" y="71" width="56" height="18" fill="#f5f5f5"/>
+        <text x="316" y="85" font-size="13" font-weight="500" text-anchor="middle" fill="#2e5aa8">公告</text>
+        <line x1="608" y1="96" x2="680" y2="96" stroke="#2e5aa8" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <rect x="616" y="71" width="56" height="18" fill="#f5f5f5"/>
+        <text x="644" y="85" font-size="13" font-weight="500" text-anchor="middle" fill="#2e5aa8">公開</text>
+        <line x1="480" y1="152" x2="480" y2="228" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#arrow)"/>
+        <rect x="488" y="181" width="56" height="18" fill="#f5f5f5"/>
+        <text x="516" y="195" font-size="13" font-weight="500" text-anchor="middle" fill="#4f5d75">存證</text>
+        <line x1="152" y1="416" x2="152" y2="340" stroke="#2e5aa8" stroke-width="1.6" marker-end="url(#arrow-link)"/>
+        <rect x="160" y="369" width="56" height="18" fill="#f5f5f5"/>
+        <text x="188" y="383" font-size="13" font-weight="500" text-anchor="middle" fill="#2e5aa8">HTTPS</text>
+        <line x1="280" y1="284" x2="352" y2="284" stroke="#4f5d75" stroke-width="1.6" marker-end="url(#arrow)"/>
+        <rect x="288" y="259" width="56" height="18" fill="#f5f5f5"/>
+        <text x="316" y="273" font-size="13" font-weight="500" text-anchor="middle" fill="#4f5d75">讀寫</text>
+        <line x1="480" y1="340" x2="480" y2="416" stroke="#bf4520" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+        <rect x="488" y="369" width="56" height="18" fill="#f5f5f5"/>
+        <text x="516" y="383" font-size="13" font-weight="500" text-anchor="middle" fill="#bf4520">取件</text>
+        <line x1="608" y1="472" x2="680" y2="472" stroke="#4f5d75" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="616" y="447" width="56" height="18" fill="#f5f5f5"/>
+        <text x="644" y="461" font-size="13" font-weight="500" text-anchor="middle" fill="#4f5d75">待送</text>
+        <line x1="808" y1="416" x2="808" y2="340" stroke="#2e5aa8" stroke-width="1.6" marker-end="url(#arrow-link)"/>
+        <rect x="816" y="369" width="56" height="18" fill="#f5f5f5"/>
+        <text x="844" y="383" font-size="13" font-weight="500" text-anchor="middle" fill="#2e5aa8">通知</text>
+        <g>
+          <rect x="24" y="40" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="24" y="40" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="40" y="56" width="112" height="20" rx="2" fill="#ececec"/>
+          <text x="48" y="70" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">01   /   INPUT</text>
+          <text x="40" y="104" font-size="19" font-weight="600" fill="#2d3142">公開情資來源</text>
+          <text x="40" y="132" font-size="13" font-weight="500" fill="#4f5d75">CVE · KEV · OSV · 原廠公告</text>
+        </g>
+        <g>
+          <rect x="352" y="40" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="352" y="40" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="368" y="56" width="148" height="20" rx="2" fill="#ececec"/>
+          <text x="376" y="70" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">WORKER   /   INGEST</text>
+          <text x="368" y="104" font-size="19" font-weight="600" fill="#2d3142">情資蒐集與驗證</text>
+          <text x="368" y="132" font-size="13" font-weight="500" fill="#4f5d75">直連、代理或已驗證的離線包</text>
+        </g>
+        <g>
+          <rect x="680" y="40" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="680" y="40" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="696" y="56" width="132" height="20" rx="2" fill="#ececec"/>
+          <text x="704" y="70" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">OPTIONAL   /   AI</text>
+          <text x="696" y="104" font-size="19" font-weight="600" fill="#2d3142">繁體中文情報助理</text>
+          <text x="696" y="132" font-size="13" font-weight="500" fill="#4f5d75">只接收公開資料，可停用</text>
+        </g>
+        <g>
+          <rect x="24" y="228" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="24" y="228" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="40" y="244" width="128" height="20" rx="2" fill="#ececec"/>
+          <text x="48" y="258" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">API   /   ACCESS</text>
+          <text x="40" y="292" font-size="19" font-weight="600" fill="#2d3142">Go API</text>
+          <text x="40" y="320" font-size="13" font-weight="500" fill="#4f5d75">核對身分、角色與服務授權</text>
+        </g>
+        <g>
+          <rect x="352" y="228" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="352" y="228" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="368" y="244" width="148" height="20" rx="2" fill="#ececec"/>
+          <text x="376" y="258" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">DATA   /   INTRANET</text>
+          <text x="368" y="292" font-size="19" font-weight="600" fill="#2d3142">PostgreSQL</text>
+          <text x="368" y="320" font-size="13" font-weight="500" fill="#4f5d75">公告、清冊、部署證據與工作佇列</text>
+        </g>
+        <g>
+          <rect x="680" y="228" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="680" y="228" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="696" y="244" width="132" height="20" rx="2" fill="#ececec"/>
+          <text x="704" y="258" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">04   /   DELIVERY</text>
+          <text x="696" y="292" font-size="19" font-weight="600" fill="#2d3142">團隊與資安人員</text>
+          <text x="696" y="320" font-size="13" font-weight="500" fill="#4f5d75">登入站內查看服務與版本明細</text>
+        </g>
+        <g>
+          <rect x="24" y="416" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="24" y="416" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="40" y="432" width="112" height="20" rx="2" fill="#ececec"/>
+          <text x="48" y="446" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">02   /   INPUT</text>
+          <text x="40" y="480" font-size="19" font-weight="600" fill="#2d3142">Vue 網站與 CD</text>
+          <text x="40" y="508" font-size="13" font-weight="500" fill="#4f5d75">SBOM、部署事件與完整快照</text>
+        </g>
+        <g>
+          <rect x="352" y="416" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="352" y="416" width="256" height="112" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="2"/>
+          <rect x="368" y="432" width="132" height="20" rx="2" fill="#bf4520"/>
+          <text x="376" y="446" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#ffffff">03   /   DECISION</text>
+          <text x="368" y="480" font-size="19" font-weight="600" fill="#2d3142">內網比對與告警</text>
+          <text x="368" y="508" font-size="13" font-weight="500" fill="#4f5d75">核對版本、部署及通報門檻</text>
+        </g>
+        <g>
+          <rect x="680" y="416" width="256" height="112" rx="6" fill="#f5f5f5"/>
+          <rect x="680" y="416" width="256" height="112" rx="6" fill="#f5f5f5" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="696" y="432" width="148" height="20" rx="2" fill="#ececec"/>
+          <text x="704" y="446" font-family="Geist Mono, Menlo, monospace" font-size="11" fill="#4f5d75">WORKER   /   OUTBOX</text>
+          <text x="696" y="480" font-size="19" font-weight="600" fill="#2d3142">通知派送</text>
+          <text x="696" y="508" font-size="13" font-weight="500" fill="#4f5d75">依團隊彙整，各管道獨立重試</text>
+        </g>
+        <g font-size="13" fill="#4f5d75">
+          <path d="M 24 560 H 936" stroke="#bfc0c0"/>
+          <path d="M 24 580 H 56" stroke="#2e5aa8" stroke-width="2"/>
+          <text x="68" y="585">介面與外部連線</text>
+          <path d="M 260 580 H 292" stroke="#4f5d75" stroke-width="2"/>
+          <text x="304" y="585">內網資料流</text>
+          <path d="M 480 580 H 512" stroke="#4f5d75" stroke-width="2" stroke-dasharray="5,4"/>
+          <text x="524" y="585">選用或非同步</text>
+          <path d="M 708 580 H 740" stroke="#bf4520" stroke-width="2"/>
+          <text x="752" y="585">影響判定</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

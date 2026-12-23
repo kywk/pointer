@@ -1,0 +1,74 @@
+# 對外介面與模組契約
+
+本頁是第一版實作起點。URL、欄位命名及錯誤格式為工程選擇，尚未有運行中端點。T01 在 `contracts/` 建立版本化 OpenAPI 契約，後續任務按範圍同步更新契約、前端使用端、Go 處理邏輯與合成範例。若調整這些選擇，須維持[已核定的行為](../requirements/spec.md)。
+
+## 通用約定
+
+- 網站及整合 API 使用 HTTPS 與 `/api/v1` 前綴。JSON 欄位使用 camelCase，時間使用含時區的 RFC 3339 字串，排程另存 IANA 時區。識別碼由伺服器指派，外部原始識別碼另存。
+- 網站使用伺服器工作階段。保護 Cookie、驗證變更操作的來源與防偽請求資訊。管理操作須有有效的 MFA 證明。CD 使用限服務與環境的獨立憑證，不能存取網站工作階段或其他服務。
+- 列表支援 `cursor`、`limit` 與各頁篩選，回傳 `items` 及 `nextCursor`。先套用授權才計算分頁及統計。公開情資與內部影響分開取用。
+- 長工作接受後回傳 HTTP 202、`jobId` 與查詢位置。工作結果包含狀態、開始與完成時間、成功及拒絕筆數、可公開的失敗代碼。查詢工作也須核對原作用範圍。
+- 重試型寫入使用 `Idempotency-Key`，按呼叫者、操作、目標及請求內容辨識。同鍵同內容回傳既有結果，同鍵不同內容回 409。部署事件及離線包還須核對其來源識別碼。
+- 未登入回 401，無操作權回 403，無權得知是否存在的跨團隊資源與不存在資源均回 404，狀態或版本衝突回 409，過大回 413，格式或內容不合法回 422，限流回 429。錯誤本文含 `code`、`message`、`requestId` 與可選欄位提示，避免揭露機密。
+- 併發狀態變更須帶讀取時的版本並在交易中核對。過時的接手、核准或結案請求回衝突，介面提示重新載入。
+
+## 接口清單
+
+下列均省略共用前綴，健康探針除外。每個寫入端點同時核對角色、資源範圍與狀態。此表列出主要操作，新增查詢參數及細項時以該任務的 OpenAPI 變更為準。
+
+| 任務 | 方法與路徑 | 使用者及結果 |
+| --- | --- | --- |
+| T01 | `GET /health/live`、`GET /health/ready`（根路徑） | 存活與就緒分開。只提供必要狀態，資料庫或遷移未就緒時 readiness 回 503 |
+| T01 | `GET /status` | 網站確認 API 可用及發布版次，不回傳連線字串或內部拓撲 |
+| T02 | `POST /sessions`、`POST /sessions/mfa`、`DELETE /sessions/current`、`GET /me` | 本機登入、完成第二因素、登出、查詢本人及可用範圍 |
+| T02 | `GET /oidc/start`、`GET /oidc/callback` | 企業登入，驗證回應並映射本機身分及管理者 MFA 要求 |
+| T02 | `/teams`、`/projects`、`/services`、`/services/{id}/grants` | 依權限查詢與管理層級、主要負責團隊及協作範圍 |
+| T02 | `/admin/accounts`、`/admin/credentials`、`/admin/audit` | 管理帳號、輪替與撤銷憑證、查閱授權範圍內稽核資訊。密鑰不回顯 |
+| T03 | `/sources`、`POST /sources/{id}/sync`、`POST /sources/{id}/trust-reviews` | 管理排程、查詢健康、觸發更新與資安審核。新來源預設 C 級 |
+| T03 | `GET /jobs/{id}` | 查閱已授權的來源、清冊、離線匯入及重評工作 |
+| T04 | `POST /services/{id}/sboms`、`GET /services/{id}/sboms` | 上傳 CycloneDX 檔案、建置識別碼及歷史標記，查詢歷次修訂 |
+| T05 | `GET /assessments`、`POST /assessments/{id}/reviews` | 查閱判定、原因及證據，資安團隊記錄覆核結論與依據 |
+| T06 | `POST /services/{id}/deployments/events`、`POST /services/{id}/deployments/snapshots` | CD 回報單次異動或指定環境完整版本集合 |
+| T06 | `POST /services/{id}/deployments/manual`、`GET /services/{id}/deployments` | 手動附證據登錄及查看有效版本、數量與衝突 |
+| T07 | `GET /alerts`、`GET /alerts/{id}`、`POST /alerts/{id}/actions` | 查詢、接手、指派、備註、處理、提交修復、驗證及排除，保留活動歷程 |
+| T07 | `POST /alerts/{id}/risk-requests`、`POST /risk-requests/{id}/decisions` | 提交適用範圍、理由與期限，另一名具權限者核准或拒絕 |
+| T08 | `GET /notifications`、`PUT /notifications/{id}/read`、`POST /deliveries/{id}/retry` | 個人閱讀與指定管道人工補送，均不代替正式接手 |
+| T08 | `/notification-policies`、`GET /deliveries` | 管理團隊繼承、服務覆寫、摘要、升級排程及核對失敗紀錄 |
+| T09 | `GET /overview`、`GET /articles`、`GET /vulnerabilities`、`GET /vulnerabilities/{id}`、`/watchlists` | 依角色查詢首頁、新聞、KEV、漏洞詳情與個人或團隊訂閱 |
+| T10 | `GET /vulnerabilities/{id}/impact`、`GET /components`、`GET /sboms/{id}/dependencies`、`GET /services/{id}/comparison` | 獲授權的內部影響、元件與相依圖、同服務清冊比較 |
+| T11 | `/admin/ai`、`GET /articles/{id}/digest` | 選擇已核准的供應端，讀取生成來源、引用與公開摘要 |
+| T12 | `POST /intelligence/imports`、`GET /intelligence/imports/{id}` | 匯入帶清單及簽章的離線情資包，查詢結果及資料涵蓋時間 |
+| T13 | `GET /recovery/deliveries`、`POST /recovery/deliveries/{id}/decisions` | 管理者核對還原後待確認的舊通知，附理由與證據決定略過或補送 |
+
+## 高風險的資料交換邊界
+
+### 清冊匯入
+
+網站以 multipart 表單提交 `file`、`buildId`、`version`、`historical` 及選用的 `imageDigest`。驗證使用者有權管理該服務，檔案必須是支援的 CycloneDX JSON。工作結果回傳清冊識別碼、來源版本、五類元件涵蓋程度與資料缺口。歷史標記不構成已下線的證據。
+
+### 部署回報
+
+事件以 `eventId`、`environment`、`observedAt`、`action`、`buildId`、`imageDigest` 表示。動作包含部署、回滾、移除。快照須包含 `snapshotId`、`environment`、`observedAt`、`complete` 與 `members`。每個成員都有建置識別碼、映像摘要及非負整數數量。服務識別由路徑決定，來源身分由憑證決定。
+
+下例是合成快照。若 b14 受影響，伺服器應保存兩個版本並維持該案，不能因 b15 佔多數而結案。
+
+```json
+{
+  "snapshotId": "rollout-08",
+  "environment": "production",
+  "observedAt": "2026-12-23T02:00:00Z",
+  "complete": true,
+  "members": [
+    {"buildId":"b14","imageDigest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","count":2},
+    {"buildId":"b15","imageDigest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","count":8}
+  ]
+}
+```
+
+不完整資料、重複成員、無法關聯清冊或互相矛盾的證據不能用來解除正式告警。手動登錄須附可追溯的證據、環境及觀測時間，操作者由工作階段決定。
+
+### AI、通知及離線 CLI
+
+- **AI** 接收公開文件識別碼、公開文字、來源與任務種類。回傳摘要、分類、引用及未知欄位。不得直接傳入內部案件、服務清單、權限資訊或工具授權。供應端失敗時標示不可用並保留原文。
+- **通知** 的內部待辦包含業務事件識別、收件範圍、管道、時機及告警關聯。站外模板只取核准的公開資訊與登入連結。結果包含管道受理狀態、回執識別、時間及已遮蔽的錯誤原因。受理不等於已讀。
+- **CLI** 預計提供 `pointer-cli bundle create`，輸入來源設定、完整或增量模式、基準版本、簽署者參照與輸出位置。輸出為可人工移轉的單一檔，包含清單、來源資料及獨立簽章。密鑰不得寫入命令列、輸出包或日誌。成功回傳 0，失敗回傳非零並提供可補正的原因。格式版本、簽署與驗證皆採維護中的標準函式庫，T12 以共用樣本驗證兩端相容性。
