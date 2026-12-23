@@ -11,7 +11,7 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
-  <RouterLink to="/notifications">通知中心<span v-if="inbox.unread" class="count"><span class="hidden">，未讀 </span>{{ inbox.unread > 99 ? '99+' : inbox.unread }}</span></RouterLink>
+  <span v-if="inbox.unread" class="count"><span class="hidden">，未讀 </span>{{ inbox.unread > 99 ? '99+' : inbox.unread }}</span>
 </template>
 
 <style scoped>

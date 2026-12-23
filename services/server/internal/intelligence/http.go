@@ -27,11 +27,14 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 	route("PUT", "trust-reviews/{id}", "security", decideTrust)
 	route("GET", "documents", "member", documents)
 	route("GET", "documents/{id}", "member", document)
+	route("GET", "vulnerabilities", "member", vulnerabilities)
+	route("GET", "vulnerabilities/{key}", "member", vulnerability)
+	route("GET", "articles", "member", articles)
 }
 
-// A source is overdue when a full interval passed without a complete update.
-// Two minutes cover the time that a punctual run itself needs.
-const sourceState = `SELECT s.*,s.enabled AND coalesce(greatest(s.last_success,s.active_since),'-infinity')
+// SourceState marks a source as overdue when a full interval passed without a
+// complete update. Two minutes cover the time that a punctual run itself needs.
+const SourceState = `SELECT s.*,s.enabled AND coalesce(greatest(s.last_success,s.active_since),'-infinity')
   < now()-(s.interval_minutes+2)*interval '1 minute' AS overdue FROM source s`
 
 func sources(c *identity.Call) (any, error) {
@@ -43,7 +46,7 @@ func sources(c *identity.Call) (any, error) {
  'progress',CASE WHEN s.position ? 'total' THEN jsonb_build_object('done',s.position->'index','total',s.position->'total') END,
  'lastRun',(SELECT to_jsonb(r) FROM (`+runFields+` WHERE source_id=s.id ORDER BY id DESC LIMIT 1) r),
  'pendingReview',(SELECT id FROM trust_review WHERE source_id=s.id AND state='pending'))
- FROM (`+sourceState+`) s WHERE NOT $1 OR s.overdue`, overdue)
+ FROM (`+SourceState+`) s WHERE NOT $1 OR s.overdue`, overdue)
 }
 
 const runFields = `SELECT id,state,started_at AS "startedAt",finished_at AS "finishedAt",added,revised,unchanged,rejected,

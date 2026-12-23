@@ -141,7 +141,7 @@ try {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.setDefaultTimeout(8000)
-  await page.goto('/')
+  await page.goto('/services')
   await page.locator('.record', { hasText: '部署付款服務' }).getByRole('link', { name: '部署狀態' }).click()
   const place = page.getByRole('region', { name: 'production' })
   await place.getByText('版本 1.4 · 建置 pay-1.4').waitFor()

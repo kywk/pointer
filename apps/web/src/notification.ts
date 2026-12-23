@@ -1,8 +1,10 @@
 import type { Named } from './session'
+import type { Article, Vulnerability } from './reading'
 
 export type Notice = {
   id: number; kind: string; vulnerability: { id: number; key: string } | null; urgency: string | null; score: number | null; kev: boolean
-  hours: number | null; since: string | null; until: string | null; source: Named | null; channel: string | null; createdAt: string
+  hours: number | null; since: string | null; until: string | null; source: Named | null; channel: string | null
+  watchlist: Named | null; items: number | null; createdAt: string
 }
 export type Received = Notice & { readAt: string | null; alerts: number }
 export type AlertLine = {
@@ -15,10 +17,11 @@ export type Digest = {
   trend: { from: string; to: string; opened: number; closed: number; unfinished: number }[]
   news: { id: number; key: string; title: string; kev: boolean; score: number | null }[]
 }
-export type NoticeDetail = Notice & { readAt: string | null; recipient: boolean; alerts: AlertLine[]; digest: Digest | null }
+export type NoticeDetail = Notice & { readAt: string | null; recipient: boolean; alerts: AlertLine[]; digest: Digest | null
+  news: { vulnerabilities: Vulnerability[]; articles: Article[] } | null }
 
 export const noticeKinds: Record<string, string> = {
-  alert: '立即通報', reminder: '未接手提醒', daily: '每日摘要', weekly: '每週摘要', channel: '派送失敗', source: '來源逾期', test: '測試通知',
+  alert: '立即通報', reminder: '未接手提醒', daily: '每日摘要', weekly: '每週摘要', watch: '關注清單', warning: '情資預警', channel: '派送失敗', source: '來源逾期', test: '測試通知',
 }
 export const channels: Record<string, string> = { mail: '電子郵件', slack: 'Slack' }
 // A popup shows this title too, so it holds nothing about services.
@@ -27,6 +30,8 @@ export function titleOf(n: Notice) {
     const facts = [n.kev ? '已遭利用' : '', n.score === null ? '' : 'CVSS ' + n.score.toFixed(1)].filter(Boolean).join('，')
     return (n.kind === 'reminder' ? '再次提醒 ' : '') + n.vulnerability.key + (facts ? '（' + facts + '）' : '')
   }
+  if (n.kind === 'watch') return '關注清單「' + n.watchlist?.name + '」有 ' + n.items + ' 筆新情資'
+  if (n.kind === 'warning') return '待確認情資預警（' + n.items + ' 則報導）'
   if (n.source) return n.source.name + ' 逾期未更新'
   if (n.channel) return channels[n.channel] + ' 有通知未能送達'
   return noticeKinds[n.kind] ?? n.kind

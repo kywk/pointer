@@ -5,6 +5,7 @@ import { useSession } from './session'
 import { useTask } from './useTask'
 import { day, documentKinds, time } from './labels'
 import { spanText, type Span } from './spans'
+import { vulnerabilityPath } from './reading'
 
 type Score = { base: number; cvss: string; vector: string; origin: string; package: string | null }
 type Detail = {
@@ -40,7 +41,7 @@ watch(() => route.params.id, id => run(async () => {
     <section>
       <p class="body">{{ item.body || '來源未提供內文，請開啟原文。' }}</p>
       <p v-if="item.vulnerabilities.length">相關漏洞
-        <RouterLink v-for="v in item.vulnerabilities" :key="v.id" class="inline" :to="{ path: '/intelligence', query: { vulnerability: v.key } }"
+        <RouterLink v-for="v in item.vulnerabilities" :key="v.id" class="inline" :to="vulnerabilityPath(v.key)"
           :title="v.aliases.join('、')">{{ v.key }}</RouterLink>
       </p>
     </section>

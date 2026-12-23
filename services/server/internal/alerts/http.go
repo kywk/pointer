@@ -37,6 +37,13 @@ const item = `jsonb_build_object('id',a.id,'kind',CASE WHEN a.environment_id IS 
 const tables = ` FROM alert a JOIN service s ON s.id=a.service_id JOIN vulnerability v ON v.id=a.vulnerability_id
  LEFT JOIN environment e ON e.id=a.environment_id LEFT JOIN account p ON p.id=a.assignee_id `
 
+// Line renders one alert a for lists that mix services, with LineTables joined.
+const Line = `jsonb_build_object('id',a.id,'state',a.state,'urgency',a.urgency,'score',a.score,'kev',a.kev,'openedAt',a.opened_at,'closedAt',a.closed_at,'acceptedUntil',a.accepted_until,
+ 'vulnerability',jsonb_build_object('id',v.id,'key',v.key),'service',jsonb_build_object('id',s.id,'name',s.name),'environment',e.name,
+ 'assignee',CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id',p.id,'name',p.name) END)`
+
+const LineTables = ` JOIN service s ON s.id=a.service_id JOIN vulnerability v ON v.id=a.vulnerability_id LEFT JOIN environment e ON e.id=a.environment_id LEFT JOIN account p ON p.id=a.assignee_id `
+
 func list(c *identity.Call) (any, error) {
 	q := c.Req.URL.Query()
 	mine := ""

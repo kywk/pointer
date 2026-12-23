@@ -145,7 +145,7 @@ func policies(c *identity.Call) (any, error) {
 }
 
 func ensureTeams(c *identity.Call) error {
-	_, err := c.Tx.Exec(c, "INSERT INTO audience(kind,team_id) SELECT 'team',id FROM team ON CONFLICT DO NOTHING")
+	_, err := c.Tx.Exec(c, newTeams)
 	return err
 }
 

@@ -19,7 +19,9 @@ import (
 	"pointer/server/internal/inventory"
 	"pointer/server/internal/matching"
 	"pointer/server/internal/notification"
+	"pointer/server/internal/overview"
 	"pointer/server/internal/platform"
+	"pointer/server/internal/watch"
 )
 
 var version = "dev"
@@ -73,6 +75,7 @@ func run() error {
 		wg.Go(func() { collector.Schedule(ctx) })
 		wg.Go(func() { alerts.Schedule(ctx, db) })
 		wg.Go(func() { notification.Schedule(ctx, db) })
+		wg.Go(func() { notification.FollowAll(ctx, db) })
 		wg.Go(func() { sender.Consume(ctx) })
 		download := platform.Lane{"source.sync": collector.Sync}
 		// A first load of CVE List or NVD takes long. Four lanes let KEV and
@@ -92,6 +95,8 @@ func run() error {
 		deployment.Register(mux, auth, deployment.Production())
 		alerts.Register(mux, auth)
 		notification.Register(mux, auth)
+		watch.Register(mux, auth)
+		overview.Register(mux, auth)
 		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)

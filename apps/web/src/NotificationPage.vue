@@ -25,7 +25,7 @@ function readAll() {
 </script>
 
 <template>
-  <div class="row spread"><h1>通知中心</h1><RouterLink to="/notification-policies">收件設定</RouterLink></div>
+  <div class="row spread"><h1>通知中心</h1></div>
   <p v-if="error || failure" role="alert">{{ error || failure }}</p>
   <PopupPermission />
   <section>
@@ -38,7 +38,7 @@ function readAll() {
     <article v-for="n in items" :key="n.id" class="record">
       <RouterLink :to="'/notifications/' + n.id" :class="{ unread: !n.readAt }">{{ titleOf(n) }}</RouterLink>
       <div class="row tags">
-        <span class="tag" :class="{ alarm: n.kind === 'alert' || n.kind === 'reminder' || n.kind === 'channel' }">{{ noticeKinds[n.kind] }}</span>
+        <span class="tag" :class="{ alarm: n.kind === 'alert' || n.kind === 'reminder' || n.kind === 'warning' || n.kind === 'channel' }">{{ noticeKinds[n.kind] }}</span>
         <span v-if="!n.readAt" class="tag">未讀</span>
         <span v-if="n.hours">{{ n.hours }} 小時未接手</span>
         <span v-if="n.alerts">{{ n.alerts }} 筆告警</span><span>{{ time(n.createdAt) }}</span>

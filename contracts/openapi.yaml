@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.7.0
+  version: 1.8.0
 paths:
   /health/live:
     get:
@@ -1048,7 +1048,7 @@ paths:
       security: [{Session: []}]
       parameters:
         - {in: query, name: unread, schema: {type: string, description: 有值時只列未讀}}
-        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}}
+        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
       responses:
@@ -1299,6 +1299,144 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/vulnerabilities:
+    get:
+      summary: 漏洞清單，最近有變化者在前。只含公開資料
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: q, schema: {type: string, maxLength: 200}}
+        - {in: query, name: severity, schema: {type: string, enum: [low, medium, high, critical], description: 此等級以上}}
+        - {in: query, name: kev, schema: {type: string, enum: [true]}}
+        - {in: query, name: watchlist, schema: {type: integer, description: 只列符合這份關注清單的情資，清單須為本人或所屬團隊所有}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VulnerabilityPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/vulnerabilities/{key}:
+    get:
+      summary: 漏洞的公開資料、受影響產品、參考資料與修訂歷程。所有讀者看到相同內容
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: key, required: true, schema: {type: string, maxLength: 200}, description: CVE 編號或其他別名}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VulnerabilityDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/articles:
+    get:
+      summary: 新聞與文章，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: q, schema: {type: string, maxLength: 200}}
+        - {in: query, name: source, schema: {type: integer}}
+        - {in: query, name: unconfirmed, schema: {type: string, description: 有值時只列待確認情資}}
+        - {in: query, name: watchlist, schema: {type: integer, description: 只列符合這份關注清單的情資，清單須為本人或所屬團隊所有}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArticlePage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/watchlists:
+    get:
+      summary: 本人與所屬團隊的關注清單
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WatchlistPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 建立個人清單，或由團隊負責人建立團隊清單
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WatchlistInput'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/watchlists/{id}:
+    get:
+      summary: 一份關注清單
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Watchlist'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 修改清單。version 不是最新時回 409
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WatchlistChange'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      summary: 刪除清單，保留已送出的通知
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/overview:
+    get:
+      summary: 依角色排列的首頁。告警、清冊與進度只含獲授權服務
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Overview'}
         default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
@@ -2343,10 +2481,10 @@ components:
     Notification:
       type: object
       additionalProperties: false
-      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, createdAt, readAt, alerts]
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, createdAt, readAt, alerts]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -2356,6 +2494,8 @@ components:
         until: {type: string, format: date-time, nullable: true}
         source: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         channel: {type: string, nullable: true, enum: [mail, slack, null]}
+        watchlist: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        items: {type: integer, minimum: 1, nullable: true, description: 關注清單或預警所列的情資數}
         createdAt: {type: string, format: date-time}
         readAt: {type: string, format: date-time, nullable: true}
         alerts: {type: integer, minimum: 0}
@@ -2396,10 +2536,10 @@ components:
     Popup:
       type: object
       additionalProperties: false
-      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, createdAt]
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, createdAt]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -2409,6 +2549,8 @@ components:
         until: {type: string, format: date-time, nullable: true}
         source: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         channel: {type: string, nullable: true, enum: [mail, slack, null]}
+        watchlist: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        items: {type: integer, minimum: 1, nullable: true, description: 關注清單或預警所列的情資數}
         createdAt: {type: string, format: date-time}
     Popups:
       type: object
@@ -2452,10 +2594,10 @@ components:
     NotificationDetail:
       type: object
       additionalProperties: false
-      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, createdAt, readAt, recipient, alerts, digest]
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, createdAt, readAt, recipient, alerts, news, digest]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -2465,10 +2607,13 @@ components:
         until: {type: string, format: date-time, nullable: true}
         source: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         channel: {type: string, nullable: true, enum: [mail, slack, null]}
+        watchlist: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        items: {type: integer, minimum: 1, nullable: true, description: 關注清單或預警所列的情資數}
         createdAt: {type: string, format: date-time}
         readAt: {type: string, format: date-time, nullable: true}
         recipient: {type: boolean}
         alerts: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}
+        news: {type: object, nullable: true, required: [vulnerabilities, articles], additionalProperties: false, properties: {vulnerabilities: {type: array, items: {$ref: '#/components/schemas/Vulnerability'}}, articles: {type: array, items: {$ref: '#/components/schemas/Article'}}}}
         digest: {nullable: true, allOf: [{$ref: '#/components/schemas/Digest'}]}
     NotificationSettings:
       type: object
@@ -2564,7 +2709,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
@@ -2591,7 +2736,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
@@ -2603,3 +2748,167 @@ components:
         createdAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time, nullable: true}
         tries: {type: array, items: {type: object, required: [number, startedAt, finishedAt, result, error, startedBy], additionalProperties: false, properties: {number: {type: integer, format: int64, minimum: 1}, startedAt: {type: string, format: date-time}, finishedAt: {type: string, format: date-time, nullable: true}, result: {type: string, nullable: true, enum: [sent, failed, unknown, null]}, error: {type: string, nullable: true}, startedBy: {type: string, nullable: true}}}}
+    Vulnerability:
+      type: object
+      additionalProperties: false
+      required: [id, key, title, score, kev, confirmed, withdrawn, publishedAt, updatedAt, notedAt, products, articles]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        key: {type: string}
+        title: {type: string, nullable: true}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10, description: 已審核來源的最高評分}
+        kev: {type: boolean}
+        confirmed: {type: boolean, description: 已有審核過的來源描述這個漏洞}
+        withdrawn: {type: boolean}
+        publishedAt: {type: string, format: date-time, nullable: true}
+        updatedAt: {type: string, format: date-time}
+        notedAt: {type: string, format: date-time, description: 最近值得閱讀的變化，含公布、確認、嚴重度升級、列入已知遭利用或新增受影響產品}
+        products: {type: array, maxItems: 4, items: {type: string}, description: 公告所列產品的前幾項}
+        articles: {type: integer, minimum: 0}
+    VulnerabilityPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Vulnerability'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer, minimum: 0}
+    VulnerabilityDetail:
+      type: object
+      additionalProperties: false
+      required: [id, key, title, score, kev, confirmed, withdrawn, publishedAt, updatedAt, notedAt, products, articles, aliases, description, exploitation, affected, documents, history, news]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        key: {type: string}
+        title: {type: string, nullable: true}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10, description: 已審核來源的最高評分}
+        kev: {type: boolean}
+        confirmed: {type: boolean, description: 已有審核過的來源描述這個漏洞}
+        withdrawn: {type: boolean}
+        publishedAt: {type: string, format: date-time, nullable: true}
+        updatedAt: {type: string, format: date-time}
+        notedAt: {type: string, format: date-time, description: 最近值得閱讀的變化，含公布、確認、嚴重度升級、列入已知遭利用或新增受影響產品}
+        products: {type: array, maxItems: 4, items: {type: string}, description: 公告所列產品的前幾項}
+        articles: {type: integer, minimum: 0}
+        aliases: {type: array, items: {type: string}}
+        description: {type: object, nullable: true, required: [text, documentId, source], additionalProperties: false, properties: {text: {type: string}, documentId: {type: integer, format: int64, minimum: 1}, source: {type: string}}}
+        exploitation: {type: object, nullable: true, required: [documentId, listedAt, action, dueDate], additionalProperties: false, properties: {documentId: {type: integer, format: int64, minimum: 1}, listedAt: {type: string, format: date-time, nullable: true}, action: {type: string, nullable: true}, dueDate: {type: string, nullable: true}}}
+        affected: {type: array, items: {type: object, required: [package, release, otherwise, conditional, spans, documentId, source, trust, fixed], additionalProperties: false, properties: {package: {type: string}, release: {type: string}, otherwise: {type: string, enum: [affected, unaffected, unknown]}, conditional: {type: boolean}, spans: {type: array, items: {$ref: '#/components/schemas/Span'}}, documentId: {type: integer, format: int64, minimum: 1}, source: {type: string}, trust: {type: string, enum: [A, B, C]}, fixed: {type: array, items: {type: string}, description: 公告所列的修補版本，空陣列代表未知}}}}
+        documents: {type: array, items: {type: object, required: [id, kind, title, url, source, trust, publishedAt, modifiedAt, withdrawn, origins, scores], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, kind: {type: string, enum: [vulnerability, kev]}, title: {type: string}, url: {type: string}, source: {type: string}, trust: {type: string, enum: [A, B, C]}, publishedAt: {type: string, format: date-time, nullable: true}, modifiedAt: {type: string, format: date-time, nullable: true}, withdrawn: {type: boolean}, origins: {type: array, items: {type: string}}, scores: {type: array, items: {$ref: '#/components/schemas/Score'}}}}}
+        history: {type: array, items: {type: object, required: [documentId, source, modifiedAt, fetchedAt, withdrawn, score, current], additionalProperties: false, properties: {documentId: {type: integer, format: int64, minimum: 1}, source: {type: string}, modifiedAt: {type: string, format: date-time, nullable: true}, fetchedAt: {type: string, format: date-time}, withdrawn: {type: boolean}, score: {type: number, nullable: true, minimum: 0, maximum: 10}, current: {type: boolean}}}}
+        news: {type: array, items: {type: object, required: [id, title, source, trust, publishedAt, unconfirmed], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, title: {type: string}, source: {type: string}, trust: {type: string, enum: [A, B, C]}, publishedAt: {type: string, format: date-time, nullable: true}, unconfirmed: {type: boolean}}}}
+    Article:
+      type: object
+      additionalProperties: false
+      required: [id, title, excerpt, url, publishedAt, at, withdrawn, unconfirmed, source, vulnerabilities]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        title: {type: string}
+        excerpt: {type: string}
+        url: {type: string}
+        publishedAt: {type: string, format: date-time, nullable: true}
+        at: {type: string, format: date-time, description: 發布時間，未註明時為取得時間}
+        withdrawn: {type: boolean}
+        unconfirmed: {type: boolean, description: 尚無審核過的來源佐證}
+        source: {type: object, required: [id, name, trust], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, trust: {type: string, enum: [A, B, C]}}}
+        vulnerabilities: {type: array, items: {type: object, required: [key, score, kev, confirmed], additionalProperties: false, properties: {key: {type: string}, score: {type: number, nullable: true, minimum: 0, maximum: 10}, kev: {type: boolean}, confirmed: {type: boolean}}}}
+    ArticlePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Article'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer, minimum: 0}
+    WatchTerm:
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind: {type: string, enum: [product, package, vendor, keyword, category, vulnerability]}
+        value: {type: string, minLength: 1, maxLength: 200, description: 分類須為 operating_system、network、web、runtime、database、cloud、browser、identity、collaboration、supply_chain 之一}
+    Watchlist:
+      type: object
+      additionalProperties: false
+      required: [id, name, team, severity, notify, version, canManage, createdAt, createdBy, terms]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        severity: {type: string, nullable: true, enum: [low, medium, high, critical, null]}
+        notify: {type: boolean}
+        version: {type: integer, format: int64, minimum: 1}
+        canManage: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        createdBy: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        terms: {type: array, items: {$ref: '#/components/schemas/WatchTerm'}}
+    WatchlistPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Watchlist'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer, minimum: 0}
+    WatchlistInput:
+      type: object
+      additionalProperties: false
+      required: [name, severity, notify, terms]
+      properties:
+        teamId: {type: integer, format: int64, minimum: 1}
+        name: {type: string, minLength: 1, maxLength: 160}
+        severity: {type: string, nullable: true, enum: [low, medium, high, critical, null], description: 最低嚴重度。沒有條件時必填}
+        notify: {type: boolean}
+        terms: {type: array, maxItems: 30, items: {$ref: '#/components/schemas/WatchTerm'}, description: 符合任一條件即列入}
+    WatchlistChange:
+      type: object
+      additionalProperties: false
+      required: [version, name, severity, notify, terms]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        name: {type: string, minLength: 1, maxLength: 160}
+        severity: {type: string, nullable: true, enum: [low, medium, high, critical, null], description: 最低嚴重度。沒有條件時必填}
+        notify: {type: boolean}
+        terms: {type: array, maxItems: 30, items: {$ref: '#/components/schemas/WatchTerm'}, description: 符合任一條件即列入}
+    OverviewNews:
+      type: object
+      additionalProperties: false
+      required: [kind, vulnerabilities, articles]
+      properties:
+        kind: {type: string, enum: [major, related], description: 近 7 天的重大情資，或與獲授權服務所用元件相關的情資}
+        vulnerabilities: {type: array, items: {$ref: '#/components/schemas/Vulnerability'}}
+        articles: {type: array, items: {$ref: '#/components/schemas/Article'}}
+    Overview:
+      type: object
+      additionalProperties: false
+      required: [role, alerts, inventory, unconfirmed, sources, news, teams, expiring, upgrades, progress]
+      properties:
+        role: {type: string, enum: [security, team]}
+        alerts: {type: object, required: [immediate, other, waiting, assigned, items], additionalProperties: false, properties: {immediate: {type: integer, minimum: 0}, other: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, assigned: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}}}
+        inventory: {type: object, required: [services, missing, incomplete, assessed, items], additionalProperties: false, properties: {services: {type: integer, minimum: 0}, missing: {type: integer, minimum: 0}, incomplete: {type: integer, minimum: 0}, assessed: {type: boolean, description: 獲授權服務中至少有一份清冊}, items: {type: array, items: {type: object, required: [service, build, version, sbomId, updatedAt, gaps], additionalProperties: false, properties: {service: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, build: {type: string, nullable: true}, version: {type: string, nullable: true}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, updatedAt: {type: string, format: date-time, nullable: true}, gaps: {type: array, items: {type: string}}}}}}}
+        unconfirmed: {type: object, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/Article'}}}}
+        sources: {type: object, required: [enabled, failing, overdue, latest], additionalProperties: false, properties: {enabled: {type: integer, minimum: 0}, failing: {type: integer, minimum: 0}, overdue: {type: array, items: {type: object, required: [id, name, lastSuccess, failures], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, lastSuccess: {type: string, format: date-time, nullable: true}, failures: {type: integer, minimum: 0}}}}, latest: {type: string, format: date-time, nullable: true}}}
+        news: {$ref: '#/components/schemas/OverviewNews'}
+        teams: {type: array, nullable: true, items: {type: object, required: [team, unfinished, immediate, waiting, accepted, before, oldest], additionalProperties: false, properties: {team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, unfinished: {type: integer, minimum: 0}, immediate: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, accepted: {type: integer, minimum: 0}, before: {type: integer, minimum: 0, description: 7 天前的未結案數}, oldest: {type: string, format: date-time, nullable: true}}}}
+        expiring: {type: object, nullable: true, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}}}
+        upgrades: {type: object, nullable: true, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {type: object, required: [name, version, package, services, vulnerabilities, unfixed, score, kev, target], additionalProperties: false, properties: {name: {type: string}, version: {type: string}, package: {type: string}, services: {type: array, items: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}}, vulnerabilities: {type: integer, minimum: 0}, unfixed: {type: integer, minimum: 0, description: 尚無已知修補版本的漏洞數}, score: {type: number, nullable: true, minimum: 0, maximum: 10}, kev: {type: boolean}, target: {type: string, nullable: true, description: 已知可修補全部漏洞的最早版本。unfixed 大於零時仍有漏洞未涵蓋}}}}}}
+        progress: {type: object, nullable: true, required: [states, items], additionalProperties: false, properties: {states: {type: object, additionalProperties: {type: integer, minimum: 0}}, items: {type: array, items: {$ref: '#/components/schemas/WorkLine'}}}}
+    WorkLine:
+      type: object
+      additionalProperties: false
+      required: [id, state, urgency, score, kev, openedAt, closedAt, acceptedUntil, vulnerability, service, environment, assignee, affected, exited]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}
+        urgency: {type: string, enum: [immediate, daily, watch]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        openedAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time, nullable: true}
+        acceptedUntil: {type: string, format: date-time, nullable: true}
+        vulnerability: {type: object, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        environment: {type: string, nullable: true}
+        assignee: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        affected: {type: array, items: {type: string}, description: 仍受影響的版本}
+        exited: {type: array, items: {type: string}, description: 已退出的版本}

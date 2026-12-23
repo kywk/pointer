@@ -1,0 +1,61 @@
+import type { Named } from './session'
+import type { AlertLine } from './notification'
+import type { Score } from './assessment'
+import type { Span } from './spans'
+
+export type Vulnerability = {
+  id: number; key: string; title: string | null; score: number | null; kev: boolean; confirmed: boolean; withdrawn: boolean
+  publishedAt: string | null; updatedAt: string; notedAt: string; products: string[]; articles: number
+}
+export type Article = {
+  id: number; title: string; excerpt: string; url: string; publishedAt: string | null; at: string; withdrawn: boolean; unconfirmed: boolean
+  source: Named & { trust: string }; vulnerabilities: { key: string; score: number | null; kev: boolean; confirmed: boolean }[]
+}
+export type VulnerabilityDetail = Vulnerability & {
+  aliases: string[]; description: { text: string; documentId: number; source: string } | null
+  exploitation: { documentId: number; listedAt: string | null; action: string | null; dueDate: string | null } | null
+  affected: { package: string; release: string; otherwise: string; conditional: boolean; spans: Span[]; documentId: number; source: string; trust: string; fixed: string[] }[]
+  documents: {
+    id: number; kind: string; title: string; url: string; source: string; trust: string; publishedAt: string | null; modifiedAt: string | null
+    withdrawn: boolean; origins: string[]; scores: (Score & { package: string | null })[]
+  }[]
+  history: { documentId: number; source: string; modifiedAt: string | null; fetchedAt: string; withdrawn: boolean; score: number | null; current: boolean }[]
+  news: { id: number; title: string; source: string; trust: string; publishedAt: string | null; unconfirmed: boolean }[]
+}
+export type Term = { kind: string; value: string }
+export type Watchlist = Named & {
+  team: Named | null; severity: string | null; notify: boolean; version: number; canManage: boolean; createdAt: string; createdBy: Named; terms: Term[]
+}
+
+export type Overview = {
+  role: 'security' | 'team'
+  alerts: { immediate: number; other: number; waiting: number; assigned: number; items: AlertLine[] }
+  inventory: {
+    services: number; missing: number; incomplete: number; assessed: boolean
+    items: { service: Named; build: string | null; version: string | null; sbomId: number | null; updatedAt: string | null; gaps: string[] }[]
+  }
+  unconfirmed: { total: number; items: Article[] }
+  sources: { enabled: number; failing: number; overdue: (Named & { lastSuccess: string | null; failures: number })[]; latest: string | null }
+  news: { kind: 'major' | 'related'; vulnerabilities: Vulnerability[]; articles: Article[] }
+  teams: { team: Named | null; unfinished: number; immediate: number; waiting: number; accepted: number; before: number; oldest: string | null }[] | null
+  expiring: { total: number; items: AlertLine[] } | null
+  upgrades: {
+    total: number
+    items: { name: string; version: string; package: string; services: Named[]; vulnerabilities: number; unfixed: number; score: number | null; kev: boolean; target: string | null }[]
+  } | null
+  progress: { states: Record<string, number>; items: (AlertLine & { affected: string[]; exited: string[] })[] } | null
+}
+
+export const severities: Record<string, string> = {
+  critical: '重大（9.0 以上）', high: '高以上（7.0 起）', medium: '中以上（4.0 起）', low: '低以上（有評分）',
+}
+export const severityOf = (score: number) => score >= 9 ? '重大' : score >= 7 ? '高' : score >= 4 ? '中' : score > 0 ? '低' : '無'
+export const termKinds: Record<string, string> = {
+  product: '產品', package: '套件', vendor: '供應商', keyword: '關鍵字', category: '技術分類', vulnerability: '漏洞編號',
+}
+export const techCategories: Record<string, string> = {
+  operating_system: '作業系統', network: '網路設備與 VPN', web: '網站與應用程式框架', runtime: '程式語言與執行環境', database: '資料庫',
+  cloud: '容器與雲端', browser: '瀏覽器', identity: '身分驗證', collaboration: '郵件與協作', supply_chain: '軟體供應鏈',
+}
+export const termText = (t: Term) => termKinds[t.kind] + ' ' + (t.kind === 'category' ? techCategories[t.value] ?? t.value : t.value)
+export const vulnerabilityPath = (key: string) => '/vulnerabilities/' + encodeURIComponent(key)

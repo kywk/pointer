@@ -7,7 +7,9 @@ import { useTask } from './useTask'
 import { time } from './labels'
 import { noticeKinds, titleOf, type NoticeDetail } from './notification'
 import AlertLines from './AlertLines.vue'
+import ArticleLines from './ArticleLines.vue'
 import DigestView from './DigestView.vue'
+import VulnerabilityLines from './VulnerabilityLines.vue'
 
 const route = useRoute()
 const session = useSession()
@@ -33,18 +35,25 @@ watch(() => route.params.id, () => {
   <article v-if="item" :key="item.id">
     <h1>{{ titleOf(item) }}</h1>
     <div class="row tags">
-      <span class="tag" :class="{ alarm: item.kind === 'alert' || item.kind === 'reminder' }">{{ noticeKinds[item.kind] }}</span>
+      <span class="tag" :class="{ alarm: item.kind === 'alert' || item.kind === 'reminder' || item.kind === 'warning' }">{{ noticeKinds[item.kind] }}</span>
       <span v-if="item.hours">{{ item.hours }} 小時未接手</span><span>{{ time(item.createdAt) }}</span>
       <span v-if="item.since">{{ time(item.since) }} 至 {{ time(item.until) }}</span>
       <button v-if="item.recipient && item.readAt" type="button" class="quiet" :disabled="busy" @click="run(() => mark(false))">標為未讀</button>
     </div>
     <section v-if="item.vulnerability">
       <div class="row spread"><h2>受影響的服務</h2>
-        <RouterLink :to="{ path: '/intelligence', query: { q: item.vulnerability.key } }">漏洞情報</RouterLink></div>
+        <RouterLink :to="'/vulnerabilities/' + item.vulnerability.key">漏洞情報</RouterLink></div>
       <p v-if="!item.alerts.length">這則通知涉及的服務不在你的查閱範圍。</p>
       <p v-else class="muted">已讀不代表接手。請開啟各筆告警處理。</p>
       <AlertLines :items="item.alerts" />
     </section>
+    <template v-if="item.news">
+      <p v-if="item.kind === 'warning'" class="muted">這些報導提到正在發生的攻擊，但還沒有審核過的來源佐證。請先查證，公司服務尚未因此列為受影響。</p>
+      <p v-else-if="item.watchlist" class="muted">符合條件只代表主題相關，不代表公司服務受影響。<RouterLink :to="'/watchlists/' + item.watchlist.id">開啟關注清單</RouterLink></p>
+      <p v-if="item.items! > item.news.vulnerabilities.length + item.news.articles.length" class="muted">共 {{ item.items }} 筆，只列出最重要的部分。</p>
+      <section v-if="item.news.vulnerabilities.length"><h2>漏洞</h2><VulnerabilityLines :items="item.news.vulnerabilities" /></section>
+      <section v-if="item.news.articles.length"><h2>報導</h2><ArticleLines :items="item.news.articles" /></section>
+    </template>
     <DigestView v-if="item.digest" :digest="item.digest" :weekly="item.kind === 'weekly'" />
     <section v-if="item.kind === 'source'"><p>這個來源超過更新間隔仍未完成更新，沒有新增判定不代表安全。</p><RouterLink to="/sources">查看來源狀態</RouterLink></section>
     <section v-if="item.kind === 'channel'"><p>自動重試已結束，或無法確認對方是否收到。請核對後決定是否補送。</p><RouterLink to="/deliveries?state=problem">查看派送紀錄</RouterLink></section>

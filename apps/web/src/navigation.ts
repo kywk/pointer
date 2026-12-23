@@ -1,0 +1,22 @@
+import 'vue-router'
+
+declare module 'vue-router' {
+  interface RouteMeta { section?: string; admin?: boolean }
+}
+export type Section = { id: string; name: string; pages: { to: string; name: string; admin?: boolean }[] }
+
+// The first page of a section is where its name leads.
+export const sections: Section[] = [
+  { id: 'overview', name: '總覽', pages: [{ to: '/', name: '總覽' }] },
+  { id: 'intelligence', name: '威脅情報', pages: [
+    { to: '/news', name: '資安新聞' }, { to: '/vulnerabilities', name: '漏洞資料庫' }, { to: '/kev', name: '已知遭利用' },
+    { to: '/watchlists', name: '關注清單' }, { to: '/intelligence', name: '原始文件' }, { to: '/sources', name: '情資來源' },
+  ] },
+  { id: 'inventory', name: '軟體資產', pages: [{ to: '/services', name: '專案與服務' }] },
+  { id: 'alerts', name: '告警與處理', pages: [{ to: '/alerts', name: '告警' }, { to: '/assessments', name: '風險判定' }] },
+  { id: 'notifications', name: '通知中心', pages: [{ to: '/notifications', name: '通知' }, { to: '/notification-policies', name: '收件設定' }] },
+  { id: 'administration', name: '系統管理', pages: [
+    { to: '/accounts', name: '團隊與帳號', admin: true }, { to: '/integrations', name: '整合憑證', admin: true },
+    { to: '/notification-settings', name: '通知設定', admin: true }, { to: '/deliveries', name: '派送紀錄', admin: true }, { to: '/audit', name: '稽核紀錄', admin: true },
+  ] },
+]

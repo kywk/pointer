@@ -31,6 +31,10 @@ type message struct {
 	alerts         []int64
 	events         []string
 	inside         bool // Never leaves Pointer.
+	quiet          bool // Shows no popup.
+	// News for a watchlist goes to one account or to the audience of a team.
+	account, watchlist *int64
+	items              []item
 }
 
 // publish stores the message with its readers and deliveries in one step. It
@@ -39,13 +43,16 @@ func publish(ctx context.Context, tx pgx.Tx, m message) (id *int64, err error) {
 	if m.detail == nil {
 		m.detail = map[string]any{}
 	}
-	err = tx.QueryRow(ctx, `WITH n AS (INSERT INTO notification(kind,occasion,audience_id,owners,vulnerability_id,urgency,score,kev,hours,since,until,detail)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (occasion) DO NOTHING RETURNING id),
+	err = tx.QueryRow(ctx, `WITH n AS (INSERT INTO notification(kind,occasion,audience_id,owners,vulnerability_id,urgency,score,kev,hours,since,until,detail,watchlist_id)
+  VALUES($1,$2,nullif($3,0),$4,$5,$6,$7,$8,$9,$10,$11,$12,$18) ON CONFLICT (occasion) DO NOTHING RETURNING id),
  a AS (INSERT INTO notification_alert(notification_id,alert_id,event) SELECT n.id,x.alert,x.event FROM n,unnest($13::bigint[],$14::text[]) x(alert,event)),
- p AS (INSERT INTO notification_recipient(account_id,notification_id,popup) SELECT m.account_id,n.id,a.popups FROM n,audience a,audience_members($3,$4) m WHERE a.id=$3),
+ p AS (INSERT INTO notification_recipient(account_id,notification_id,popup) SELECT m.account_id,n.id,a.popups AND NOT $16 FROM n,audience a,audience_members($3,$4) m WHERE a.id=$3
+  UNION ALL SELECT $17,n.id,NOT $16 FROM n WHERE $17::bigint IS NOT NULL),
+ i AS (INSERT INTO notification_item(notification_id,vulnerability_id,document_id,score,kev) SELECT n.id,x.vulnerability,x.document,x.score,x.kev
+  FROM n,jsonb_to_recordset(coalesce($19::jsonb,'[]')) x(vulnerability bigint,document bigint,score numeric,kev boolean)),
  d AS (INSERT INTO delivery(notification_id,channel,target) SELECT n.id,t.channel,t.target FROM n,audience_targets($3,$4) t WHERE NOT $15)
  SELECT (SELECT id FROM n)`, m.kind, m.occasion, m.audience, m.owners, m.vulnerability, m.urgency, m.score, m.kev, m.hours, m.since, m.until, m.detail,
-		m.alerts, m.events, m.inside).Scan(&id)
+		m.alerts, m.events, m.inside, m.quiet, m.account, m.watchlist, m.items).Scan(&id)
 	return id, err
 }
 
@@ -55,7 +62,7 @@ func Schedule(ctx context.Context, db *pgxpool.Pool) {
 		if platform.Ready(ctx, db) {
 			steps := []step{Announce}
 			if turn%15 == 0 {
-				steps = append(steps, Remind, Digest, Watch)
+				steps = append(steps, Remind, Digest, Watch, Warn)
 			}
 			for _, s := range steps {
 				if err := Alone(ctx, db, s); err != nil && ctx.Err() == nil {
@@ -70,7 +77,31 @@ func Schedule(ctx context.Context, db *pgxpool.Pool) {
 	}
 }
 
+// FollowAll serves the watchlists that are due. Broad topics take a while, so
+// they never hold up the alerts.
+func FollowAll(ctx context.Context, db *pgxpool.Pool) {
+	for ctx.Err() == nil {
+		due := false
+		if platform.Ready(ctx, db) {
+			var err error
+			if due, err = Follow(ctx, db); err != nil && ctx.Err() == nil {
+				log.Print("watchlists unavailable")
+			}
+		}
+		if due {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
 type step func(context.Context, pgx.Tx) error
+
+// Teams appear without knowing about their notifications.
+const newTeams = "INSERT INTO audience(kind,team_id) SELECT 'team',id FROM team ON CONFLICT DO NOTHING"
 
 // Alone runs one step unless another worker is planning at the moment.
 func Alone(ctx context.Context, db *pgxpool.Pool, s step) error {
@@ -79,8 +110,7 @@ func Alone(ctx context.Context, db *pgxpool.Pool, s step) error {
 		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('notification'))").Scan(&free); err != nil || !free {
 			return err
 		}
-		// Teams appear without knowing about their notifications.
-		if _, err := tx.Exec(ctx, "INSERT INTO audience(kind,team_id) SELECT 'team',id FROM team ON CONFLICT DO NOTHING"); err != nil {
+		if _, err := tx.Exec(ctx, newTeams); err != nil {
 			return err
 		}
 		return s(ctx, tx)

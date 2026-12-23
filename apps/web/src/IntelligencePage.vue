@@ -26,7 +26,7 @@ function search() {
 </script>
 
 <template>
-  <h1>威脅情報</h1>
+  <h1>原始文件</h1>
   <p v-if="error" role="alert">{{ error }}</p>
   <section>
     <search>
@@ -39,6 +39,7 @@ function search() {
         <button :disabled="busy">搜尋</button>
       </form>
     </search>
+    <p class="muted">各來源的公告、已遭利用紀錄與報導原文，由新到舊。</p>
     <p v-if="route.query.vulnerability">僅列出 {{ route.query.vulnerability }} 的情資。<RouterLink to="/intelligence">顯示全部</RouterLink></p>
     <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆情資</p>
     <p v-if="page && !page.total">{{ route.query.q || route.query.kind ? '找不到符合的情資。' : '尚未取得情資，請系統管理者啟用來源。' }}</p>

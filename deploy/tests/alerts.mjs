@@ -189,7 +189,7 @@ try {
     return page
   }
   const [mine, theirs] = [await open(owner), await open(security)]
-  await mine.goto('/')
+  await mine.goto('/services')
   await mine.locator('.record', { hasText: '告警付款服務' }).getByRole('link', { name: '告警', exact: true }).click()
   await mine.getByLabel('漏洞編號').fill('CVE-2026-93002')
   await mine.getByRole('combobox', { name: /^類型/ }).selectOption('production')

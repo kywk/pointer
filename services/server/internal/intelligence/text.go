@@ -127,6 +127,19 @@ func segment(s string) string {
 	return out.String()
 }
 
+// Phrase prepares words that must stand together in a document. Pairs of
+// Chinese characters are not neighbours in the index, so those texts and only
+// those must be searched as separate words.
+func Phrase(s string) (terms string, together bool) {
+	terms = segment(oneLine(s, 200))
+	for _, r := range terms {
+		if r > 0x2e80 {
+			return searchTerms(s), false
+		}
+	}
+	return terms, true
+}
+
 // searchTerms segments a query. Pairs replace their single characters, which
 // would add nothing but common words.
 func searchTerms(q string) string {

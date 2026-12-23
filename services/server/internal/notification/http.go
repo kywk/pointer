@@ -5,7 +5,9 @@ import (
 	"slices"
 	"time"
 
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/identity"
+	"pointer/server/internal/intelligence"
 )
 
 // Register adds the notification center, its settings and the deliveries.
@@ -32,9 +34,10 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 // or belong to the system, so popups use nothing else.
 const public = `jsonb_build_object('id',n.id,'kind',n.kind,'vulnerability',CASE WHEN v.id IS NOT NULL THEN jsonb_build_object('id',v.id,'key',v.key) END,
  'urgency',n.urgency,'score',n.score,'kev',n.kev,'hours',n.hours,'since',n.since,'until',n.until,
- 'source',CASE WHEN n.kind='source' THEN jsonb_build_object('id',n.detail->'sourceId','name',n.detail->'name') END,'channel',n.detail->'channel','createdAt',n.created_at)`
+ 'source',CASE WHEN n.kind='source' THEN jsonb_build_object('id',n.detail->'sourceId','name',n.detail->'name') END,'channel',n.detail->'channel',
+ 'watchlist',CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('id',w.id,'name',w.name) END,'items',CASE WHEN n.kind IN ('watch','warning') THEN n.detail->'total' END,'createdAt',n.created_at)`
 
-const source = ` FROM notification n LEFT JOIN vulnerability v ON v.id=n.vulnerability_id `
+const source = ` FROM notification n LEFT JOIN vulnerability v ON v.id=n.vulnerability_id LEFT JOIN watchlist w ON w.id=n.watchlist_id `
 
 func list(c *identity.Call) (any, error) {
 	q := c.Req.URL.Query()
@@ -86,23 +89,17 @@ func popups(c *identity.Call) (any, error) {
 	return out, err
 }
 
-const line = `jsonb_build_object('id',a.id,'state',a.state,'urgency',a.urgency,'score',a.score,'kev',a.kev,'openedAt',a.opened_at,'closedAt',a.closed_at,'acceptedUntil',a.accepted_until,
- 'vulnerability',jsonb_build_object('id',v.id,'key',v.key),'service',jsonb_build_object('id',s.id,'name',s.name),'environment',e.name,
- 'assignee',CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id',p.id,'name',p.name) END)`
-
-const lineTables = ` JOIN service s ON s.id=a.service_id JOIN vulnerability v ON v.id=a.vulnerability_id LEFT JOIN environment e ON e.id=a.environment_id LEFT JOIN account p ON p.id=a.assignee_id `
-
 // detail opens for the recipients and for anybody who may see one of the
 // alerts, since a link can come from a shared channel. The alerts always follow
 // the present access of the reader.
 func detail(c *identity.Call) (any, error) {
 	var out map[string]any
 	var kind string
-	var audience int64
+	var audience *int64
 	var since, until *time.Time
 	var recipient, sees bool
 	err := c.Row("SELECT "+public+`||jsonb_build_object('readAt',r.read_at,'recipient',r.account_id IS NOT NULL,
- 'alerts',(SELECT coalesce(jsonb_agg(`+line+`||jsonb_build_object('event',x.event) ORDER BY s.name,a.id),'[]') FROM notification_alert x JOIN alert a ON a.id=x.alert_id`+lineTables+
+ 'alerts',(SELECT coalesce(jsonb_agg(`+alerts.Line+`||jsonb_build_object('event',x.event) ORDER BY s.name,a.id),'[]') FROM notification_alert x JOIN alert a ON a.id=x.alert_id`+alerts.LineTables+
 		`WHERE x.notification_id=n.id AND a.service_id IN (SELECT id FROM visible_services($1)))),n.kind,n.audience_id,n.since,n.until,r.account_id IS NOT NULL,
  EXISTS(SELECT FROM notification_alert x JOIN alert a ON a.id=x.alert_id WHERE x.notification_id=n.id AND a.service_id IN (SELECT id FROM visible_services($1)))`+
 		source+"LEFT JOIN notification_recipient r ON r.notification_id=n.id AND r.account_id=$1 WHERE n.id=$2", c.AccountID, c.ID()).
@@ -113,9 +110,19 @@ func detail(c *identity.Call) (any, error) {
 	if !recipient && !sees {
 		return nil, identity.Missing
 	}
+	out["news"] = nil
+	if slices.Contains([]string{"watch", "warning"}, kind) {
+		var news map[string]any
+		if err = c.Row(`SELECT jsonb_build_object(
+ 'vulnerabilities',(SELECT coalesce(jsonb_agg(`+intelligence.VulnerabilityItem+` ORDER BY i.id),'[]') FROM notification_item i JOIN vulnerability v ON v.id=i.vulnerability_id WHERE i.notification_id=$1),
+ 'articles',(SELECT coalesce(jsonb_agg(`+intelligence.ArticleItem+` ORDER BY i.id),'[]') FROM notification_item i JOIN article n ON n.id=i.document_id WHERE i.notification_id=$1))`, c.ID()).Scan(&news); err != nil {
+			return nil, err
+		}
+		out["news"] = news
+	}
 	out["digest"] = nil
 	if slices.Contains([]string{"daily", "weekly"}, kind) {
-		if out["digest"], err = overview(c, kind == "weekly", audience, *since, *until); err != nil {
+		if out["digest"], err = overview(c, kind == "weekly", *audience, *since, *until); err != nil {
 			return nil, err
 		}
 	}
@@ -134,9 +141,9 @@ func overview(c *identity.Call, weekly bool, audience int64, since, until time.T
   'closed',(SELECT count(*) FROM mine WHERE closed_at>=$3 AND closed_at<$4 AND state<>'promoted'),
   'unfinished',(SELECT count(*) FROM due),
   'states',(SELECT coalesce(jsonb_object_agg(state,n),'{}') FROM (SELECT state,count(*) AS n FROM due GROUP BY state) x),
-  'fresh',(SELECT coalesce(jsonb_agg(item ORDER BY id DESC),'[]') FROM (SELECT a.id,`+line+` AS item FROM mine a`+lineTables+`WHERE a.opened_at>=$3 AND a.opened_at<$4 AND a.urgency='daily' AND a.state<>'promoted' ORDER BY a.id DESC LIMIT 50) x),
-  'pending',(SELECT coalesce(jsonb_agg(item ORDER BY rank),'[]') FROM (SELECT row_number() OVER (ORDER BY a.urgency<>'immediate',a.state<>'open',a.opened_at,a.id) AS rank,`+line+` AS item FROM due a`+lineTables+`ORDER BY rank LIMIT 50) x),
-  'expiring',(SELECT coalesce(jsonb_agg(item ORDER BY until),'[]') FROM (SELECT a.accepted_until AS until,`+line+` AS item FROM mine a`+lineTables+`WHERE $5 AND a.state='accepted' AND a.accepted_until<$4::timestamptz+interval '14 days' ORDER BY a.accepted_until LIMIT 50) x),
+  'fresh',(SELECT coalesce(jsonb_agg(item ORDER BY id DESC),'[]') FROM (SELECT a.id,`+alerts.Line+` AS item FROM mine a`+alerts.LineTables+`WHERE a.opened_at>=$3 AND a.opened_at<$4 AND a.urgency='daily' AND a.state<>'promoted' ORDER BY a.id DESC LIMIT 50) x),
+  'pending',(SELECT coalesce(jsonb_agg(item ORDER BY rank),'[]') FROM (SELECT row_number() OVER (ORDER BY a.urgency<>'immediate',a.state<>'open',a.opened_at,a.id) AS rank,`+alerts.Line+` AS item FROM due a`+alerts.LineTables+`ORDER BY rank LIMIT 50) x),
+  'expiring',(SELECT coalesce(jsonb_agg(item ORDER BY until),'[]') FROM (SELECT a.accepted_until AS until,`+alerts.Line+` AS item FROM mine a`+alerts.LineTables+`WHERE $5 AND a.state='accepted' AND a.accepted_until<$4::timestamptz+interval '14 days' ORDER BY a.accepted_until LIMIT 50) x),
   'trend',CASE WHEN $5 THEN (SELECT jsonb_agg(jsonb_build_object('from',w."from",'to',w."to",
     'opened',(SELECT count(*) FROM mine WHERE opened_at>=w."from" AND opened_at<w."to" AND state<>'promoted'),
     'closed',(SELECT count(*) FROM mine WHERE closed_at>=w."from" AND closed_at<w."to" AND state<>'promoted'),

@@ -13,7 +13,7 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
       <h2>受影響版本</h2>
       <div class="row">
         <RouterLink v-if="alert.environment" :to="'/services/' + alert.service.id + '/deployments'">部署狀態</RouterLink>
-        <RouterLink :to="{ path: '/intelligence', query: { q: alert.vulnerability.key } }">漏洞情報</RouterLink>
+        <RouterLink :to="'/vulnerabilities/' + alert.vulnerability.key">漏洞情報</RouterLink>
       </div>
     </div>
     <article v-for="v in alert.versions" :key="v.id" class="record">

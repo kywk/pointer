@@ -75,7 +75,7 @@ try {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.setDefaultTimeout(8000)
-  await page.goto('/')
+  await page.goto('/services')
   await page.locator('.record', { hasText: '合成付款服務' }).getByRole('link', { name: '軟體清冊' }).click()
   await page.getByText('共 2 份').waitFor()
   await page.getByLabel('清冊檔案').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{') })

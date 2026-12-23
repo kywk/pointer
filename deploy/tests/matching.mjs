@@ -169,7 +169,7 @@ try {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.setDefaultTimeout(8000)
-  await page.goto('/')
+  await page.goto('/services')
   await page.locator('.record', { hasText: '先有清冊' }).getByRole('link', { name: '風險判定' }).click()
   await page.getByLabel('漏洞編號或元件名稱').fill('CVE-2026-91003')
   await page.getByRole('button', { name: '篩選' }).click()

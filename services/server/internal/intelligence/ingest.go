@@ -83,12 +83,29 @@ func store(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, records []reco
 	if err != nil {
 		return n, err
 	}
-	touched, err := link(ctx, tx, changed, documents)
-	if err != nil || len(touched) == 0 {
+	touched, mentioned, err := link(ctx, tx, changed, documents)
+	if err != nil {
+		return n, err
+	}
+	// A first load brings an archive, which is not news. NVD needs several runs
+	// for it and keeps no end position until then.
+	var loaded bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM fetch_run WHERE source_id=s.id AND state IN ('succeeded','partial'))
+ AND (s.kind<>'nvd' OR s.position ? 'through') FROM source s WHERE s.id=$1`, sourceID).Scan(&loaded); err != nil {
+		return n, err
+	}
+	if err = Summarize(ctx, tx, append(mentioned, touched...), loaded); err != nil || len(touched) == 0 {
 		return n, err
 	}
 	_, err = platform.Enqueue(ctx, tx, platform.NewJob{Kind: "match", Payload: map[string]any{"vulnerabilities": touched}})
 	return n, err
+}
+
+// Summarize renews what the lists show about vulnerabilities whose documents,
+// or the trust in them, changed. Known sources can make them news of today.
+func Summarize(ctx context.Context, tx pgx.Tx, vulnerabilities []int64, known bool) error {
+	_, err := tx.Exec(ctx, "SELECT summarize_vulnerabilities($1,$2)", vulnerabilities, known)
+	return err
 }
 
 func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, changed []record, digests [][]byte) ([]int64, error) {
@@ -138,11 +155,11 @@ func optional(t time.Time) *time.Time {
 	return &t
 }
 
-// link connects documents to vulnerabilities and returns every vulnerability
-// whose evidence may have changed. A record naming exactly one CVE lets its
+// link connects documents to vulnerabilities. It returns every vulnerability
+// whose evidence may have changed, and those that only news mentions. A record naming exactly one CVE lets its
 // other names join that CVE. A record naming several CVEs proves no equality
 // between them, so it is linked to each and its other names stay unassigned.
-func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) ([]int64, error) {
+func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (evidence, mentioned []int64, err error) {
 	groups, related := make([][]string, len(records)), make([][]string, len(records))
 	var names []string
 	for i, r := range records {
@@ -153,12 +170,12 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 	rows, err := tx.Query(ctx, `SELECT key,id,key FROM vulnerability WHERE key=ANY($1) AND merged_into IS NULL
  UNION ALL SELECT a.alias,v.id,v.key FROM vulnerability_alias a JOIN vulnerability v ON v.id=a.vulnerability_id WHERE alias=ANY($1)`, names)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var name, key string
 	var id int64
 	if _, err = pgx.ForEachRow(rows, []any{&name, &id, &key}, func() error { ids[name], keys[id] = id, key; return nil }); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	find := func(name string) int64 {
 		id := ids[name]
@@ -189,7 +206,7 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 			}
 			target, err := ensure(lead)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			for _, name := range group {
 				switch old := find(name); {
@@ -212,19 +229,26 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 		}
 		for _, name := range related[i] {
 			if _, err := ensure(name); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	}
 
-	touched := map[int64]bool{}
-	rows, err = tx.Query(ctx, `SELECT DISTINCT v.vulnerability_id FROM document_vulnerability v JOIN document d ON d.id=v.document_id
- WHERE d.id=ANY($1) AND d.kind<>'article'`, documents)
+	touched, news := map[int64]bool{}, map[int64]bool{}
+	var article bool
+	rows, err = tx.Query(ctx, `SELECT DISTINCT v.vulnerability_id,d.kind='article' FROM document_vulnerability v JOIN document d ON d.id=v.document_id WHERE d.id=ANY($1)`, documents)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if _, err = pgx.ForEachRow(rows, []any{&id}, func() error { touched[id] = true; return nil }); err != nil {
-		return nil, err
+	if _, err = pgx.ForEachRow(rows, []any{&id, &article}, func() error {
+		if article {
+			news[id] = true
+		} else {
+			touched[id] = true
+		}
+		return nil
+	}); err != nil {
+		return nil, nil, err
 	}
 	links := &pgx.Batch{}
 	for old := range moved {
@@ -246,7 +270,9 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 			if id := find(name); !slices.Contains(linked, id) {
 				linked = append(linked, id)
 				// News relates to a vulnerability without being evidence for matching.
-				if r.Kind != "article" {
+				if r.Kind == "article" {
+					news[id] = true
+				} else {
 					touched[id] = true
 				}
 			}
@@ -254,13 +280,18 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 		links.Queue("DELETE FROM document_vulnerability WHERE document_id=$1 AND vulnerability_id<>ALL($2)", documents[i], linked)
 		links.Queue("INSERT INTO document_vulnerability(document_id,vulnerability_id) SELECT $1,unnest($2::bigint[]) ON CONFLICT DO NOTHING", documents[i], linked)
 	}
-	// Lock in id order before changing anything, as matching does.
-	all := slices.Sorted(maps.Keys(touched))
-	if _, err = tx.Exec(ctx, `WITH locked AS MATERIALIZED (SELECT id FROM vulnerability WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE)
- UPDATE vulnerability v SET version=version+1 FROM locked WHERE v.id=locked.id`, all); err != nil {
-		return nil, err
+	for id := range touched {
+		delete(news, id)
 	}
-	return all, tx.SendBatch(ctx, links).Close()
+	evidence, mentioned = slices.Sorted(maps.Keys(touched)), slices.Collect(maps.Keys(news))
+	// Lock in id order before changing anything, as matching does.
+	if _, err = tx.Exec(ctx, "SELECT FROM vulnerability WHERE id=ANY($1) OR id=ANY($2) ORDER BY id FOR NO KEY UPDATE", evidence, mentioned); err != nil {
+		return nil, nil, err
+	}
+	if _, err = tx.Exec(ctx, "UPDATE vulnerability SET version=version+1 WHERE id=ANY($1)", evidence); err != nil {
+		return nil, nil, err
+	}
+	return evidence, mentioned, tx.SendBatch(ctx, links).Close()
 }
 
 // identities separates names of one vulnerability from vulnerabilities that a

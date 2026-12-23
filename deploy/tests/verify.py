@@ -167,6 +167,7 @@ def verify(external, split, subnet):
             scenario('deployment', feeds=str(feeds), sql=sql, **shared)
             scenario('alerts', feeds=str(feeds), sql=sql, **shared)
             scenario('notification', feeds=str(feeds), inbox=str(inbox), sql=sql, **shared)
+            scenario('reading', feeds=str(feeds), sql=sql, **shared)
             if proxied:
                 assert {'CONNECT feeds:443', 'CONNECT slack:443'} <= {line.split('| ')[-1] for line in compose('logs', 'proxy').splitlines()}
                 say('Sources and Slack reached through the proxy only OK')

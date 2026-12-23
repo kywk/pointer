@@ -40,6 +40,8 @@ func (t text) subject() string {
 		return "每日摘要"
 	case "weekly":
 		return "每週摘要"
+	case "warning":
+		return "待確認情資預警"
 	case "test":
 		return "測試通知"
 	}

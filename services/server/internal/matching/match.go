@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/alerts"
+	"pointer/server/internal/intelligence"
 	"pointer/server/internal/platform"
 )
 
@@ -58,6 +59,11 @@ func Match(ctx context.Context, job *platform.Job) (any, error) {
 		err = job.Write(ctx, func(tx pgx.Tx) error {
 			if err := judgeBatch(ctx, tx, job.ID, ids, t.Revision, &step.Result); err != nil {
 				return err
+			}
+			if t.Source != 0 {
+				if err := intelligence.Summarize(ctx, tx, ids, false); err != nil {
+					return err
+				}
 			}
 			_, err := tx.Exec(ctx, "UPDATE job SET payload=$2 WHERE id=$1", job.ID, step)
 			return err

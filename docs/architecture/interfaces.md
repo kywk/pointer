@@ -45,7 +45,9 @@
 | T08 | `/notification-policies/{scope}/{id}` | 團隊、服務、資安、管理階層及系統管理者的收件設定。服務可覆寫或恢復沿用團隊 |
 | T08 | `/notification-settings`、`POST /notification-settings/tests` | 系統管理者設定郵件、Slack、摘要排程與提醒，並寄送測試訊息 |
 | T08 | `GET /deliveries`、`/deliveries/{id}`、`POST /deliveries/{id}/retry` | 系統管理者查閱站外派送與每次嘗試，補送單一管道 |
-| T09 | `GET /overview`、`GET /articles`、`GET /vulnerabilities`、`GET /vulnerabilities/{id}`、`/watchlists` | 依角色查詢首頁、新聞、KEV、漏洞詳情與個人或團隊訂閱 |
+| T09 | `GET /overview` | 依角色排列的首頁。告警、清冊與進度只含獲授權服務 |
+| T09 | `GET /articles`、`GET /vulnerabilities`、`GET /vulnerabilities/{key}` | 新聞、漏洞與 KEV 清單，以 CVE 編號或別名開啟詳情。所有成員看到相同內容 |
+| T09 | `/watchlists`、`/watchlists/{id}` | 個人與團隊關注清單。以 `watchlist` 參數篩選上列兩份清單 |
 | T10 | `GET /vulnerabilities/{id}/impact`、`GET /components`、`GET /sboms/{id}/dependencies`、`GET /services/{id}/comparison` | 獲授權的內部影響、元件與相依圖、同服務清冊比較 |
 | T11 | `/admin/ai`、`GET /articles/{id}/digest` | 選擇已核准的供應端，讀取生成來源、引用與公開摘要 |
 | T12 | `POST /intelligence/imports`、`GET /intelligence/imports/{id}` | 匯入帶清單及簽章的離線情資包，查詢結果及資料涵蓋時間 |
@@ -132,6 +134,21 @@
 - **人工補送**　限 `failed`、`unknown` 與 `skipped`，只重送該管道，並重新開始一輪重試。
 - **系統通知**　管道失敗或結果未知時，每個管道每小時最多通知系統管理者一次，只在站內顯示。來源逾期時，每次中斷通知一次。
 - **瀏覽器彈窗**　使用者自行授權，且 Pointer 頁面開啟時才會顯示。網站每 20 秒查詢一次。未授權時不領取，通知仍留在通知中心。
+
+### 情報閱讀、關注清單與首頁
+
+公開情資與內部影響分開取用。漏洞詳情不含公司資料，網站另以 `GET /alerts` 和 `GET /assessments` 取得讀者有權查看的影響。
+
+- **漏洞摘要**　每個漏洞保存標題、最高評分、是否遭利用及是否已確認，情資寫入或來源調整等級時在同一交易更新。評分只採計 A、B 級來源。
+- **排序**　清單依 `notedAt` 由新到舊。首次公布、確認、嚴重度升級、列入 KEV 或新增受影響產品時更新，文字修訂不會改變順序。來源首次匯入的歷史資料採用其原始日期。
+- **搜尋**　完整 CVE 編號直接比對編號與別名。其他文字比對公告內容，以及受影響套件的名稱或座標。
+- **嚴重度**　篩選值代表該等級以上，級距為 0.1、4.0、7.0 與 9.0。
+- **待確認情資**　C 級來源的報導，提及的 CVE 都沒有 A、B 級來源佐證時列入。未提及 CVE 時，標題須提到正在發生的攻擊。正式公告到達後自動解除。
+- **情資預警**　待確認報導的標題提到正在發生的攻擊時，以 `warning` 通知資安團隊，每小時最多一則。只處理三天內的報導，不建立判定或告警。
+- **關注清單**　條件可為 `product`、`package`、`vendor`、`keyword`、`category`、`vulnerability`，符合任一項即列入。最低嚴重度另行限制，已遭利用者一律保留。團隊清單由團隊負責人維護，所有成員可讀，其他人回 404。
+- **關注通知**　每 5 分鐘檢查一次，以 `watch` 通知，只在站內顯示。送出後一小時內的新情資合併為下一則。已通知的漏洞僅在升至更高等級或列入 KEV 時再次通知。
+- **首頁**　資安管理者看到全公司的重大與已遭利用告警、各團隊未修復統計、即將到期的接受風險及來源狀態。其他成員看到所屬服務的待辦、相關情資、待升級元件、修復進度與清冊完整度。`inventory.assessed` 為 false 時表示可查看的服務都沒有清冊，畫面顯示「公司風險尚未評估」。
+- **待升級元件**　由未結案告警彙整。`target` 是可修補全部已知修補漏洞的最早版本，`unfixed` 是尚無修補版本的漏洞數。
 
 ### AI 與離線 CLI
 

@@ -33,7 +33,7 @@ onMounted(() => load())
 
 <template>
   <div class="row spread">
-    <h1>服務範圍</h1>
+    <h1>專案與服務</h1>
     <button v-if="session.owners.length" @click="adding = true; editing = undefined">新增專案或服務</button>
   </div>
   <p v-if="error" role="alert">{{ error }}</p>

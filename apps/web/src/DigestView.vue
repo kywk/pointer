@@ -44,7 +44,7 @@ const { digest, weekly } = defineProps<{ digest: Digest; weekly: boolean }>()
     <h2>最新重大情資</h2>
     <p v-if="!digest.news.length">這段期間沒有新的重大情資。</p>
     <article v-for="n in digest.news" :key="n.id" class="record">
-      <RouterLink :to="{ path: '/intelligence', query: { q: n.key } }"><strong>{{ n.key }}</strong></RouterLink> {{ n.title }}
+      <RouterLink :to="'/vulnerabilities/' + n.key"><strong>{{ n.key }}</strong></RouterLink>{{ ' ' + n.title }}
       <div class="row tags"><span v-if="n.kev" class="tag alarm">已遭利用</span><span v-if="n.score !== null">CVSS {{ n.score.toFixed(1) }}</span></div>
     </article>
   </section>
