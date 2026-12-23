@@ -1,6 +1,6 @@
 # Pointer｜PM Agent 開工交接
 
-**下一批是 M2「走通一次比對」。** T03 情資取得和 T04 軟體清冊都可開工。兩邊都有可重播的輸入後，接 T05 內網版本比對。交付時要能從一筆判定追到公告修訂、清冊版本、元件與判定理由。
+**下一批是 M3「通報與修復」，從 T06 部署證據開始。** M2 已能從一筆判定追到公告修訂、清冊版本、元件與理由。M3 要接上「哪個版本在哪裡運行」，再據此開立告警、送出通知並驗證結案。
 
 ## 一行開工指令
 
@@ -12,43 +12,43 @@ codex -C "$HOME/kywk/project/pointer" '你是 Pointer 的 PM Agent。請先讀 d
 
 ## 接手後先做三件事
 
-1. **確認接續點。** 讀取 `~/.agents/rules/personal.md` 與適用的專案規則。在 Herdr 環境先載入 `herdr-workflow`。執行 `git status --short --branch`、`git log -5 --oneline`，對照[任務表](tasks.md)的任務卡及交付紀錄。保留現有變更。若已有新進度，以實際程式與驗收證據修正接續點，避免重做。
-2. **排定本批分工。** 依[正式規格](requirements/spec.md)的實作與測試決策、[開發計畫](implementation-plan.md)的 M2 和 Q47、Q48，確認交付範圍。PM 統籌共用契約、遷移序號、整合測試與最終驗收。單人依 T03 → T04 → T05 執行，多人可並行 T03、T04。開始實作時將實際開工的任務與 M2 標為「進行中」。
-3. **先寫一個可重播案例。** 依[詞彙表](../GLOSSARY.md)區分建置、元件版本及清冊，約定兩個模組交給 T05 的識別碼與證據欄位。建議沿用付款組與物流組，先寫以下合成測資和預期結果，接著實作來源同步與清冊匯入。
+1. **確認接續點。** 讀取 `~/.agents/rules/personal.md` 與適用的專案規則。在 Herdr 環境先載入 `herdr-workflow`。執行 `git status --short --branch`、`git log -5 --oneline`，對照[任務表](tasks.md)的任務卡及交付紀錄。若已有新進度，以實際程式與驗收證據修正接續點。
+2. **排定本批分工。** 依[正式規格](requirements/spec.md)、[開發計畫](implementation-plan.md)的 M3 和 Q47～Q50、Q52 確認範圍。三項任務前後相依，依 T06 → T07 → T08 執行。開工時將任務與 M3 標為「進行中」。
+3. **先寫一個可重播案例。** 沿用付款組、物流組及[兩份合成清冊](../deploy/samples/README.md)。
 
-> 付款服務的兩份清冊分別含同一套件的 1.4 與 1.5。合成公告明列 1.4 受影響、1.5 已排除。付款組可查到兩筆判定及相依路徑。物流組可讀公告，但無權查看付款服務的清冊、工作或命中總數。將評分從 8.9 修訂為 9.0，只有確認命中的版本改變通報資格。再次匯入相同修訂，結果維持一致。
+> 付款服務 1.4 命中 9.0 的漏洞，1.5 已排除。正式環境有十個執行個體，快照顯示八個 1.5、兩個 1.4，告警維持進行中。兩個 1.4 退出且快照完整後才能驗證結案。之後回滾到 1.4，系統建立關聯新案並重新通知。遲到的舊快照不改變目前狀態。物流組全程看不到付款服務的部署、告警與總數。
 
-## M2 分工與驗收
+## M3 分工與驗收
 
 | 任務 | 實作起點 | PM 驗收時要看到的結果 |
 | --- | --- | --- |
-| T03 情資取得與證據 | 在 `intelligence` 實作排程、直連及代理、來源信任、公告與評分修訂、KEV、健康狀態及全文搜尋。先重播合成公告，再逐一連線真實來源 | 新來源預設 C 級，升級須資安管理者核准。拒絕未核准的重新導向，文章腳本不執行。轉載可追到同一原始證據，更新逾期有警示。逐來源記錄成功時間、涵蓋範圍、新增與修訂筆數（S04、S06、S07、R02） |
-| T04 軟體清冊 | 在 `inventory` 及 Vue 建立 CycloneDX JSON 1.6、1.7 匯入與歷次清冊查詢。保留原文、建置、元件及相依路徑 | 兩種版本均可匯入，五類元件涵蓋程度與缺口可見。錯誤格式、超限或結構不合法時，上一份有效清冊仍可用。未授權團隊無法讀取、匯入或查詢工作（S05、R03、Q47） |
-| T05 內網版本比對 | 在 `matching` 分別重播「先公告後清冊」與「先清冊後公告修訂」，核對相同有效輸入的結果與證據 | 能解釋確認命中、疑似命中、確認不受影響、無法判定。涵蓋間接相依、同名異生態、缺版本、可信來源衝突及分數邊界。重播不重複計證，舊工作不能覆寫新判定（R03、Q47、Q48） |
+| T06 部署證據 | 新增 `deployment` 模組與頁面。CD 事件、完整快照及手動登錄三種輸入，依建置識別碼與映像摘要關聯清冊 | 並行版本、移除、回滾、遲到快照與同時間互斥證據均正確。找不到清冊時顯示資料缺口。手動登錄限主要團隊負責人或資安管理者，附證據與操作者（R04、Q49、Q50） |
+| T07 告警與核准 | 新增 `alerts` 模組與處理頁。每個服務、環境與漏洞只有一筆進行中告警 | 接手、備註、修復、風險接受、驗證結案及回滾新案可追溯。申請人不能自批。升為 9.0、新列 KEV 或到期時重新通報。告警與待送通知同筆交易保存（R04、R05） |
+| T08 通知與升級 | 新增 `notification` 模組與通知中心。站內、瀏覽器、郵件、Slack 四管道 | 團隊彙整、摘要、依五個間隔重試、人工補送、4／24／48 小時升級。站外不含內部資訊。只使用已授權的測試收件端（S09～S12、R06、R09） |
 
-- **判定順序**依[核心機制第 2、3 節](architecture/mechanisms.md)及[功能案例](requirements/mvp.md)。先確認元件與版本適用性，再採可信且適用的最高有效分數。適用性衝突時，新案列疑似命中送覆核，既有告警保留並標示爭議。
-- **通報資格**只對確認命中計算。驗證 6.9 留站、7.0 與 8.9 每日摘要、9.0 或無分數的 KEV 立即通報。只有明確補登且已確認停用的歷史版本才免發預警。實際派送在 M3 驗收。
-- **資料邊界**依[安全與維運情境](requirements/security-operations.md)。公開資料可共讀，清冊、服務及公司版本對應留在內網，不能送往外部查詢或 AI。真實來源受阻時記錄受阻項目，繼續合成測試及可獨立完成的工作。模擬結果不可填為 R02 實測通過。
+## 可直接沿用的程式
 
-## 開工前核對共用程式
+後端在 `services/server/internal/`，前端在 `apps/web/src/`。端點與規則見[介面說明](architecture/interfaces.md)與 [OpenAPI](../contracts/openapi.yaml)。
 
-以下以 M1 交付版 `3559ced` 為準。後端模組位於 `services/server/internal/`，前端位於 `apps/web/src/`。核對[規劃介面](architecture/interfaces.md)與[已實作 OpenAPI](../contracts/openapi.yaml)的差異，新增端點時同步更新契約、Go、Vue 及行為測試。
-
-| 位置 | 下一步 |
+| 位置 | 用法與注意事項 |
 | --- | --- |
-| [Worker](../services/server/internal/platform/worker.go) 與 [PostgreSQL 工作佇列決策](adr/0006-postgresql-job-queue.md) | 現有 Worker 執行心跳與過期資料清理，`GET /api/v1/public/references` 只回傳公開連結。T03、T04 先約定共用工作領取、重試與授權查詢。長工作回 202、`jobId` 與查詢位置，重試型寫入遵循 `Idempotency-Key` 契約 |
-| [身分路由](../services/server/internal/identity/http.go)、[服務權限](../db/migrations/V2__identity.sql) | 查詢先套用 `visible_services`，匯入另核對服務管理權。既有身分路由限制 32 KiB，SBOM 使用有獨立大小上限的 multipart 路徑，同步核對 [Nginx](../apps/web/nginx.conf) 與 API 的限制 |
-| [Flyway 遷移](../db/migrations/)、[就緒探針](../services/server/internal/platform/http.go)、[驗收程式](../deploy/tests/verify.py) | 目前到 V2，下一份從 V3 開始。先協調序號，保留已套用的遷移。新增遷移時同步更新探針與驗收程式內的版本及數量斷言 |
-| [驗收入口](../deploy/check.sh) 與[部署手冊](../deploy/README.md) | `bash deploy/check.sh` 可重跑 M1 四組部署。腳本目前將目錄、清理檢查及保留標記固定為 T02，擴充到 M2 時一併按任務調整，保留原本的路徑安全檢查 |
+| [判定](../services/server/internal/matching/match.go) | T07 由 `assessment` 開案。目前有效的判定需同時符合 `superseded_at IS NULL` 及 `build.revision_id = assessment.revision_id`。採用的公告修訂改變時，結論相同也會新增一筆，請比較 `verdict`、`urgency` 與 `disputed`，勿以新紀錄直接視為新事件 |
+| 免發預警 | `build.historical` 與 `build.retired_at` 都具備才免發。T06 確認該建置仍在運行時需撤回停止運行證據，並讓 T07 重新評估 |
+| [工作佇列](../services/server/internal/platform/queue.go) | 以 `platform.Enqueue` 在同一交易排入，在 `platform.Lane` 登記處理函式。寫入一律經 `job.Write`，失去租約的工作無法提交。新工作種類需擴充 `job.kind` 的檢查條件 |
+| [路由與授權](../services/server/internal/identity/http.go) | 用 `Server.Route`、`visible_services`、`Call.Once`（冪等）及 `Call.Newest`（分頁）。CD 憑證範圍已有 `authorizeCD`，T06 要在寫入部署的同一交易內核對 |
+| [遷移](../db/migrations/) | 目前到 V5，下一份為 V6。同步更新 `platform/http.go` 的 `schema`。驗收程式會自行計算遷移數量 |
+| 測試 | Go 測試用 `testdb`、`testapi` 取得獨立資料庫與已登入的使用者。部署驗收在 [deploy/tests](../deploy/tests/) 新增情境檔，再於 `verify.py` 登記。API 回應會自動核對 OpenAPI |
 
 ## 每批交付與收尾
 
-- **執行前**確認 Go 1.27、Node、Chrome、Docker 主機及路徑。每項任務在執行主機的 `~/workspace/tests/pointer/<任務>/<本次識別>/` 使用隔離副本，核對實體路徑。此機的 `~/workspace/pointer` 是指向原始碼的符號連結。依賴、編譯、快取、暫存及報告都留在任務目錄。Docker 資料使用 daemon 主機該目錄內的絕對路徑 bind mount，核對實際掛載。維持 Dropbox 與 Maestral 原狀。
-- **驗收時**從部署後的頁面、API 與工作結果核對預期和實際值。更新[任務表](tasks.md)的任務卡與里程碑，追加版次、執行命令、結果、缺口、證據位置及下一項。依實測範圍更新[上線驗收表](requirements/release.md)，再改本頁首段與開工步驟。M2 通過後接 M3 的 T06。
-- **提交前**保留去識別化證據，清理專用容器、網路及可重建資料。依個人規則留下 `KEEP.md` 或 `DELETED_SAFE.md`。每次 commit 前載入 `smart-commit`，完成候選及 staged 機密掃描，只提交本批變更。回報 commit hash、測試結果、未驗證項及收尾狀態。
+- **執行前**確認 Go 1.27、Node、Chrome、Docker 主機及路徑。原始碼可在 `~/workspace/worktrees/pointer/<分支>` 開發。測試、快取、暫存與 Docker 掛載都放在 `~/workspace/tests/pointer/<任務>/<本次識別>/`。維持 Dropbox 與 Maestral 原狀。
+- **驗收時**執行 `bash deploy/check.sh <任務>`，約三分鐘，從部署後的頁面、API 與工作結果核對預期和實際值。更新[任務表](tasks.md)、[上線驗收表](requirements/release.md)及本頁。模擬結果不可填為實機通過。
+- **提交前**保留去識別化證據，清理專用容器、網路及可重建資料，依個人規則留下 `KEEP.md` 或 `DELETED_SAFE.md`。每次 commit 前載入 `smart-commit`，完成候選及 staged 機密掃描，只提交本批變更。
+- **Docker 網段**　若建立網路時出現位址不足，原因是主機上累積的其他專案網路。驗收程式使用自己的 198.18.0.0/16 小網段，請勿清理他人的網路。
 
-## M1 已交付與待追蹤事項
+## 待追蹤事項
 
-`0be8657` 完成 T01，`3559ced` 完成 T02。四組部署、Chrome 本機登入、管理者 MFA、隔離 OIDC、團隊授權與 CD 權限預檢已通過開發驗收。完整紀錄見[任務表](tasks.md)，本機證據在 `~/workspace/tests/pointer/T02/20261223.bW6U2R/evidence/matrix.txt`。
-
-正式企業 OIDC 與候選版 R01、R05 仍待實測。T06 在實際部署交易重驗 CD 範圍與手動登錄資格，T07 驗證申請人不得自批風險接受。修補版建置或單一部署事件不足以結案，還原後須先對帳再處理舊通知。全部 R01～R11 通過後才能標記正式可部署。
+- **來源**　BleepingComputer 對程式連線回應 403，需使用者決定洽詢來源、改用其他來源或停用。其他 14 個來源已實際連線。企業代理待候選版驗證。
+- **覆核工作量**　真實公告間的版本範圍常有差異，會列為疑似命中。T07 的清單需讓資安團隊能依漏洞批次處理。
+- **稽核清單**　`GET /admin/audit` 由舊到新排列，資料增加後不易查看近期事件。T10 或 T13 可改為由新到舊。
+- **正式環境**　企業 OIDC 與候選版 R01～R05 尚待實測。全部 R01～R11 通過後才能標記正式可部署。
