@@ -164,6 +164,7 @@ def verify(external, split, subnet):
             scenario('intelligence', feeds=str(feeds), proxied=proxied, sql=sql, **shared)
             scenario('matching', feeds=str(feeds), sql=sql, **shared)
             scenario('deployment', feeds=str(feeds), sql=sql, **shared)
+            scenario('alerts', feeds=str(feeds), sql=sql, **shared)
             if proxied:
                 assert 'CONNECT feeds:443' in compose('logs', 'proxy')
                 say('Sources reached through the proxy only OK')

@@ -19,7 +19,7 @@ function send() {
     notice.value = '上傳並檢查中…'
     const data = new FormData(form.value!)
     data.set('historical', String(historical.value))
-    if (!data.get('imageDigest')) data.delete('imageDigest')
+    for (const name of ['imageDigest', 'retirementEvidence']) if (!data.get(name)) data.delete(name)
     try {
       const { jobId } = await session.start('services/' + serviceId + '/sboms', key, data)
       key = crypto.randomUUID()
@@ -53,7 +53,8 @@ function changed() {
       <label>版本<input name="version" maxlength="160" autocorrect="off" spellcheck="false" required /></label>
       <label>映像摘要（選填）<input name="imageDigest" pattern="sha256:[0-9a-f]{64}" placeholder="sha256:" autocorrect="off" spellcheck="false" /></label>
       <label><input v-model="historical" type="checkbox" aria-describedby="historical-help" /> 這是補登的歷史版本</label>
-      <small id="historical-help">歷史標記不代表已停止運行。確認下線後，另在清冊頁登錄證據。</small>
+      <small id="historical-help">歷史標記不代表已停止運行。附上停止運行證據，才不會發出預警。</small>
+      <label v-if="historical">停止運行證據（選填，也可稍後在清冊頁登錄）<textarea name="retirementEvidence" rows="2" maxlength="300"></textarea></label>
       <div><button :disabled="busy">匯入清冊</button></div>
     </form>
   </section>

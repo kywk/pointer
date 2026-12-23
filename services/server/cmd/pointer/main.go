@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/deployment"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/intelligence"
@@ -65,6 +66,7 @@ func run() error {
 	if mode != "api" {
 		wg.Go(func() { platform.Work(ctx, db, version) })
 		wg.Go(func() { collector.Schedule(ctx) })
+		wg.Go(func() { alerts.Schedule(ctx, db) })
 		download := platform.Lane{"source.sync": collector.Sync}
 		// A first load of CVE List or NVD takes long. Four lanes let KEV and
 		// the feeds continue beside it.
@@ -81,6 +83,7 @@ func run() error {
 		inventory.Register(mux, auth, limit)
 		matching.Register(mux, auth)
 		deployment.Register(mux, auth, deployment.Production())
+		alerts.Register(mux, auth)
 		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)

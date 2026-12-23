@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/coordinate"
 )
 
@@ -136,7 +137,7 @@ func judge(c component, statements []statement, scores []score, kev []int64, rev
 		}
 	}
 	if j.Verdict == confirmed {
-		j.Urgency = urgency(j.Score, j.KEV)
+		j.Urgency = alerts.Urgency(j.Score, j.KEV)
 	}
 	j.Digest = digest(j)
 	return j, true
@@ -265,16 +266,6 @@ func highest(c component, scores []score, opinions []opinion) *score {
 		}
 	}
 	return best
-}
-
-func urgency(score *float64, kev bool) string {
-	switch {
-	case kev || score != nil && *score >= 9:
-		return "immediate"
-	case score != nil && *score >= 7:
-		return "daily"
-	}
-	return "watch"
 }
 
 // basis identifies the applicability question that a person answers. Revision

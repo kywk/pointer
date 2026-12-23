@@ -35,10 +35,10 @@
 | T04 | `GET /sboms/{id}`、`GET /sboms/{id}/components`、`GET /sboms/{id}/components/{component}` | 查閱來源、涵蓋程度、資料缺口、元件及最短相依路徑 |
 | T04 | `PUT /builds/{id}/retirement` | 團隊負責人或資安管理者登錄或撤回停止運行的證據，留下稽核 |
 | T05 | `GET /assessments`、`GET /assessments/{id}` | 查閱有效清冊的判定、理由、採用的公告修訂與評分、相依路徑及歷次判定。清單與總數只含獲授權服務 |
-| T05 | `POST /assessments/{id}/reviews` | 資安管理者記錄覆核結論與依據，回傳重算工作 |
+| T05、T07 | `POST /assessments/{id}/reviews`、`POST /assessments/reviews` | 資安管理者記錄覆核結論與依據，回傳重算工作。批次最多 100 筆，全部成立或全部不成立 |
 | T06 | `POST /services/{id}/deployments/events`、`POST /services/{id}/deployments/snapshots` | CD 回報單次異動或指定環境完整版本集合 |
 | T06 | `POST /services/{id}/deployments/manual`、`GET /services/{id}/deployments`、`GET /services/{id}/deployments/reports` | 手動附證據登錄，查看有效版本、數量、衝突與回報歷程 |
-| T07 | `GET /alerts`、`GET /alerts/{id}`、`POST /alerts/{id}/actions` | 查詢、接手、指派、備註、處理、提交修復、驗證及排除，保留活動歷程 |
+| T07 | `GET /alerts`、`GET /alerts/{id}`、`GET /alerts/{id}/activities`、`GET /alerts/{id}/assignees`、`POST /alerts/{id}/actions` | 查詢、接手、指派、備註、處理、提交修復、驗證及排除，保留活動歷程 |
 | T07 | `POST /alerts/{id}/risk-requests`、`POST /risk-requests/{id}/decisions` | 提交適用範圍、理由與期限，另一名具權限者核准或拒絕 |
 | T08 | `GET /notifications`、`PUT /notifications/{id}/read`、`POST /deliveries/{id}/retry` | 個人閱讀與指定管道人工補送，均不代替正式接手 |
 | T08 | `/notification-policies`、`GET /deliveries` | 管理團隊繼承、服務覆寫、摘要、升級排程及核對失敗紀錄 |
@@ -99,6 +99,21 @@
 - **撤回停止運行證據**　現況顯示建置在運行時，自動撤回該建置的停止運行證據並記入稽核，因此不再免發預警。仍在運行的建置無法登錄停止運行，回 409 `still_deployed`。
 - **重送與拒收**　相同識別碼與內容回傳既有結果，內容不同回 409 `report_conflict`。成員重複，或觀測時間比伺服器時間晚五分鐘以上，回 422。
 - **正式環境**　名稱列在 `PRODUCTION_ENVIRONMENTS`（預設 `production,prod`，不分大小寫）的環境視為正式環境。
+
+### 告警與處理
+
+判定、部署狀態或停止運行證據改變時，伺服器在同一筆交易重新核對相關服務的告警，並保存告警異動、活動歷程及待送通知。核對只看目前資料，重複或較早的輸入不會新增告警或通知。
+
+- **開案**　確認命中且 `urgency` 為 `immediate` 或 `daily` 才開案。運行於正式環境時，按服務、環境與漏洞只有一筆進行中告警（`production`）。尚未進入正式環境的建置按建置與漏洞預警（`build`）。疑似命中不開案。歷史版本具備停止運行證據時不預警。
+- **進入正式環境**　原預警轉為 `promoted` 並指向新的正式環境告警，由新案重新通報及計時。
+- **受影響範圍**　每個版本標為 `affected`、`exited` 或 `excluded`。同案新增版本只更新範圍。已提交修復後再發現受影響版本，退回處理中。`standing` 為 `disputed` 時表示證據轉為爭議，告警保留。評分降至 7.0 以下時，既有告警仍需處理到結案。
+- **可執行的操作**　`GET /alerts/{id}` 的 `actions` 依角色、狀態與證據列出。寫入須帶目前的 `version`，不符回 409，避免依過時畫面決定。
+- **修復結案**　`verify` 需先提交修復，且 `blockers` 為空。原因代碼為 `still_affected`、`no_snapshot`、`deployment_conflict`、`no_inventory`、`digest_mismatch`、`suspected`、`not_compared` 與 `not_listed`。最後一項表示運行版本的清冊未列出該類元件，不能視為已排除。建置預警以停止運行證據結案。結案保留當時的版本與數量。
+- **不受影響結案**　`exclude` 需要所有版本都有明確排除的判定。與修復結案分開記錄。
+- **回滾**　結案後再次命中時另開新案，以 `predecessor` 指向前案，前案的結案時間與證據不變。
+- **接受風險**　處理中或重新審查時，由主要團隊負責人申請。尚未指定團隊的服務由資安管理者申請。範圍須等於目前所有受影響版本，期限最長一年。另一名資安管理者核准，自行核准回 403 `own_request`。
+- **重新審查與到期**　核准期間首次列入 KEV、升至 9.0 以上，或出現核准範圍以外的版本時，轉為重新審查。到期仍命中則重新開啟，已無受影響版本則轉為待驗證。
+- **再次通報**　`notice` 記錄開案、風險升級、範圍改變與到期四種事件，由 T08 派送。未接手的時間從 `waitingSince` 起算，重新開啟後重新計時。
 
 ### AI、通知及離線 CLI
 

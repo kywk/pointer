@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.5.0
+  version: 1.6.0
 paths:
   /health/live:
     get:
@@ -896,6 +896,152 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DeploymentReportPage'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts:
+    get:
+      summary: 告警清單，由新到舊。只含獲授權服務
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: service, schema: {type: integer}}
+        - {in: query, name: state, schema: {type: string, enum: [active, open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}}
+        - {in: query, name: urgency, schema: {type: string, enum: [immediate, daily, watch]}}
+        - {in: query, name: kind, schema: {type: string, enum: [production, build]}}
+        - {in: query, name: mine, schema: {type: string, description: 有值時只列本人負責}}
+        - {in: query, name: pending, schema: {type: string, description: 有值時只列等待核准接受風險}}
+        - {in: query, name: q, schema: {type: string}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AlertPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts/{id}:
+    get:
+      summary: 告警、受影響版本、結案條件、風險接受申請與可執行的操作
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AlertDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts/{id}/activities:
+    get:
+      summary: 活動歷程，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivityPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts/{id}/assignees:
+    get:
+      summary: 可處理此告警的帳號，限可處理者查閱
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts/{id}/actions:
+    post:
+      summary: 接手、處理、提交修復、指派、備註及附證據結案。version 不是最新時回 409
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AlertAction'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts/{id}/risk-requests:
+    post:
+      summary: 主要負責團隊申請在期限內接受風險。未指定團隊的服務由資安管理者申請
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RiskInput'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/risk-requests/{id}/decisions:
+    post:
+      summary: 資安管理者核准或拒絕。申請人不能核准自己的申請
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RiskDecision'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/assessments/reviews:
+    post:
+      summary: 資安管理者以同一結論覆核多筆判定，最多 100 筆，全部成立或全部不成立
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewsInput'}
+      responses:
+        '202':
+          description: 已接受，依 Location 查詢工作
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Accepted'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -1440,6 +1586,7 @@ components:
         version: {type: string}
         historical: {type: boolean, default: false, description: 標為歷史補登，不等於已停止運行}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        retirementEvidence: {type: string, maxLength: 1000, description: 僅限歷史補登。匯入時一併登錄停止運行證據，不會發出預警}
     Coverage:
       type: object
       additionalProperties: false
@@ -1788,3 +1935,147 @@ components:
         accountId: {type: integer, format: int64, minimum: 1, nullable: true}
         evidence: {type: string, nullable: true}
         members: {type: array, items: {type: object, required: [buildId, imageDigest, count], additionalProperties: false, properties: {buildId: {type: string}, imageDigest: {type: string, nullable: true}, count: {type: integer, nullable: true}}}}
+    Alert:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, standing, urgency, score, kev, version, openedAt, closedAt, acceptedUntil, service, vulnerability, environment, assignee, pending, versions]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [production, build]}
+        state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}
+        standing: {type: string, enum: [affected, disputed, cleared], description: 目前證據的結論，與處理狀態分開}
+        urgency: {type: string, enum: [immediate, daily, watch]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        version: {type: integer, format: int64, minimum: 1}
+        openedAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time, nullable: true}
+        acceptedUntil: {type: string, format: date-time, nullable: true}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        vulnerability: {type: object, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        environment: {type: object, nullable: true, required: [id, name, state, completeAt], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, state: {$ref: '#/components/schemas/DeploymentState'}, completeAt: {type: string, format: date-time, nullable: true}}}
+        assignee: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        pending: {type: boolean}
+        versions: {type: array, items: {type: object, required: [id, name, version, state], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}, state: {type: string, enum: [affected, exited, excluded]}}}}
+    AlertPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Alert'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}
+    AlertDetail:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, standing, urgency, score, kev, version, openedAt, closedAt, acceptedUntil, service, vulnerability, environment, assignee, pending, waitingSince, versions, conflicts, predecessor, successor, requests, blockers, actions]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [production, build]}
+        state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}
+        standing: {type: string, enum: [affected, disputed, cleared], description: 目前證據的結論，與處理狀態分開}
+        urgency: {type: string, enum: [immediate, daily, watch]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        kev: {type: boolean}
+        version: {type: integer, format: int64, minimum: 1}
+        openedAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time, nullable: true}
+        acceptedUntil: {type: string, format: date-time, nullable: true}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        vulnerability: {type: object, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
+        environment: {type: object, nullable: true, required: [id, name, state, completeAt], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, state: {$ref: '#/components/schemas/DeploymentState'}, completeAt: {type: string, format: date-time, nullable: true}}}
+        assignee: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        pending: {type: boolean}
+        waitingSince: {type: string, format: date-time, nullable: true}
+        versions: {type: array, items: {type: object, required: [id, name, version, state, changedAt, sbomId, count, status, assessment], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}, state: {type: string, enum: [affected, exited, excluded]}, changedAt: {type: string, format: date-time}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, count: {type: integer, minimum: 0, nullable: true}, status: {type: string, nullable: true, enum: [running, removal_reported, null]}, assessment: {type: object, nullable: true, required: [id, verdict, reason, component], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, verdict: {type: string}, reason: {type: string}, component: {type: string}}}}}}
+        conflicts: {type: array, items: {$ref: '#/components/schemas/DeploymentConflict'}}
+        predecessor: {type: object, nullable: true, required: [id, state, closedAt], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}, closedAt: {type: string, format: date-time, nullable: true}}}
+        successor: {type: object, nullable: true, required: [id, state, closedAt], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}, closedAt: {type: string, format: date-time, nullable: true}}}
+        requests: {type: array, items: {$ref: '#/components/schemas/RiskRequest'}}
+        blockers: {type: array, items: {$ref: '#/components/schemas/Blocker'}}
+        actions: {type: array, items: {type: string, enum: [acknowledge, start, fix, resume, verify, exclude, assign, note, request, decide]}}
+    Blocker:
+      type: object
+      additionalProperties: false
+      required: [code, builds]
+      properties:
+        code: {type: string, enum: [still_affected, no_snapshot, deployment_conflict, no_inventory, digest_mismatch, suspected, not_compared, not_listed], description: 尚不能以修復結案的原因}
+        builds: {type: array, items: {type: string}}
+    RiskRequest:
+      type: object
+      additionalProperties: false
+      required: [id, builds, rationale, expiresAt, requestedBy, requestedAt, decision, decidedBy, decidedAt, reason]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        builds: {type: array, items: {type: string}}
+        rationale: {type: string}
+        expiresAt: {type: string, format: date-time}
+        requestedBy: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        requestedAt: {type: string, format: date-time}
+        decision: {type: string, nullable: true, enum: [approved, rejected, withdrawn, null]}
+        decidedBy: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        decidedAt: {type: string, format: date-time, nullable: true}
+        reason: {type: string, nullable: true}
+    Activity:
+      type: object
+      additionalProperties: false
+      required: [id, action, from, to, actor, note, detail, at]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        action: {type: string}
+        from: {type: string, nullable: true, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted, null]}
+        to: {type: string, nullable: true, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted, null]}
+        actor: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        note: {type: string, nullable: true}
+        detail: {type: object, additionalProperties: true}
+        at: {type: string, format: date-time}
+    ActivityPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Activity'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}
+    AlertAction:
+      type: object
+      additionalProperties: false
+      required: [version, action]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        action: {type: string, enum: [acknowledge, start, fix, resume, verify, exclude, assign, note]}
+        note: {type: string, maxLength: 2000}
+        assigneeId: {type: integer, format: int64, minimum: 1}
+    RiskInput:
+      type: object
+      additionalProperties: false
+      required: [version, builds, rationale, expiresAt]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        builds: {type: array, minItems: 1, items: {type: integer, format: int64, minimum: 1}, description: 須為目前所有受影響版本}
+        rationale: {type: string, minLength: 1, maxLength: 2000}
+        expiresAt: {type: string, format: date-time, description: 最長一年}
+    RiskDecision:
+      type: object
+      additionalProperties: false
+      required: [version, approve, reason]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        approve: {type: boolean}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+    ReviewsInput:
+      type: object
+      additionalProperties: false
+      required: [assessmentIds, conclusion, rationale]
+      properties:
+        assessmentIds: {type: array, minItems: 1, maxItems: 100, items: {type: integer, format: int64, minimum: 1}}
+        conclusion: {type: string, enum: [confirmed, not_affected]}
+        rationale: {type: string, minLength: 1, maxLength: 2000}
+    NamedPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ServiceName'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}

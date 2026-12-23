@@ -1,0 +1,426 @@
+package alerts
+
+import (
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/identity"
+)
+
+// Register adds the alert endpoints. Lists, totals and details cover only the
+// services that the caller may see.
+func Register(m *http.ServeMux, auth *identity.Server) {
+	auth.Route(m, "GET", "alerts", "member", 0, list)
+	auth.Route(m, "GET", "alerts/{id}", "member", 0, detail)
+	auth.Route(m, "GET", "alerts/{id}/activities", "member", 0, activities)
+	auth.Route(m, "GET", "alerts/{id}/assignees", "member", 0, assignees)
+	auth.Route(m, "POST", "alerts/{id}/actions", "member", 16<<10, act)
+	auth.Route(m, "POST", "alerts/{id}/risk-requests", "member", 16<<10, requestRisk)
+	auth.Route(m, "POST", "risk-requests/{id}/decisions", "security", 16<<10, decideRisk)
+}
+
+const item = `jsonb_build_object('id',a.id,'kind',CASE WHEN a.environment_id IS NULL THEN 'build' ELSE 'production' END,'state',a.state,'standing',a.standing,
+ 'urgency',a.urgency,'score',a.score,'kev',a.kev,'version',a.version,'openedAt',a.opened_at,'closedAt',a.closed_at,'acceptedUntil',a.accepted_until,
+ 'service',jsonb_build_object('id',s.id,'name',s.name),'vulnerability',jsonb_build_object('id',v.id,'key',v.key),
+ 'environment',CASE WHEN e.id IS NOT NULL THEN jsonb_build_object('id',e.id,'name',e.name,'state',e.state,'completeAt',e.complete_at) END,
+ 'assignee',CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id',p.id,'name',p.name) END,
+ 'pending',EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL),
+ 'versions',(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'version',b.version,'state',x.state) ORDER BY x.state,b.id)
+  FROM alert_version x JOIN build b ON b.id=x.build_id WHERE x.alert_id=a.id))`
+
+const tables = ` FROM alert a JOIN service s ON s.id=a.service_id JOIN vulnerability v ON v.id=a.vulnerability_id
+ LEFT JOIN environment e ON e.id=a.environment_id LEFT JOIN account p ON p.id=a.assignee_id `
+
+func list(c *identity.Call) (any, error) {
+	q := c.Req.URL.Query()
+	mine := ""
+	if q.Get("mine") != "" {
+		mine = fmt.Sprint(c.AccountID)
+	}
+	return c.Newest(`SELECT a.id FROM alert a JOIN vulnerability v ON v.id=a.vulnerability_id WHERE a.service_id IN (SELECT id FROM visible_services($1))
+ AND ($2='' OR a.service_id::text=$2) AND ($3='' OR a.state=$3 OR $3='active' AND a.closed_at IS NULL) AND ($4='' OR a.urgency=$4)
+ AND ($5='' OR ($5='build')=(a.build_id IS NOT NULL)) AND ($6='' OR a.assignee_id::text=$6)
+ AND ($7='' OR EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL))
+ AND ($8='' OR v.key=upper($8) OR v.id=(SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$8))`, "SELECT "+item+tables+"WHERE a.id=batch.id",
+		c.AccountID, q.Get("service"), q.Get("state"), q.Get("urgency"), q.Get("kind"), mine, q.Get("pending"), strings.TrimSpace(q.Get("q")))
+}
+
+// caller holds what the present account may do with one alert.
+type caller struct {
+	service, vulnerability, version int64
+	state, standing                 string
+	assignee                        *int64
+	work, request, requestPending   bool
+}
+
+// find answers 404 outside of the visible services. The owning team leads the
+// request for an accepted risk. Security stands in while no team owns it.
+func find(c *identity.Call, id int64) (x caller, err error) {
+	err = c.Row(`SELECT a.service_id,s.can_work,s.can_manage OR s.owner_id IS NULL AND s.can_deploy,a.state,a.version,a.vulnerability_id,a.standing,a.assignee_id,
+ EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL)
+ FROM alert a JOIN visible_services($1) s ON s.id=a.service_id WHERE a.id=$2`, c.AccountID, id).
+		Scan(&x.service, &x.work, &x.request, &x.state, &x.version, &x.vulnerability, &x.standing, &x.assignee, &x.requestPending)
+	return x, err
+}
+
+// current reads the evidence about one alert, as Reconcile sees it.
+func current(c *identity.Call, id int64, x caller) (*facts, *alert, error) {
+	f, err := load(c, c.Tx, Change{Services: []int64{x.service}, Vulnerabilities: []int64{x.vulnerability}})
+	if err != nil {
+		return nil, nil, err
+	}
+	at := slices.IndexFunc(f.alerts, func(a *alert) bool { return a.ID == id })
+	if at < 0 {
+		return nil, nil, identity.Conflict
+	}
+	return f, f.alerts[at], nil
+}
+
+func detail(c *identity.Call) (any, error) {
+	x, err := find(c, c.ID())
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	err = c.Row("SELECT "+item+`||jsonb_build_object('waitingSince',a.waiting_since,
+ 'versions',(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'version',b.version,'state',x.state,'changedAt',x.changed_at,'sbomId',b.revision_id,
+   'count',d.instances,'status',d.status,'assessment',CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('id',w.id,'verdict',w.verdict,'reason',w.reason,
+    'component',o.name||coalesce(' '||nullif(o.version,''),'')) END) ORDER BY x.state,b.id)
+  FROM alert_version x JOIN build b ON b.id=x.build_id LEFT JOIN deployed_version d ON d.environment_id=a.environment_id AND d.build_name=b.name
+  LEFT JOIN assessment w ON w.id=x.assessment_id LEFT JOIN component_occurrence o ON o.id=w.component_id WHERE x.alert_id=a.id),
+ 'conflicts',coalesce(e.conflicts,'[]'),
+ 'predecessor',(SELECT jsonb_build_object('id',o.id,'state',o.state,'closedAt',o.closed_at) FROM alert o WHERE o.id=a.predecessor_id),
+ 'successor',(SELECT jsonb_build_object('id',o.id,'state',o.state,'closedAt',o.closed_at) FROM alert o WHERE o.id=coalesce(a.successor_id,(SELECT min(id) FROM alert WHERE predecessor_id=a.id))),
+ 'requests',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'builds',(SELECT jsonb_agg(name ORDER BY id) FROM build WHERE id=ANY(r.builds)),'rationale',r.rationale,
+   'expiresAt',r.expires_at,'requestedBy',jsonb_build_object('id',q.id,'name',q.name),'requestedAt',r.requested_at,'decision',r.decision,
+   'decidedBy',CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('id',w.id,'name',w.name) END,'decidedAt',r.decided_at,'reason',r.reason) ORDER BY r.id DESC),'[]')
+  FROM risk_request r JOIN account q ON q.id=r.requested_by LEFT JOIN account w ON w.id=r.decided_by WHERE r.alert_id=a.id))`+tables+"WHERE a.id=$1", c.ID()).Scan(&out)
+	if err != nil {
+		return nil, err
+	}
+	out["blockers"], out["actions"] = []blocker{}, []string{}
+	if slices.Contains(final, x.state) {
+		return out, nil
+	}
+	f, a, err := current(c, c.ID(), x)
+	if err != nil {
+		return nil, err
+	}
+	blocked := f.blockers(a)
+	out["blockers"] = blocked
+	actions := []string{}
+	if x.work {
+		for _, name := range slices.Sorted(maps.Keys(transitions)) {
+			if transitions[name].allows(x.state) && a.closable(name, blocked) == nil {
+				actions = append(actions, name)
+			}
+		}
+	}
+	if x.request && slices.Contains(requestable, x.state) && x.standing != cleared && !x.requestPending {
+		actions = append(actions, "request")
+	}
+	if x.requestPending && c.Has("security_admin") {
+		var own bool
+		if err = c.Row("SELECT requested_by=$2 FROM risk_request WHERE alert_id=$1 AND decision IS NULL", c.ID(), c.AccountID).Scan(&own); err != nil {
+			return nil, err
+		}
+		if !own {
+			actions = append(actions, "decide")
+		}
+	}
+	out["actions"] = actions
+	return out, nil
+}
+
+func activities(c *identity.Call) (any, error) {
+	if _, err := find(c, c.ID()); err != nil {
+		return nil, err
+	}
+	return c.Newest("SELECT id FROM alert_activity WHERE alert_id=$1", `SELECT jsonb_build_object('id',t.id,'action',t.action,'from',t.from_state,'to',t.to_state,
+ 'actor',CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id',p.id,'name',p.name) END,'note',t.note,'detail',t.detail,'at',t.created_at)
+ FROM alert_activity t LEFT JOIN account p ON p.id=t.account_id WHERE t.id=batch.id`, c.ID())
+}
+
+// assignees lists the accounts that may work on the service of this alert.
+func assignees(c *identity.Call) (any, error) {
+	x, err := find(c, c.ID())
+	if err != nil {
+		return nil, err
+	}
+	if !x.work {
+		return nil, identity.Forbidden
+	}
+	return c.Page(`SELECT p.id,jsonb_build_object('id',p.id,'name',p.name) FROM account p WHERE p.enabled
+ AND EXISTS(SELECT FROM visible_services(p.id) s WHERE s.id=$1 AND s.can_work)`, x.service)
+}
+
+type transition struct {
+	from []string
+	to   string // Empty keeps the state.
+}
+
+func (t transition) allows(state string) bool { return slices.Contains(t.from, state) }
+
+var (
+	final       = []string{closed, excluded, promoted}
+	requestable = []string{working, review}
+	transitions = map[string]transition{
+		"acknowledge": {[]string{open}, acknowledged},
+		"start":       {[]string{acknowledged}, working},
+		"fix":         {[]string{working}, fixed},
+		// Ends an acceptance early, or continues after a review or failed fix.
+		"resume":  {[]string{fixed, accepted, review}, working},
+		"verify":  {[]string{fixed}, closed},
+		"exclude": {[]string{working, fixed, review}, excluded},
+		"assign":  {[]string{acknowledged, working, fixed, accepted, review}, ""},
+		"note":    {[]string{open, acknowledged, working, fixed, accepted, review}, ""},
+	}
+)
+
+// closable refuses to close without proof. It keeps an exit from production
+// and an explicit exclusion apart, since they are different reasons.
+func (a *alert) closable(action string, blocked []blocker) error {
+	left, ruledOut := a.proof()
+	switch {
+	case action == "verify" && len(blocked) > 0:
+		return identity.Problem{Status: 409, Code: "not_proven", Message: "證據尚不足以確認受影響版本已全數退出。"}
+	case action == "verify" && !left:
+		return identity.Problem{Status: 409, Code: "not_a_fix", Message: "沒有版本退出，請改用「確認不受影響」結案。"}
+	case action == "exclude" && !ruledOut:
+		return identity.Problem{Status: 409, Code: "not_excluded", Message: "尚無證據排除所有版本，請先由資安團隊覆核判定。"}
+	}
+	return nil
+}
+
+func validText(text string, required bool) bool {
+	return (!required || text != "") && utf8.RuneCountInString(text) <= 2000 && !strings.ContainsRune(text, 0)
+}
+
+// hold locks the service before the alert, in the order of Reconcile, and
+// refuses a change that was decided on an outdated view.
+func hold(c *identity.Call, id, version int64) (caller, error) {
+	x, err := find(c, id)
+	if err != nil {
+		return x, err
+	}
+	if err = lock(c, c.Tx, []int64{x.service}); err != nil {
+		return x, err
+	}
+	if x, err = find(c, id); err == nil && x.version != version {
+		err = identity.Conflict
+	}
+	return x, err
+}
+
+func act(c *identity.Call) (any, error) {
+	var in struct {
+		Version      int64
+		Action, Note string
+		AssigneeID   *int64
+	}
+	if err := c.Read(&in); err != nil {
+		return nil, err
+	}
+	in.Note = strings.TrimSpace(in.Note)
+	step, known := transitions[in.Action]
+	if !known || !validText(in.Note, in.Action == "note") || (in.AssigneeID != nil) != (in.Action == "assign") {
+		return nil, identity.Invalid
+	}
+	x, err := find(c, c.ID())
+	if err != nil {
+		return nil, err
+	}
+	if !x.work {
+		return nil, identity.Forbidden
+	}
+	if x, err = hold(c, c.ID(), in.Version); err != nil {
+		return nil, err
+	}
+	if !step.allows(x.state) {
+		return nil, identity.Problem{Status: 409, Code: "wrong_state", Message: "目前狀態不能執行這項操作，請重新載入。"}
+	}
+	note := map[string]any{}
+	if in.Action == "verify" || in.Action == "exclude" {
+		f, a, err := current(c, c.ID(), x)
+		if err != nil {
+			return nil, err
+		}
+		if err = a.closable(in.Action, f.blockers(a)); err != nil {
+			return nil, err
+		}
+		note = f.closing(a)
+	}
+	assignee := x.assignee
+	switch {
+	case in.Action == "acknowledge":
+		assignee = &c.AccountID
+	case in.AssigneeID != nil:
+		var name string
+		err = c.Row(`SELECT p.name FROM account p WHERE p.id=$1 AND p.enabled AND EXISTS(SELECT FROM visible_services(p.id) s WHERE s.id=$2 AND s.can_work)`, *in.AssigneeID, x.service).Scan(&name)
+		if err == pgx.ErrNoRows {
+			return nil, identity.Invalid
+		}
+		if err != nil {
+			return nil, err
+		}
+		assignee, note["assignee"] = in.AssigneeID, name
+	}
+	to := step.to
+	if to == "" {
+		to = x.state
+	}
+	if err = move(c, c.ID(), x.state, to, in.Action, in.Note, note, assignee, nil); err != nil {
+		return nil, err
+	}
+	return c.Changed("alert."+in.Action, c.ID())
+}
+
+// closing keeps the evidence that justified the end of an alert.
+func (f *facts) closing(a *alert) map[string]any {
+	versions := map[string]string{}
+	for id, state := range a.Versions {
+		versions[f.builds[id].Name] = state
+	}
+	out := map[string]any{"versions": versions}
+	if a.Environment != nil {
+		p := f.places[*a.Environment]
+		running := map[string]*int{}
+		for _, d := range p.Versions {
+			running[d.Name] = d.Count
+		}
+		out["completeAt"], out["running"] = p.CompleteAt, running
+	}
+	return out
+}
+
+// move changes the state together with its line in the history. A request that
+// no longer fits the state ends with it.
+func move(c *identity.Call, id int64, from, to, action, note string, detail map[string]any, assignee *int64, until *time.Time) error {
+	_, err := c.Tx.Exec(c, `WITH a AS (UPDATE alert SET state=$3,version=version+1,assignee_id=$7,accepted_until=CASE WHEN $3='accepted' THEN coalesce($8,accepted_until) END,
+  waiting_since=CASE WHEN $3='open' THEN waiting_since END,closed_at=CASE WHEN $9 THEN now() END WHERE id=$1),
+ r AS (UPDATE risk_request SET decision='withdrawn',decided_at=now() WHERE alert_id=$1 AND decision IS NULL AND NOT $10)
+ INSERT INTO alert_activity(alert_id,action,from_state,to_state,account_id,note,detail)
+ VALUES($1,$4,CASE WHEN $2<>$3 THEN $2 END,CASE WHEN $2<>$3 THEN $3 END,$11,nullif($5,''),$6)`,
+		id, from, to, action, note, detail, assignee, until, slices.Contains(final, to), slices.Contains(requestable, to), c.AccountID)
+	return err
+}
+
+// maxTerm keeps an accepted risk from turning into a permanent exception.
+const maxTerm = 366 * 24 * time.Hour
+
+func requestRisk(c *identity.Call) (any, error) {
+	var in struct {
+		Version   int64
+		Builds    []int64
+		Rationale string
+		ExpiresAt time.Time
+	}
+	if err := c.Read(&in); err != nil {
+		return nil, err
+	}
+	in.Rationale = strings.TrimSpace(in.Rationale)
+	if len(in.Builds) == 0 || !validText(in.Rationale, true) {
+		return nil, identity.Invalid
+	}
+	if now := time.Now(); !in.ExpiresAt.After(now) || in.ExpiresAt.After(now.Add(maxTerm)) {
+		return nil, identity.Problem{Status: 422, Code: "term", Message: "到期時間須晚於現在，最長一年。"}
+	}
+	x, err := find(c, c.ID())
+	if err != nil {
+		return nil, err
+	}
+	if !x.request {
+		return nil, identity.Forbidden
+	}
+	if x, err = hold(c, c.ID(), in.Version); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(requestable, x.state) || x.standing == cleared {
+		return nil, identity.Problem{Status: 409, Code: "wrong_state", Message: "處理中或重新審查的告警才能申請接受風險。"}
+	}
+	slices.Sort(in.Builds)
+	in.Builds = slices.Compact(in.Builds)
+	if err = inScope(c, c.ID(), in.Builds, 422); err != nil {
+		return nil, err
+	}
+	var id int64
+	err = c.Row("INSERT INTO risk_request(alert_id,builds,rationale,expires_at,requested_by) VALUES($1,$2,$3,$4,$5) RETURNING id",
+		c.ID(), in.Builds, in.Rationale, in.ExpiresAt, c.AccountID).Scan(&id)
+	if err != nil {
+		return nil, err
+	}
+	if err = move(c, c.ID(), x.state, x.state, "risk_requested", in.Rationale, map[string]any{"expiresAt": in.ExpiresAt}, x.assignee, nil); err != nil {
+		return nil, err
+	}
+	return c.Changed("risk.request", id)
+}
+
+// inScope requires that the accepted range is exactly what is affected now.
+func inScope(c *identity.Call, alert int64, builds []int64, status int) error {
+	var same bool
+	err := c.Row("SELECT coalesce(array_agg(build_id ORDER BY build_id),'{}')=$2 FROM alert_version WHERE alert_id=$1 AND state='affected'", alert, builds).Scan(&same)
+	if err == nil && !same {
+		err = identity.Problem{Status: status, Code: "scope", Message: "適用範圍須涵蓋目前所有受影響版本，且不含其他版本。"}
+	}
+	return err
+}
+
+func decideRisk(c *identity.Call) (any, error) {
+	var in struct {
+		Version int64
+		Approve *bool
+		Reason  string
+	}
+	if err := c.Read(&in); err != nil {
+		return nil, err
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	if in.Approve == nil || !validText(in.Reason, true) {
+		return nil, identity.Invalid
+	}
+	var alert int64
+	if err := c.Row("SELECT alert_id FROM risk_request WHERE id=$1", c.ID()).Scan(&alert); err != nil {
+		return nil, err
+	}
+	x, err := hold(c, alert, in.Version)
+	if err != nil {
+		return nil, err
+	}
+	var requester int64
+	var builds []int64
+	var until time.Time
+	var decision *string
+	err = c.Row("SELECT requested_by,builds,expires_at,decision FROM risk_request WHERE id=$1", c.ID()).Scan(&requester, &builds, &until, &decision)
+	if err != nil {
+		return nil, err
+	}
+	if requester == c.AccountID {
+		return nil, identity.Problem{Status: 403, Code: "own_request", Message: "不能核准自己提出的申請。"}
+	}
+	if decision != nil {
+		return nil, identity.Conflict
+	}
+	verdict, action, to, term := "rejected", "risk_rejected", x.state, (*time.Time)(nil)
+	if *in.Approve {
+		if err = inScope(c, alert, builds, 409); err != nil {
+			return nil, err
+		}
+		if !until.After(time.Now()) {
+			return nil, identity.Problem{Status: 409, Code: "term", Message: "申請的期限已過，請重新申請。"}
+		}
+		verdict, action, to, term = "approved", "risk_approved", accepted, &until
+	}
+	if _, err = c.Tx.Exec(c, "UPDATE risk_request SET decision=$2,decided_by=$3,decided_at=now(),reason=$4 WHERE id=$1", c.ID(), verdict, c.AccountID, in.Reason); err != nil {
+		return nil, err
+	}
+	if err = move(c, alert, x.state, to, action, in.Reason, map[string]any{"expiresAt": until}, x.assignee, term); err != nil {
+		return nil, err
+	}
+	return c.Changed("risk."+verdict, c.ID())
+}

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/identity"
 )
 
@@ -170,7 +171,7 @@ func (s *server) store(c *identity.Call, e entry) (any, error) {
 		return nil, err
 	}
 	var environment, id int64
-	if err := c.Row("SELECT id FROM environment WHERE service_id=$1 AND lower(name)=lower($2) FOR UPDATE", c.ID(), e.environment).Scan(&environment); err != nil {
+	if err := c.Row("SELECT id FROM environment WHERE service_id=$1 AND lower(name)=lower($2) FOR NO KEY UPDATE", c.ID(), e.environment).Scan(&environment); err != nil {
 		return nil, err
 	}
 	var known []byte
@@ -265,7 +266,7 @@ func refresh(c *identity.Call, environment int64, production bool) error {
 	}
 	// A build that runs is not retired. The lock orders this against a person
 	// who records its retirement at the same moment.
-	if _, err = c.Tx.Exec(c, "SELECT FROM build WHERE service_id=$1 AND name=ANY($2) ORDER BY id FOR UPDATE", c.ID(), active); err != nil {
+	if _, err = c.Tx.Exec(c, "SELECT FROM build WHERE service_id=$1 AND name=ANY($2) ORDER BY id FOR NO KEY UPDATE", c.ID(), active); err != nil {
 		return err
 	}
 	rows, err = c.Tx.Query(c, `UPDATE build SET row_version=row_version+1,retired_at=NULL,retired_by=NULL,retirement_evidence=NULL
@@ -282,7 +283,7 @@ func refresh(c *identity.Call, environment int64, production bool) error {
 			return err
 		}
 	}
-	return nil
+	return alerts.Reconcile(c, c.Tx, alerts.Change{Services: []int64{c.ID()}, Builds: reopened})
 }
 
 func visible(c *identity.Call) error {

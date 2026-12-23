@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/inventory"
 	"pointer/server/internal/platform"
@@ -19,6 +20,7 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 	auth.Route(m, "GET", "assessments", "member", 0, assessments)
 	auth.Route(m, "GET", "assessments/{id}", "member", 0, assessment)
 	auth.Route(m, "POST", "assessments/{id}/reviews", "security", 8<<10, reviewAssessment)
+	auth.Route(m, "POST", "assessments/reviews", "security", 8<<10, reviewAssessments)
 }
 
 // A build is exempt from alerts only with both the historical label and proof
@@ -79,53 +81,83 @@ func assessment(c *identity.Call) (any, error) {
 	return item, nil
 }
 
-// A review answers whether the advisory applies. It covers every build of the
-// service with the same version, and lapses when the applicability changes.
+// reviewAssessment answers whether the advisory applies to one judgement.
 func reviewAssessment(c *identity.Call) (any, error) {
-	var in struct{ Conclusion, Rationale string }
+	var in answer
 	if err := c.Read(&in); err != nil {
 		return nil, err
 	}
+	return in.record(c, []int64{c.ID()})
+}
+
+// reviewAssessments gives the same answer to several judgements at once, such
+// as all services with the same disputed vulnerability.
+func reviewAssessments(c *identity.Call) (any, error) {
+	var in struct {
+		AssessmentIDs []int64
+		answer
+	}
+	if err := c.Read(&in); err != nil {
+		return nil, err
+	}
+	slices.Sort(in.AssessmentIDs)
+	ids := slices.Compact(in.AssessmentIDs)
+	if len(ids) == 0 || len(ids) > 100 {
+		return nil, identity.Invalid
+	}
+	return in.record(c, ids)
+}
+
+type answer struct{ Conclusion, Rationale string }
+
+// record covers every build of the service with the same component version. The
+// answer lapses when the applicability changes.
+func (in answer) record(c *identity.Call, ids []int64) (any, error) {
 	in.Rationale = strings.TrimSpace(in.Rationale)
 	if !slices.Contains([]string{confirmed, notAffected}, in.Conclusion) || in.Rationale == "" || utf8.RuneCountInString(in.Rationale) > 2000 ||
 		strings.ContainsRune(in.Rationale, 0) {
 		return nil, identity.Invalid
 	}
-	content, _ := json.Marshal(in)
+	content, _ := json.Marshal([]any{ids, in})
 	return c.Once("assessment.review", content, func() (int64, map[string]any, error) {
-		var vulnerability *int64
-		var isCurrent bool
-		// Matching holds the vulnerability while it replaces a judgement.
-		err := c.Row(`SELECT a.vulnerability_id FROM assessment a JOIN sbom_revision r ON r.id=a.revision_id JOIN build b ON b.id=r.build_id
- WHERE a.id=$2 AND b.service_id IN (SELECT id FROM visible_services($1))`, c.AccountID, c.ID()).Scan(&vulnerability)
+		var vulnerabilities []int64
+		var found, judged int
+		err := c.Row(`SELECT count(*),count(a.vulnerability_id),coalesce(array_agg(DISTINCT a.vulnerability_id ORDER BY a.vulnerability_id) FILTER (WHERE a.vulnerability_id IS NOT NULL),'{}')
+ FROM assessment a JOIN sbom_revision r ON r.id=a.revision_id JOIN build b ON b.id=r.build_id
+ WHERE a.id=ANY($2) AND b.service_id IN (SELECT id FROM visible_services($1))`, c.AccountID, ids).Scan(&found, &judged, &vulnerabilities)
 		if err != nil {
 			return 0, nil, err
 		}
-		if vulnerability == nil {
+		if found != len(ids) {
+			return 0, nil, identity.Missing
+		}
+		if judged != len(ids) {
 			return 0, nil, identity.Invalid
 		}
-		if err = c.Row("SELECT id FROM vulnerability WHERE id=$1 FOR UPDATE", *vulnerability).Scan(new(int64)); err != nil {
+		// Matching holds the vulnerability while it replaces a judgement.
+		if _, err = c.Tx.Exec(c, "SELECT FROM vulnerability WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE", vulnerabilities); err != nil {
 			return 0, nil, err
 		}
-		if err = c.Row(`SELECT a.superseded_at IS NULL AND b.revision_id=a.revision_id FROM assessment a JOIN sbom_revision r ON r.id=a.revision_id
- JOIN build b ON b.id=r.build_id WHERE a.id=$1`, c.ID()).Scan(&isCurrent); err != nil {
+		rows, err := c.Tx.Query(c, `INSERT INTO assessment_review(assessment_id,service_id,identity,vulnerability_id,basis,conclusion,rationale,reviewed_by)
+ SELECT a.id,b.service_id,c.identity,a.vulnerability_id,a.basis,$2,$3,$4 FROM assessment a JOIN build b ON b.revision_id=a.revision_id
+ JOIN component_occurrence c ON c.id=a.component_id WHERE a.id=ANY($1) AND a.superseded_at IS NULL ORDER BY a.id RETURNING id`,
+			ids, in.Conclusion, in.Rationale, c.AccountID)
+		if err != nil {
 			return 0, nil, err
 		}
-		if !isCurrent {
+		reviews, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return 0, nil, err
+		}
+		if len(reviews) != len(ids) {
 			return 0, nil, identity.Conflict
 		}
-		var id int64
-		err = c.Row(`INSERT INTO assessment_review(assessment_id,service_id,identity,vulnerability_id,basis,conclusion,rationale,reviewed_by)
- SELECT a.id,b.service_id,c.identity,a.vulnerability_id,a.basis,$2,$3,$4 FROM assessment a JOIN sbom_revision r ON r.id=a.revision_id
- JOIN build b ON b.id=r.build_id JOIN component_occurrence c ON c.id=a.component_id WHERE a.id=$1 RETURNING id`,
-			c.ID(), in.Conclusion, in.Rationale, c.AccountID).Scan(&id)
-		if err != nil {
-			return 0, nil, err
+		for _, id := range reviews {
+			if err = c.Audit("assessment.review", fmt.Sprint(id), "success"); err != nil {
+				return 0, nil, err
+			}
 		}
-		job, err := platform.Enqueue(c, c.Tx, platform.NewJob{Kind: "match", Payload: task{Vulnerabilities: []int64{*vulnerability}}})
-		if err != nil {
-			return 0, nil, err
-		}
-		return job, map[string]any{}, c.Audit("assessment.review", fmt.Sprint(id), "success")
+		job, err := platform.Enqueue(c, c.Tx, platform.NewJob{Kind: "match", Payload: task{Vulnerabilities: vulnerabilities}})
+		return job, map[string]any{}, err
 	})
 }

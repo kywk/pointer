@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-
+	"maps"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/platform"
 )
 
@@ -47,7 +48,10 @@ func Match(ctx context.Context, job *platform.Job) (any, error) {
 			return nil, err
 		}
 		if len(ids) == 0 {
-			return t.Result, nil
+			if t.Revision == 0 {
+				return t.Result, nil
+			}
+			return t.Result, job.Write(ctx, func(tx pgx.Tx) error { return compared(ctx, tx, t.Revision) })
 		}
 		step := t
 		step.After = ids[len(ids)-1]
@@ -103,14 +107,14 @@ type current struct {
 }
 
 func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision int64, n *tally) error {
-	if _, err := tx.Exec(ctx, "SELECT FROM vulnerability WHERE id=ANY($1) ORDER BY id FOR UPDATE", ids); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT FROM vulnerability WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE", ids); err != nil {
 		return err
 	}
 	f, err := gather(ctx, tx, ids, revision)
 	if err != nil {
 		return err
 	}
-	batch := &pgx.Batch{}
+	batch, services := &pgx.Batch{}, map[int64]bool{}
 	for _, p := range f.pairs {
 		c := f.components[p.component]
 		var statements []statement
@@ -127,6 +131,7 @@ func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision
 		if exists && ok && bytes.Equal(old.digest, j.Digest) {
 			continue
 		}
+		services[c.Service] = true
 		if exists {
 			reason := "replaced"
 			if !ok {
@@ -142,7 +147,22 @@ func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision
 			n.Added++
 		}
 	}
-	return tx.SendBatch(ctx, batch).Close()
+	if err = tx.SendBatch(ctx, batch).Close(); err != nil {
+		return err
+	}
+	return alerts.Reconcile(ctx, tx, alerts.Change{Services: slices.Collect(maps.Keys(services)), Vulnerabilities: ids})
+}
+
+// compared marks an inventory as judged against every advisory. Only now does
+// a missing judgement show that its build no longer contains a component.
+func compared(ctx context.Context, tx pgx.Tx, revision int64) error {
+	var service, build int64
+	err := tx.QueryRow(ctx, `UPDATE sbom_revision r SET matched_at=now() FROM build b WHERE r.id=$1 AND b.id=r.build_id
+ RETURNING b.service_id,b.id`, revision).Scan(&service, &build)
+	if err != nil {
+		return err
+	}
+	return alerts.Reconcile(ctx, tx, alerts.Change{Services: []int64{service}, Builds: []int64{build}})
 }
 
 type scope struct {

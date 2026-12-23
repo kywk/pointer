@@ -1,0 +1,77 @@
+<script setup lang="ts">
+import { shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { usePaged } from './usePaged'
+import { time } from './labels'
+import { urgencies } from './assessment'
+import { kinds, standings, states, type AlertItem } from './alert'
+
+const route = useRoute()
+const router = useRouter()
+const { page, items, busy, error, load, more } = usePaged<AlertItem>('alerts')
+const read = (name: string) => String(route.query[name] ?? '')
+const query = shallowRef('')
+const state = shallowRef('')
+const urgency = shallowRef('')
+const kind = shallowRef('')
+const mine = shallowRef(false)
+const pending = shallowRef(false)
+// The address holds the filters. Without one, only unfinished alerts show.
+watch(() => route.query, () => {
+  query.value = read('q')
+  state.value = read('state') || 'active'
+  urgency.value = read('urgency')
+  kind.value = read('kind')
+  mine.value = !!read('mine')
+  pending.value = !!read('pending')
+  load({ q: query.value, state: state.value === 'all' ? '' : state.value, urgency: urgency.value, kind: kind.value,
+    mine: read('mine'), pending: read('pending'), service: read('service') })
+}, { immediate: true })
+function search() {
+  const filters = { ...route.query, q: query.value, state: state.value === 'active' ? '' : state.value, urgency: urgency.value, kind: kind.value,
+    mine: mine.value ? '1' : '', pending: pending.value ? '1' : '' }
+  router.push({ query: Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) })
+}
+</script>
+
+<template>
+  <h1>告警與處理</h1>
+  <p v-if="error" role="alert">{{ error }}</p>
+  <section>
+    <search>
+      <form class="row filters" @submit.prevent="search">
+        <label>漏洞編號<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
+        <label>處理狀態<select v-model="state"><option value="active">未結案</option><option value="all">全部</option>
+          <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option></select></label>
+        <label>處理時機<select v-model="urgency"><option value="">全部</option>
+          <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
+        <label>類型<select v-model="kind"><option value="">全部</option>
+          <option v-for="(name, value) in kinds" :key="value" :value="value">{{ name }}</option></select></label>
+        <label class="check"><input v-model="mine" type="checkbox" /> 由我負責</label>
+        <label class="check"><input v-model="pending" type="checkbox" /> 等待核准</label>
+        <button :disabled="busy">篩選</button>
+      </form>
+    </search>
+    <p v-if="route.query.service" class="muted">只顯示指定的服務。<RouterLink to="/alerts">查看全部</RouterLink></p>
+    <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆告警</p>
+    <p v-if="page && !page.total">沒有符合的告警。尚未匯入清冊的服務，風險尚未評估。</p>
+    <article v-for="a in items" :key="a.id" class="record">
+      <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
+      <div class="row tags">
+        <span class="tag" :class="{ alarm: a.urgency === 'immediate' && !a.closedAt }">{{ urgencies[a.urgency] }}</span>
+        <span class="tag">{{ states[a.state] }}</span>
+        <span v-if="a.kev" class="tag alarm">已遭利用</span><span v-if="a.pending" class="tag">等待核准接受風險</span>
+        <span v-if="standings[a.standing] && !a.closedAt" class="tag">{{ standings[a.standing] }}</span>
+        <span v-if="a.score !== null">CVSS {{ a.score.toFixed(1) }}</span>
+        <span>{{ a.environment ? '正式環境 ' + a.environment.name : '建置版本預警' }}</span>
+        <span>版本 {{ a.versions.map(v => v.version).join('、') }}</span>
+        <span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span><span>{{ time(a.openedAt) }}</span>
+      </div>
+    </article>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+  </section>
+</template>
+
+<style scoped>
+.filters .check { flex: 0 0 auto; padding-block: .6rem; }
+</style>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { categories } from './inventory'
 import { reasonText, urgencies, verdicts, type Assessment } from './assessment'
+import BatchReview from './BatchReview.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,11 +16,15 @@ const read = (name: string) => String(route.query[name] ?? '')
 const query = shallowRef('')
 const verdict = shallowRef('')
 const urgency = shallowRef('')
+const selected = shallowRef<number[]>([])
+// Disputes about one vulnerability often repeat across services.
+const reviewing = computed(() => session.security && route.query.verdict === 'suspected')
 // The address holds the filters, so that a view can be shared and revisited.
 watch(() => route.query, () => {
   query.value = read('q')
   verdict.value = read('verdict')
   urgency.value = read('urgency')
+  selected.value = []
   load({ q: query.value, verdict: verdict.value, urgency: urgency.value, service: read('service'), sbom: read('sbom') })
 }, { immediate: true })
 function search() {
@@ -45,7 +50,11 @@ function search() {
     <p v-if="route.query.service || route.query.sbom" class="muted">只顯示指定的{{ route.query.sbom ? '清冊' : '服務' }}。<RouterLink to="/assessments">查看全部</RouterLink></p>
     <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆判定</p>
     <p v-if="page && !page.total">目前沒有符合的判定。尚未匯入清冊的服務，風險尚未評估。</p>
+    <p v-if="reviewing && page?.total" class="muted">勾選相同情況的判定，可一次覆核。先以漏洞編號篩選較容易核對。</p>
+    <BatchReview v-if="reviewing && selected.length" :ids="selected" @saved="selected = []; load()" />
     <article v-for="a in items" :key="a.id" class="record">
+      <input v-if="reviewing" v-model="selected" type="checkbox" :value="a.id" :disabled="!selected.includes(a.id) && selected.length >= 100"
+        :aria-label="'選取 ' + a.vulnerability?.key + ' ' + a.service.name + ' ' + a.build.name" class="pick" />
       <RouterLink :to="'/assessments/' + a.id"><strong>{{ a.vulnerability?.key ?? '資料缺口' }} · {{ a.component ? a.component.name + ' ' + (a.component.version || '缺少版本') : categories[a.category] }}</strong></RouterLink>
       <div class="row tags">
         <span class="tag" :class="{ alarm: a.verdict === 'confirmed' }">{{ verdicts[a.verdict] }}</span>
@@ -60,3 +69,7 @@ function search() {
   </section>
   <p v-if="!session.security && !session.user?.memberships.length" class="muted">加入團隊後才能查看該團隊的判定。</p>
 </template>
+
+<style scoped>
+.pick { margin-right: .6rem; }
+</style>

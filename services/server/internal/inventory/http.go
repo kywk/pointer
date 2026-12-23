@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/platform"
 )
@@ -54,9 +55,9 @@ func Register(m *http.ServeMux, auth *identity.Server, limit int64) {
 var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type form struct {
-	file                   []byte
-	build, version, digest string
-	historical             bool
+	file                               []byte
+	build, version, digest, retirement string
+	historical                         bool
 }
 
 func readForm(r *http.Request, limit int64) (*form, error) {
@@ -96,6 +97,10 @@ func readForm(r *http.Request, limit int64) (*form, error) {
 			in.version = value
 		case "imageDigest":
 			in.digest = value
+		case "retirementEvidence":
+			if in.retirement = strings.TrimSpace(value); !validEvidence(in.retirement) {
+				return nil, identity.Invalid
+			}
 		case "historical":
 			if in.historical, err = strconv.ParseBool(value); err != nil {
 				return nil, identity.Invalid
@@ -105,7 +110,7 @@ func readForm(r *http.Request, limit int64) (*form, error) {
 		}
 	}
 	if len(in.file) == 0 || !identity.ValidName(in.build) || !identity.ValidName(in.version) ||
-		in.digest != "" && !imageDigest.MatchString(in.digest) {
+		in.digest != "" && !imageDigest.MatchString(in.digest) || in.retirement != "" && !in.historical {
 		return nil, identity.Invalid
 	}
 	return in, nil
@@ -147,7 +152,7 @@ func upload(c *identity.Call, limit int64) (any, error) {
 		return nil, err
 	}
 	digest := sha256.Sum256(in.file)
-	content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.digest, in.historical})
+	content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.digest, in.historical, in.retirement})
 	return c.Once("sbom.import", content, func() (int64, map[string]any, error) { return accept(c, in, d, digest[:]) })
 }
 
@@ -166,8 +171,33 @@ func accept(c *identity.Call, in *form, d *document, digest []byte) (int64, map[
 	if version != in.version || in.digest != "" && *image != in.digest {
 		return 0, nil, identity.Problem{Status: 409, Code: "build_mismatch", Message: "此建置識別碼已登錄不同的版本或映像摘要。"}
 	}
-	if _, err = c.Tx.Exec(c, "UPDATE build SET historical=$2,row_version=row_version+1 WHERE id=$1 AND historical<>$2", build, in.historical); err != nil {
+	tag, err := c.Tx.Exec(c, "UPDATE build SET historical=$2,row_version=row_version+1 WHERE id=$1 AND historical<>$2", build, in.historical)
+	if err != nil {
 		return 0, nil, err
+	}
+	relabelled := tag.RowsAffected() > 0
+	if in.retirement != "" {
+		// Evidence that comes with an old inventory applies before its risks are
+		// judged. The build then never causes a warning.
+		if err = stopped(c, build); err != nil {
+			return 0, nil, err
+		}
+		tag, err := c.Tx.Exec(c, `UPDATE build SET row_version=row_version+1,retired_at=now(),retired_by=$2,retirement_evidence=$3 WHERE id=$1 AND retired_at IS NULL`,
+			build, c.AccountID, in.retirement)
+		if err != nil {
+			return 0, nil, err
+		}
+		if tag.RowsAffected() > 0 {
+			relabelled = true
+			if _, err = c.Changed("build.retire", build); err != nil {
+				return 0, nil, err
+			}
+		}
+	}
+	if relabelled {
+		if err = alerts.Reconcile(c, c.Tx, alerts.Change{Services: []int64{service}, Builds: []int64{build}}); err != nil {
+			return 0, nil, err
+		}
 	}
 	var revision, job int64
 	var number int
@@ -311,8 +341,9 @@ func Paths(c *identity.Call, tx pgx.Tx, id int64) ([][]step, int, error) {
 // Retirement records why a build is known to have stopped running. Together
 // with the historical label it exempts the build from alerts.
 func retire(c *identity.Call) (any, error) {
+	var service int64
 	var allowed bool
-	err := c.Row("SELECT can_deploy FROM visible_services($1) WHERE id="+owners["build"], c.AccountID, c.ID()).Scan(&allowed)
+	err := c.Row("SELECT id,can_deploy FROM visible_services($1) WHERE id="+owners["build"], c.AccountID, c.ID()).Scan(&service, &allowed)
 	if err != nil {
 		return nil, err
 	}
@@ -328,22 +359,12 @@ func retire(c *identity.Call) (any, error) {
 		return nil, err
 	}
 	evidence := strings.TrimSpace(in.Evidence)
-	if in.Retired == nil || *in.Retired != (evidence != "") || len(evidence) > 1000 || strings.ContainsRune(evidence, 0) {
+	if in.Retired == nil || *in.Retired != (evidence != "") || !validEvidence(evidence) {
 		return nil, identity.Invalid
 	}
 	if *in.Retired {
-		// The lock keeps a deployment report from arriving between check and change.
-		if err = c.Row("SELECT id FROM build WHERE id=$1 FOR UPDATE", c.ID()).Scan(new(int64)); err != nil {
+		if err = stopped(c, c.ID()); err != nil {
 			return nil, err
-		}
-		var running bool
-		err = c.Row(`SELECT EXISTS(SELECT FROM build b JOIN environment e ON e.service_id=b.service_id
- JOIN deployed_version v ON v.environment_id=e.id AND v.build_name=b.name WHERE b.id=$1 AND v.status='running')`, c.ID()).Scan(&running)
-		if err != nil {
-			return nil, err
-		}
-		if running {
-			return nil, identity.Problem{Status: 409, Code: "still_deployed", Message: "部署紀錄顯示此建置仍在運行，請先更新部署紀錄。"}
 		}
 	}
 	action := "build.reopen"
@@ -361,5 +382,25 @@ func retire(c *identity.Call) (any, error) {
 	if tag.RowsAffected() == 0 {
 		return nil, identity.Conflict
 	}
+	if err = alerts.Reconcile(c, c.Tx, alerts.Change{Services: []int64{service}, Builds: []int64{c.ID()}}); err != nil {
+		return nil, err
+	}
 	return c.Changed(action, c.ID())
+}
+
+func validEvidence(text string) bool { return len(text) <= 1000 && !strings.ContainsRune(text, 0) }
+
+// stopped refuses evidence of retirement while a deployment shows the build.
+// The lock keeps a report from arriving between this check and the change.
+func stopped(c *identity.Call, build int64) error {
+	if err := c.Row("SELECT id FROM build WHERE id=$1 FOR NO KEY UPDATE", build).Scan(new(int64)); err != nil {
+		return err
+	}
+	var running bool
+	err := c.Row(`SELECT EXISTS(SELECT FROM build b JOIN environment e ON e.service_id=b.service_id
+ JOIN deployed_version v ON v.environment_id=e.id AND v.build_name=b.name WHERE b.id=$1 AND v.status='running')`, build).Scan(&running)
+	if err == nil && running {
+		err = identity.Problem{Status: 409, Code: "still_deployed", Message: "部署紀錄顯示此建置仍在運行，請先更新部署紀錄。"}
+	}
+	return err
 }

@@ -14,8 +14,8 @@
 | intelligence | source → fetch_run → document_revision，advisory ↔ article，vulnerability ↔ alias | 保存來源原始識別碼、修訂、發布與取得時間。轉載保留引用，原始證據只計一次。無 CVE 的報導仍可閱讀 |
 | intelligence | affected_range、score_revision、kev_entry、watchlist、bundle_import | 評分與版本範圍各自關聯原始出處。KEV 紀錄與版本適用性分開。清單條件有個人或團隊歸屬 |
 | matching | assessment → evidence_ref | 保留清冊修訂、元件出現紀錄、漏洞、適用性、原因、公告修訂及規則版本。同一輸入重算得相同結果 |
-| alerts | alert → affected_build、activity、risk_request，前案以 predecessor_id 關聯 | 同一服務、正式環境、漏洞至多一筆進行中告警。已結案件保留原始證據與結案時間 |
-| notification | outbox → notification ↔ alert，delivery → attempt，read_receipt | 通報可涵蓋多案。閱讀狀態按帳號保存，派送狀態按管道及收件範圍保存，接手狀態按告警保存 |
+| alerts | alert → alert_version、alert_activity、risk_request、notice，前案以 predecessor_id 關聯 | 同一服務、正式環境、漏洞至多一筆進行中告警。已結案件保留原始證據與結案時間 |
+| notification | notice → notification ↔ alert，delivery → attempt，read_receipt | 通報可涵蓋多案。閱讀狀態按帳號保存，派送狀態按管道及收件範圍保存，接手狀態按告警保存 |
 | ai | public_digest → document_revision | 只保存公開輸入的來源關聯、生成方式、結果與狀態。未引用的修補資訊顯示未知 |
 | 共用維運 | job、audit_event、retention_hold | 工作記錄重試時間及租約，稽核保留操作者、時間、動作、目標與結果，排除密鑰及敏感內容 |
 

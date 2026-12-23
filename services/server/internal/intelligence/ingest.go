@@ -256,7 +256,7 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 	}
 	// Lock in id order before changing anything, as matching does.
 	all := slices.Sorted(maps.Keys(touched))
-	if _, err = tx.Exec(ctx, `WITH locked AS MATERIALIZED (SELECT id FROM vulnerability WHERE id=ANY($1) ORDER BY id FOR UPDATE)
+	if _, err = tx.Exec(ctx, `WITH locked AS MATERIALIZED (SELECT id FROM vulnerability WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE)
  UPDATE vulnerability v SET version=version+1 FROM locked WHERE v.id=locked.id`, all); err != nil {
 		return nil, err
 	}

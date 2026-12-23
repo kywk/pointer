@@ -1,0 +1,50 @@
+<script setup lang="ts">
+import { reasonText, verdicts } from './assessment'
+import { conflictText } from './deployment'
+import { blockerText, versionStates, type AlertDetail } from './alert'
+import { time } from './labels'
+
+const { alert } = defineProps<{ alert: AlertDetail }>()
+</script>
+
+<template>
+  <section>
+    <div class="row spread">
+      <h2>受影響版本</h2>
+      <div class="row">
+        <RouterLink v-if="alert.environment" :to="'/services/' + alert.service.id + '/deployments'">部署狀態</RouterLink>
+        <RouterLink :to="{ path: '/intelligence', query: { q: alert.vulnerability.key } }">漏洞情報</RouterLink>
+      </div>
+    </div>
+    <article v-for="v in alert.versions" :key="v.id" class="record">
+      <div class="row spread">
+        <strong>版本 {{ v.version }} · 建置 {{ v.name }}</strong>
+        <strong v-if="alert.environment && v.status">{{ v.count === null ? '數量未回報' : v.count + ' 個執行個體' }}</strong>
+      </div>
+      <div class="row tags">
+        <span class="tag" :class="{ alarm: v.state === 'affected' && !alert.closedAt }">{{ versionStates[v.state] }}</span>
+        <span v-if="v.status === 'removal_reported'" class="tag">已回報移除，待快照確認</span>
+        <span>{{ time(v.changedAt) }} 起</span>
+        <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="'建置 ' + v.name + ' 的清冊'">清冊</RouterLink>
+      </div>
+      <p v-if="v.assessment"><RouterLink :to="'/assessments/' + v.assessment.id">{{ v.assessment.component }}</RouterLink>
+        <span class="muted">{{ ' · ' + verdicts[v.assessment.verdict] + '，' + reasonText(v.assessment.reason) }}</span></p>
+    </article>
+    <p v-if="!alert.environment && !alert.closedAt" class="muted">這個建置沒有正式環境的部署紀錄。部署狀態未知時仍需確認。</p>
+    <template v-if="!alert.closedAt">
+      <h3>以修復結案的條件</h3>
+      <ul v-if="alert.blockers.length">
+        <li v-for="b in alert.blockers" :key="b.code">{{ blockerText(b, alert.kind) }}</li>
+        <li v-for="c in alert.conflicts" :key="c.code">{{ conflictText(c) }}</li>
+      </ul>
+      <p v-else-if="alert.versions.some(v => v.state === 'exited')">證據已齊全。提交修復後即可驗證結案。</p>
+      <p v-else>所有版本均已排除，可用「以不受影響結案」。</p>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+h3 { font-size: 1rem; margin: 1.2rem 0 .3rem; }
+ul { margin: 0; padding-left: 1.3rem; }
+.record p { margin: .4rem 0 0; }
+</style>

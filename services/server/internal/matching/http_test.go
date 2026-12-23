@@ -292,6 +292,16 @@ func TestAssessmentRoutes(t *testing.T) {
 	c.work()
 	c.want("b1.4 confirmed reviewed immediate 9.8, older confirmed reviewed immediate 9.8")
 
+	// One answer can cover several judgements, all of them or none.
+	ids := testapi.Value[[]int64](c.api, "SELECT array_agg(id ORDER BY id) FROM assessment WHERE superseded_at IS NULL AND vulnerability_id IS NOT NULL")
+	several := map[string]any{"assessmentIds": append(ids, 999999), "conclusion": "not_affected", "rationale": "合成批次覆核"}
+	c.security.Do("POST", "assessments/reviews", several, 404, "Idempotency-Key", rand.Text())
+	several["assessmentIds"] = ids
+	c.owner.Do("POST", "assessments/reviews", several, 403, "Idempotency-Key", rand.Text())
+	c.security.Do("POST", "assessments/reviews", several, 202, "Idempotency-Key", rand.Text())
+	c.work()
+	c.want("b1.4 not_affected reviewed none, older not_affected reviewed none")
+
 	// New facts about the version reopen the question.
 	c.publish(advisory{source: "second", trust: "B", spans: below("1.2"), base: 5})
 	c.current()
