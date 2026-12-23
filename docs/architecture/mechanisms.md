@@ -16,7 +16,7 @@
 | matching | assessment → evidence_ref | 保留清冊修訂、元件出現紀錄、漏洞、適用性、原因、公告修訂及規則版本。同一輸入重算得相同結果 |
 | alerts | alert → alert_version、alert_activity、risk_request、notice，前案以 predecessor_id 關聯 | 同一服務、正式環境、漏洞至多一筆進行中告警。已結案件保留原始證據與結案時間 |
 | notification | notice → notification ↔ alert，audience，notification_recipient，delivery → delivery_attempt，alert_reminder | 通報可涵蓋多案。`occasion` 確保同一事件只通報一次。閱讀狀態按帳號保存，派送狀態按管道及收件地址保存，接手狀態按告警保存 |
-| ai | public_digest → document_revision | 只保存公開輸入的來源關聯、生成方式、結果與狀態。未引用的修補資訊顯示未知 |
+| ai | public_digest → digest_source → document_revision，ai_setting | 只保存公開輸入的來源關聯、生成方式與結果，狀態取自 job。查詢只能使用公開情資與本模組的資料表，由測試檢查。修補版本依公告規則整理，沒有時顯示未知 |
 | 共用維運 | job、audit_event、retention_hold | 工作記錄重試時間及租約，稽核保留操作者、時間、動作、目標與結果，排除密鑰及敏感內容 |
 
 ### 授權先於查詢與彙整

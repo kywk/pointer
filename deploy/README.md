@@ -78,7 +78,7 @@ json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
 | OSV 各生態系 | 完整壓縮檔 | 依變更清單逐筆取得 |
 | RSS、Atom | 目前內容 | 目前內容 |
 
-- **對外連線**　主機需能以 HTTPS 連到各來源。經企業代理時設定 `SOURCE_PROXY`，由代理解析與限制目的地。直連時程式拒絕私有及保留位址。內網鏡像需把主機名稱加入 `SOURCE_INTERNAL_HOSTS`，以逗號分隔。重新導向只接受來源本身及事先列出的主機。
+- **對外連線**　主機需能以 HTTPS 連到各來源。經企業代理時設定 `SOURCE_PROXY`，由代理解析與限制目的地。直連時程式拒絕私有及保留位址。內網鏡像需把主機名稱加入 `SOURCE_INTERNAL_HOSTS`，以逗號分隔。列入的主機一律直接連線，不經代理。重新導向只接受來源本身及事先列出的主機。
 - **BleepingComputer**　此來源對程式連線回應 403，維持停用。程式不偽裝瀏覽器。
 - **信任等級**　新來源一律為 C 級，只供閱讀與預警。管理者可申請調整，由資安管理者核准後生效。
 - **更新逾期**　超過一個間隔再加兩分鐘仍未成功，網站各頁會提示。失敗保留既有資料與最後成功時間。
@@ -168,6 +168,25 @@ curl --fail-with-body "$POINTER_URL/api/v1/services/$SERVICE_ID/deployments/snap
 - **對外連線**　Slack 與情資來源共用 `SOURCE_PROXY`。經內部閘道轉送時以 `SLACK_API_URL` 指定 HTTPS 位址，預設為 `https://slack.com/api`。郵件直接連到設定的伺服器。斷網環境可只使用站內通知與內網郵件。
 - **瀏覽器彈窗**　使用者需在「通知中心」自行開啟，且只在 Pointer 頁面開啟時顯示。
 
+## 啟用 AI 助理
+
+AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中文摘要、分類與每日彙整。清冊比對、告警及通知不使用 AI，供應端中斷時照常運作。
+
+1. **登錄密鑰**　系統管理者在「整合憑證」新增類型為 AI 的 API 金鑰。使用 Corgi 時填入 Workspace API Key，需具備該專案的 `discover` 與 `invoke` 權限。不需金鑰的 OpenAI 相容端點可略過。
+2. **選擇供應端**　在「AI 助理」選擇一種，填寫位址並儲存。
+
+| 供應端 | 填寫內容 |
+| --- | --- |
+| OpenAI 相容 API | 基底網址（例如 `https://api.example/v1`）與模型名稱 |
+| Corgi | 閘道網址（不含 `/v1`）、專案 ID 或代稱、代理別名。代理須接受 `{"text": "…"}` 並回傳指定的 JSON |
+
+3. **測試**　在同一頁按「測試」。系統送出一篇虛構報導並顯示回覆。
+
+- **位址限制**　只接受 HTTPS。內網端點需先把主機名稱加入 `SOURCE_INTERNAL_HOSTS`，其他位址共用 `SOURCE_PROXY`。
+- **用量**　預設 24 小時內最多整理 200 篇，可在設定頁調整。重試會增加實際請求數。
+- **送出的資料**　僅限公開文件的文字與編號，不含服務、清冊、部署、告警及來源名稱。詳見[介面契約](../docs/architecture/interfaces.md#ai-助理)。
+- **每日彙整**　涵蓋截至「通知設定」每日摘要時間的前 24 小時。當天沒有公開情資時不產生。
+
 ## 重跑驗收
 
-在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理及郵件與 Slack 收件端由測試設定建立。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
+在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。

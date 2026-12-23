@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pointer/server/internal/coordinate"
+
+	"pointer/server/internal/platform"
 )
 
 func TestPlainRemovesActiveContent(t *testing.T) {
@@ -37,12 +39,12 @@ func TestSegmentsMatchQueries(t *testing.T) {
 func TestDestinations(t *testing.T) {
 	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0",
 		"::1", "fe80::1", "fc00::1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "224.0.0.1", "255.255.255.255", "198.18.0.1"} {
-		if public(netip.MustParseAddr(ip)) {
+		if platform.Public(netip.MustParseAddr(ip)) {
 			t.Errorf("%s must not be reachable", ip)
 		}
 	}
 	for _, ip := range []string{"1.1.1.1", "2606:4700::1111"} {
-		if !public(netip.MustParseAddr(ip)) {
+		if !platform.Public(netip.MustParseAddr(ip)) {
 			t.Errorf("%s should be reachable", ip)
 		}
 	}

@@ -159,7 +159,11 @@ func TestOSVRevisionsAndRetry(t *testing.T) {
 
 func TestPrivateDestinationIsRefused(t *testing.T) {
 	c, s := setup(t)
-	c.internal = nil
+	t.Setenv("SOURCE_INTERNAL_HOSTS", "")
+	var err error
+	if c.fetcher, err = newFetcher(); err != nil {
+		t.Fatal(err)
+	}
 	id := c.add(t, "feed", s.url()+"/feed")
 	want(t, c.sync(t, id), "failed 0/0/0/0 blocked_destination")
 	if len(s.asked) != 0 {

@@ -12,6 +12,7 @@ const router = createRouter({
   routes: [
     { path: '/', meta: { section: 'overview' }, component: OverviewPage },
     { path: '/news', meta: { section: 'intelligence' }, component: () => import('./NewsPage.vue') },
+    { path: '/daily/:id(\\d+)?', meta: { section: 'intelligence', list: '/daily' }, component: () => import('./DailyDigestPage.vue') },
     { path: '/vulnerabilities', meta: { section: 'intelligence' }, component: () => import('./VulnerabilityPage.vue') },
     { path: '/kev', meta: { section: 'intelligence' }, props: { exploited: true }, component: () => import('./VulnerabilityPage.vue') },
     { path: '/vulnerabilities/:key', meta: { section: 'intelligence' }, component: () => import('./VulnerabilityDetailPage.vue') },
@@ -37,6 +38,7 @@ const router = createRouter({
     { path: '/notifications/:id(\\d+)', meta: { section: 'notifications' }, component: () => import('./NotificationDetailPage.vue') },
     { path: '/notification-policies', meta: { section: 'notifications' }, component: () => import('./PolicyPage.vue') },
     { path: '/notification-settings', meta: { section: 'administration', admin: true }, component: () => import('./NotificationSettingsPage.vue') },
+    { path: '/ai', meta: { section: 'administration', admin: true }, component: () => import('./AiSettingsPage.vue') },
     { path: '/deliveries', meta: { section: 'administration', admin: true }, component: () => import('./DeliveryPage.vue') },
     { path: '/accounts', meta: { section: 'administration', admin: true }, component: () => import('./AccountPage.vue') },
     { path: '/integrations', meta: { section: 'administration', admin: true }, component: () => import('./IntegrationPage.vue') },

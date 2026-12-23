@@ -24,7 +24,7 @@ TLS = WORK / 'docker/tls'
 TLS.mkdir(exist_ok=True, parents=True)
 assert TLS.resolve() == TLS
 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-                '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer,DNS:feeds,DNS:mail,DNS:slack',
+                '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer,DNS:feeds,DNS:mail,DNS:slack,DNS:ai',
                 '-keyout', TLS / 'site.key', '-out', TLS / 'site.crt'],
                check=True, stderr=subprocess.DEVNULL)
 context = ssl.create_default_context(cafile=str(TLS / 'site.crt'))
@@ -93,7 +93,7 @@ def verify(external, split, subnet):
         OIDC_ISSUER='https://issuer:9443' if secret else '', OIDC_CLIENT_ID='pointer' if secret else '', OIDC_CLIENT_SECRET=secret,
         LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m', REQUIRE_MFA='true' if mode == 'timeout' else 'false',
         FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
-        SOURCE_INTERNAL_HOSTS='feeds' if synthetic and not proxied else '',
+        SOURCE_INTERNAL_HOSTS='feeds,ai' if synthetic and not proxied else '',
         SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '')
 
     def run(*command, **options):
@@ -169,17 +169,18 @@ def verify(external, split, subnet):
             scenario('notification', feeds=str(feeds), inbox=str(inbox), sql=sql, **shared)
             scenario('reading', feeds=str(feeds), sql=sql, **shared)
             scenario('impact', feeds=str(feeds), sql=sql, **shared)
+            scenario('assistant', feeds=str(feeds), inbox=str(inbox), sql=sql, **shared)
             if proxied:
-                assert {'CONNECT feeds:443', 'CONNECT slack:443'} <= {line.split('| ')[-1] for line in compose('logs', 'proxy').splitlines()}
-                say('Sources and Slack reached through the proxy only OK')
+                assert {'CONNECT feeds:443', 'CONNECT slack:443', 'CONNECT ai:443'} <= {line.split('| ')[-1] for line in compose('logs', 'proxy').splitlines()}
+                say('Sources, Slack and AI reached through the proxy only OK')
         logs = compose('logs')
-        # Every synthetic Slack token starts with the same letters.
-        for item in (*keys, admin['totp'], admin['password'], master, secret, 'xoxb-'):
+        # Every synthetic Slack token starts with the same letters, and every AI key too.
+        for item in (*keys, admin['totp'], admin['password'], master, secret, 'xoxb-', 'aikey-'):
             if item and item in logs:
                 raise RuntimeError('Sensitive log output')
         if mode == 'full':
             snapshot = compose('exec', '-T', db, 'pg_dump', '--data-only', '-U', user, user)
-            for item in (*keys, admin['totp'], admin['password'], master, 'xoxb-'):
+            for item in (*keys, admin['totp'], admin['password'], master, 'xoxb-', 'aikey-'):
                 if item in snapshot or item.encode().hex() in snapshot:
                     raise RuntimeError('Unexpected plaintext in database')
             say('Database and log redaction OK')

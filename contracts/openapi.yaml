@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.9.0
+  version: 1.10.0
 paths:
   /health/live:
     get:
@@ -1593,6 +1593,96 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DependencyPage'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/ai:
+    get:
+      summary: AI 供應端設定與處理狀況
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AISettings'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 變更 AI 供應端。等待中的工作依新設定重排
+      security: [{Session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeAISettings'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/ai/tests:
+    post:
+      summary: 以虛構報導測試已儲存的設定。結果列於 GET /admin/ai 的 test
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/articles/{id}/digest:
+    get:
+      summary: 報導的 AI 摘要、來源與依公告整理的修補版本
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DigestStatus'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/vulnerabilities/{key}/digest:
+    get:
+      summary: 漏洞的 AI 摘要，彙整公告與多篇報導
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: key, required: true, schema: {type: string, maxLength: 200}, description: CVE 編號或其他別名}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DigestStatus'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/digests:
+    get:
+      summary: AI 彙整的每日公開情資，新的在前
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyDigestPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/digests/{id}:
+    get:
+      summary: 一天的公開情資彙整
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicDigest'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -2965,7 +3055,7 @@ components:
     Article:
       type: object
       additionalProperties: false
-      required: [id, title, excerpt, url, publishedAt, at, withdrawn, unconfirmed, source, vulnerabilities]
+      required: [id, title, excerpt, url, publishedAt, at, withdrawn, unconfirmed, digest, source, vulnerabilities]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         title: {type: string}
@@ -2975,6 +3065,7 @@ components:
         at: {type: string, format: date-time, description: 發布時間，未註明時為取得時間}
         withdrawn: {type: boolean}
         unconfirmed: {type: boolean, description: 尚無審核過的來源佐證}
+        digest: {type: object, nullable: true, required: [title, summary], additionalProperties: false, properties: {title: {type: string}, summary: {type: string}}, description: AI 產出的繁體中文標題與摘要開頭}
         source: {type: object, required: [id, name, trust], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, trust: {type: string, enum: [A, B, C]}}}
         vulnerabilities: {type: array, items: {type: object, required: [key, score, kev, confirmed], additionalProperties: false, properties: {key: {type: string}, score: {type: number, nullable: true, minimum: 0, maximum: 10}, kev: {type: boolean}, confirmed: {type: boolean}}}}
     ArticlePage:
@@ -3323,5 +3414,90 @@ components:
       required: [items, total, nextCursor]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Dependency'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    AISettings:
+      type: object
+      additionalProperties: false
+      required: [version, mode, endpoint, model, project, agent, credentialId, dailyLimit, usage, test]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        mode: {type: string, enum: [off, openai, corgi]}
+        endpoint: {type: string, description: OpenAI 相容 API 的基底網址，或 Corgi 網址（不含 /v1）}
+        model: {type: string}
+        project: {type: string, description: Corgi 專案的 ID 或代稱}
+        agent: {type: string, description: Corgi 發布目標的別名}
+        credentialId: {type: integer, format: int64, minimum: 1, nullable: true}
+        dailyLimit: {type: integer, minimum: 0}
+        usage: {type: object, required: [started, done, waiting, failed, lastDone, lastError], additionalProperties: false, properties: {started: {type: integer, minimum: 0, description: 近 24 小時開始的篇數}, done: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, failed: {type: integer, minimum: 0}, lastDone: {type: string, format: date-time, nullable: true}, lastError: {type: string, nullable: true}}}
+        test: {type: object, nullable: true, required: [id, state, title, summary, error, createdAt, finishedAt], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, state: {type: string, enum: [waiting, failed, done]}, title: {type: string, nullable: true}, summary: {type: string, nullable: true}, error: {type: string, nullable: true}, createdAt: {type: string, format: date-time}, finishedAt: {type: string, format: date-time, nullable: true}}}
+    ChangeAISettings:
+      type: object
+      additionalProperties: false
+      required: [version, mode, endpoint, model, project, agent, credentialId, dailyLimit]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        mode: {type: string, enum: [off, openai, corgi]}
+        endpoint: {type: string, description: OpenAI 相容 API 的基底網址，或 Corgi 網址（不含 /v1）}
+        model: {type: string}
+        project: {type: string, description: Corgi 專案的 ID 或代稱}
+        agent: {type: string, description: Corgi 發布目標的別名}
+        credentialId: {type: integer, format: int64, minimum: 1, nullable: true}
+        dailyLimit: {type: integer, minimum: 1, maximum: 5000}
+    PublicDigestSource:
+      type: object
+      additionalProperties: false
+      required: [number, documentId, kind, title, url, source, trust, publishedAt, withdrawn, cited]
+      properties:
+        number: {type: integer, minimum: 0, description: 文中引用的編號}
+        documentId: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [vulnerability, kev, article]}
+        title: {type: string}
+        url: {type: string}
+        source: {type: string}
+        trust: {type: string, enum: [A, B, C]}
+        publishedAt: {type: string, format: date-time, nullable: true}
+        withdrawn: {type: boolean, description: 來源目前已撤回}
+        cited: {type: boolean, description: false 表示已提供給 AI 但未被引用}
+    PublicDigest:
+      type: object
+      additionalProperties: false
+      required: [id, day, title, summary, threat, technologies, points, generator, createdAt, sources]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        day: {type: string, format: date, nullable: true}
+        title: {type: string}
+        summary: {type: string}
+        threat: {type: string, nullable: true, enum: [exploitation, ransomware, malware, supply_chain, breach, phishing, vulnerability, update, other, null], description: null 表示未知}
+        technologies: {type: array, items: {type: string, enum: [operating_system, network, web, runtime, database, cloud, browser, identity, collaboration, supply_chain]}}
+        points: {type: array, items: {type: object, required: [title, text, sources], additionalProperties: false, properties: {title: {type: string}, text: {type: string}, sources: {type: array, items: {type: integer, minimum: 1}}}}, description: 修補或緩解建議，每日彙整則為主題}
+        generator: {type: object, required: [mode, name], additionalProperties: false, properties: {mode: {type: string, enum: [openai, corgi]}, name: {type: string, description: 模型或代理的名稱}}, description: 生成來源}
+        createdAt: {type: string, format: date-time}
+        sources: {type: array, items: {$ref: '#/components/schemas/PublicDigestSource'}}
+    DigestStatus:
+      type: object
+      additionalProperties: false
+      required: [state, outdated, digest, fixes]
+      properties:
+        state: {type: string, enum: [off, none, waiting, failed, done], description: 最近一次處理的狀態。failed 時仍可能有先前的 digest}
+        outdated: {type: boolean, description: 整理後來源已有更新}
+        digest: {nullable: true, allOf: [{$ref: '#/components/schemas/PublicDigest'}]}
+        fixes: {type: array, items: {type: object, required: [key, package, release, versions], additionalProperties: false, properties: {key: {type: string}, package: {type: string}, release: {type: string}, versions: {type: array, items: {type: string}}}}, description: 由審核過的公告依規則整理，並非 AI 產出。空陣列表示未知}
+    DailyDigest:
+      type: object
+      additionalProperties: false
+      required: [id, day, title, summary, createdAt]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        day: {type: string, format: date}
+        title: {type: string}
+        summary: {type: string}
+        createdAt: {type: string, format: date-time}
+    DailyDigestPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DailyDigest'}}
         total: {type: integer}
         nextCursor: {type: string, nullable: true}

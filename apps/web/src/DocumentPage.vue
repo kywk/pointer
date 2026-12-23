@@ -6,6 +6,7 @@ import { useTask } from './useTask'
 import { day, documentKinds, time } from './labels'
 import { spanText, type Span } from './spans'
 import { vulnerabilityPath } from './reading'
+import AiDigest from './AiDigest.vue'
 
 type Score = { base: number; cvss: string; vector: string; origin: string; package: string | null }
 type Detail = {
@@ -38,7 +39,9 @@ watch(() => route.params.id, id => run(async () => {
       <span>發布 {{ day(item.publishedAt) }}</span><span>修訂 {{ time(item.modifiedAt) }}</span>
       <a :href="item.url" target="_blank" rel="noopener noreferrer">開啟原文 ↗</a>
     </div>
+    <AiDigest v-if="item.kind === 'article'" :subject="'articles/' + item.id" />
     <section>
+      <h2 v-if="item.kind === 'article'">原文</h2>
       <p class="body">{{ item.body || '來源未提供內文，請開啟原文。' }}</p>
       <p v-if="item.vulnerabilities.length">相關漏洞
         <RouterLink v-for="v in item.vulnerabilities" :key="v.id" class="inline" :to="vulnerabilityPath(v.key)"

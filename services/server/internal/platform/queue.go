@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -20,10 +19,12 @@ const (
 
 var errLeaseLost = errors.New("job lease lost")
 
-// Failure carries a code that is safe to publish. Permanent failures are not retried.
+// Failure carries a code that is safe to publish. Permanent failures are not
+// retried. After is how long the other side asked to wait.
 type Failure struct {
 	Code      string
 	Permanent bool
+	After     time.Duration
 }
 
 func (f Failure) Error() string { return f.Code }
@@ -181,7 +182,7 @@ func (j *Job) finish(ctx context.Context, result any, err error) {
 		}
 		code = &failure.Code
 		if !failure.Permanent && j.attempts < maxAttempts {
-			delay := fmt.Sprintf("%d seconds", 5<<(2*(j.attempts-1)))
+			delay := max(time.Duration(5<<(2*(j.attempts-1)))*time.Second, min(failure.After, time.Hour))
 			j.DB.Exec(stop, "UPDATE job SET state='queued',lease=NULL,lease_until=NULL,error_code=$3,run_at=now()+$4::interval"+owned, j.ID, j.lease, code, delay)
 			log.Printf("job %d %s retry code=%s", j.ID, j.Kind, failure.Code)
 			return

@@ -433,7 +433,7 @@ func (r *run) cve(ctx context.Context) error {
 		}
 		if err := d.Decode(&entry); err != nil {
 			var failure platform.Failure
-			if errors.As(networkError(err), &failure) && failure.Code != "network" {
+			if errors.As(platform.NetworkError(err), &failure) && failure.Code != "network" {
 				return failure
 			}
 			return errFormat
@@ -577,7 +577,7 @@ func (r *run) osv(ctx context.Context) error {
 		}
 	}
 	if err := lines.Err(); err != nil {
-		return networkError(err)
+		return platform.NetworkError(err)
 	}
 	body.Close()
 	if through.IsZero() {
@@ -604,7 +604,7 @@ func (r *run) archive(ctx context.Context, address string, through time.Time) er
 	defer file.Close()
 	size, err := io.Copy(file, body)
 	if err != nil {
-		return networkError(err)
+		return platform.NetworkError(err)
 	}
 	archive, err := zip.NewReader(file, size)
 	if err != nil {

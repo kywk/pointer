@@ -20,8 +20,10 @@ const VulnerabilityItem = `jsonb_build_object('id',v.id,'key',v.key,'title',v.ti
    JOIN affected_package a ON a.revision_id=d.revision_id WHERE l.vulnerability_id=v.id ORDER BY a.name LIMIT 4) p),
  'articles',(SELECT count(*) FROM document_vulnerability l JOIN document d ON d.id=l.document_id AND d.kind='article' WHERE l.vulnerability_id=v.id))`
 
-// ArticleItem renders one row n of the article view for a list.
+// ArticleItem renders one row n of the article view for a list, with what the
+// AI wrote about it if it did.
 const ArticleItem = `jsonb_build_object('id',n.id,'title',n.title,'excerpt',left(n.body,240),'url',n.url,'publishedAt',n.published_at,'at',n.at,'withdrawn',n.withdrawn,'unconfirmed',n.unconfirmed,
+ 'digest',(SELECT jsonb_build_object('title',p.title,'summary',left(p.summary,240)) FROM public_digest p WHERE p.document_id=n.id AND p.finished_at IS NOT NULL ORDER BY p.id DESC LIMIT 1),
  'source',jsonb_build_object('id',n.source_id,'name',n.source,'trust',n.trust),
  'vulnerabilities',(SELECT coalesce(jsonb_agg(jsonb_build_object('key',v.key,'score',v.score,'kev',v.kev,'confirmed',v.confirmed) ORDER BY v.kev DESC,v.score DESC NULLS LAST,v.key),'[]')
    FROM document_vulnerability l JOIN vulnerability v ON v.id=l.vulnerability_id WHERE l.document_id=n.id))`
@@ -119,8 +121,7 @@ func vulnerability(c *identity.Call) (any, error) {
    FROM part WHERE kind='kev' AND NOT withdrawn AND trust<>'C' LIMIT 1),
  'affected',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT a.package_key||' '||a.release||' '||p.trust||' '||lpad(a.id::text,20,'0') AS place,
    jsonb_build_object('package',a.package_key,'release',a.release,'otherwise',a.otherwise,'conditional',a.conditional,'spans',a.spans,'documentId',p.id,'source',p.source,'trust',p.trust,
-    'fixed',(SELECT coalesce(jsonb_agg(DISTINCT fix),'[]') FROM (SELECT CASE WHEN x->>'status'='affected' THEN x->>'before' WHEN a.otherwise='affected' AND x->>'status'='unaffected' THEN nullif(x->>'from','0') END AS fix
-      FROM jsonb_array_elements(a.spans) x) f WHERE fix IS NOT NULL AND NOT EXISTS(SELECT FROM jsonb_array_elements(a.spans) y WHERE y->>'status'='affected' AND fix IN (y->>'from',y->>'exact')))) AS item
+    'fixed',to_jsonb(fixed_versions(a.otherwise,a.spans))) AS item
    FROM part p JOIN affected_package a ON a.revision_id=p.revision WHERE NOT p.withdrawn ORDER BY 1 LIMIT 300) x),
  'documents',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'kind',kind,'title',title,'url',url,'source',source,'trust',trust,'publishedAt',published_at,'modifiedAt',modified_at,'withdrawn',withdrawn,'origins',origins,'scores',scores) ORDER BY trust,id),'[]') FROM part),
  'history',(SELECT coalesce(jsonb_agg(jsonb_build_object('documentId',id,'source',source,'modifiedAt',modified_at,'fetchedAt',fetched_at,'withdrawn',withdrawn,'score',score,'current',current) ORDER BY revision DESC),'[]')

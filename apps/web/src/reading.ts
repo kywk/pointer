@@ -9,6 +9,7 @@ export type Vulnerability = {
 }
 export type Article = {
   id: number; title: string; excerpt: string; url: string; publishedAt: string | null; at: string; withdrawn: boolean; unconfirmed: boolean
+  digest: { title: string; summary: string } | null // Written by the AI.
   source: Named & { trust: string }; vulnerabilities: { key: string; score: number | null; kev: boolean; confirmed: boolean }[]
 }
 export type VulnerabilityDetail = Vulnerability & {

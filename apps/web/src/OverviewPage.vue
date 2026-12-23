@@ -5,6 +5,7 @@ import { useInbox } from './inbox'
 import { messageOf } from './useTask'
 import type { Overview } from './reading'
 import AlertLines from './AlertLines.vue'
+import DailyBrief from './DailyBrief.vue'
 import OverviewInventory from './OverviewInventory.vue'
 import OverviewNews from './OverviewNews.vue'
 import OverviewProgress from './OverviewProgress.vue'
@@ -48,6 +49,7 @@ onUnmounted(() => clearInterval(timer))
       <p v-if="!home.alerts.items.length">{{ home.inventory.assessed ? '目前沒有待處理的告警。' : '尚無可比對的清冊，因此沒有告警。' }}</p>
       <AlertLines :items="home.alerts.items" />
     </section>
+    <DailyBrief />
     <template v-if="home.role === 'security'">
       <OverviewNews :news="home.news" :unconfirmed="home.unconfirmed" />
       <OverviewTeams v-if="home.teams" :teams="home.teams" />

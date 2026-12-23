@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pointer/server/internal/ai"
 	"pointer/server/internal/alerts"
 	"pointer/server/internal/deployment"
 	"pointer/server/internal/exposure"
@@ -70,6 +71,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	assistant, err := ai.New(db, auth)
+	if err != nil {
+		return err
+	}
 	var wg sync.WaitGroup
 	if mode != "api" {
 		wg.Go(func() { platform.Work(ctx, db, version) })
@@ -85,6 +90,10 @@ func run() error {
 		// Company data has its own lanes, which no public source can delay.
 		match := platform.Lane{"match": matching.Match}
 		wg.Go(func() { platform.Consume(ctx, db, platform.Lane{"sbom.import": inventory.Import}, match, match) })
+		// A slow or silent model holds up nobody but itself.
+		write := platform.Lane{"ai.digest": assistant.Digest}
+		wg.Go(func() { platform.Consume(ctx, db, write, write) })
+		wg.Go(func() { assistant.Schedule(ctx) })
 	}
 	var serveErr error
 	if mode != "worker" {
@@ -99,6 +108,7 @@ func run() error {
 		watch.Register(mux, auth)
 		overview.Register(mux, auth)
 		exposure.Register(mux, auth)
+		assistant.Register(mux)
 		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)

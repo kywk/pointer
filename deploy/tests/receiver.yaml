@@ -1,4 +1,4 @@
-# Test fixture only. Plays the company mail relay and Slack.
+# Test fixture only. Plays the company mail relay, Slack and an AI provider.
 x-receiver: &receiver
   image: node:24.21.0-alpine
   command: ["node", "/receiver.mjs"]
@@ -9,3 +9,10 @@ x-receiver: &receiver
 services:
   mail: *receiver
   slack: *receiver
+  ai:
+    image: node:24.21.0-alpine
+    command: ["node", "/model.mjs"]
+    volumes:
+      - ${TLS_DIR}:/tls:ro
+      - ${INBOX_DIR}:/out
+      - ./tests/model.mjs:/model.mjs:ro
