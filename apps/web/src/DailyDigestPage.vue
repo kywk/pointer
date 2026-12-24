@@ -23,7 +23,7 @@ watch(wanted, id => {
 </script>
 
 <template>
-  <h1>每日公開情資</h1>
+  <h1>每日公開情資{{ route.params.id && item ? ' · ' + dayName(item.day!) : '' }}</h1>
   <p v-if="error || listError" role="alert">{{ error || listError }}</p>
   <p class="muted">AI 只依公開文件彙整，不含公司的服務、清冊或告警。公司受影響的情況請看<RouterLink to="/alerts">告警</RouterLink>。</p>
   <section v-if="page && !page.total && !item"><p>尚無每日彙整。啟用 AI 後，系統會在每日摘要時間整理前一天的公開情資。仍可直接閱讀<RouterLink to="/news">資安新聞</RouterLink>。</p></section>

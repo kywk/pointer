@@ -57,7 +57,7 @@ function notes(s: ComparedSbom) {
 
 <template>
   <ServiceTrail :project="service?.project" :service="service" :page="{ to: route.fullPath, name: '比較清冊' }" />
-  <h1>比較清冊</h1>
+  <h1>{{ service ? service.name + ' · ' : '' }}比較清冊</h1>
   <p v-if="loadError || error" role="alert">{{ loadError || error }}</p>
   <p v-if="sboms && sboms.length < 2">至少需要兩份匯入完成的清冊才能比較。</p>
   <section v-else-if="sboms">
