@@ -52,7 +52,8 @@ const visibleProject = `($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1
 
 const projectItem = `jsonb_build_object('id',p.id,'name',p.name,'teamId',p.team_id,'team',jsonb_build_object('id',t.id,'name',t.name),
  'services',(SELECT count(*) FROM visible_services($1) s WHERE s.project_id=p.id),
- 'alerts',(SELECT ` + alertCounts + ` FROM alert a JOIN visible_services($1) s ON s.id=a.service_id WHERE s.project_id=p.id AND a.closed_at IS NULL))`
+ 'alerts',(SELECT ` + alertCounts + ` FROM alert a JOIN visible_services($1) s ON s.id=a.service_id WHERE s.project_id=p.id AND a.closed_at IS NULL),
+ 'comparison',comparison_state(ARRAY(SELECT s.id FROM visible_services($1) s WHERE s.project_id=p.id)))`
 
 const alertCounts = `jsonb_build_object('immediate',count(*) FILTER (WHERE a.urgency='immediate'),'other',count(*) FILTER (WHERE a.urgency<>'immediate'))`
 
@@ -115,15 +116,16 @@ func createService(c *Call) (any, error) {
 }
 
 // Running lists what production may still execute. Null means that nobody ever
-// reported a production environment. Without an inventory, no alert is no proof.
+// reported a production environment. Without a comparison, no alert is no proof.
 const serviceItem = `jsonb_build_object('id',s.id,'name',s.name,'projectId',s.project_id,
  'ownerId',s.owner_id,'version',s.version,'canManage',s.can_manage,'canDeploy',s.can_deploy,'canWork',s.can_work,
  'project',jsonb_build_object('id',p.id,'name',p.name),'team',CASE WHEN t.id IS NOT NULL THEN jsonb_build_object('id',t.id,'name',t.name) END,
  'alerts',(SELECT ` + alertCounts + ` FROM alert a WHERE a.service_id=s.id AND a.closed_at IS NULL),
- 'assessed',EXISTS(SELECT FROM build WHERE service_id=s.id AND revision_id IS NOT NULL),
+ 'assessed',c.comparison='done','comparison',c.comparison,
  'running',(SELECT coalesce(jsonb_agg(DISTINCT coalesce(b.version,d.build_name)) FILTER (WHERE d.build_name IS NOT NULL),'[]') FROM environment e LEFT JOIN deployed_version d ON d.environment_id=e.id
    LEFT JOIN build b ON b.service_id=s.id AND b.name=d.build_name WHERE e.service_id=s.id AND e.production HAVING count(*)>0))`
-const serviceTables = ` FROM visible_services($1) s JOIN project p ON p.id=s.project_id LEFT JOIN team t ON t.id=s.owner_id `
+const serviceTables = ` FROM visible_services($1) s JOIN project p ON p.id=s.project_id LEFT JOIN team t ON t.id=s.owner_id
+ CROSS JOIN LATERAL (SELECT comparison_state(ARRAY[s.id]) AS comparison) c `
 
 func services(c *Call) (any, error) {
 	q := c.Req.URL.Query()

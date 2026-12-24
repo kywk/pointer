@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useInbox } from './inbox'
 import { messageOf } from './useTask'
+import { unassessed } from './exposure'
 import type { Overview } from './reading'
 import AlertLines from './AlertLines.vue'
 import DailyBrief from './DailyBrief.vue'
@@ -34,8 +35,10 @@ onUnmounted(() => clearInterval(timer))
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="!home && !error" role="status">載入中</p>
   <template v-if="home">
-    <p v-if="!home.inventory.assessed" role="status" class="warning"><strong>公司風險尚未評估。</strong>你可查看的服務還沒有軟體清冊，沒有告警不代表安全。公開情報與關注清單仍可使用。
+    <p v-if="home.inventory.comparison === 'missing'" role="status" class="warning"><strong>公司風險尚未評估。</strong>你可查看的服務還沒有軟體清冊，沒有告警不代表安全。公開情報與關注清單仍可使用。
       <RouterLink v-if="home.inventory.services" to="/services">匯入清冊</RouterLink></p>
+    <p v-else-if="home.inventory.comparison === 'failed'" role="status" class="warning"><strong>風險比對失敗。</strong>目前的判定可能不完整，沒有告警不代表安全。系統會自動重試。</p>
+    <p v-else-if="home.inventory.comparison === 'pending'" role="status" class="warning"><strong>清冊比對中。</strong>部分服務的風險尚未評估完成，沒有告警不代表安全。</p>
     <section>
       <div class="row spread"><h2>{{ home.role === 'security' ? '全公司重大與已遭利用告警' : '待處理告警' }}</h2>
         <RouterLink :to="home.role === 'security' ? '/alerts?urgency=immediate' : '/alerts'">查看全部</RouterLink></div>
@@ -46,7 +49,7 @@ onUnmounted(() => clearInterval(timer))
         <div><dt>由我負責</dt><dd><RouterLink to="/alerts?mine=1">{{ home.alerts.assigned }}</RouterLink></dd></div>
         <div><dt>未讀通知</dt><dd><RouterLink to="/notifications">{{ inbox.unread }}</RouterLink></dd></div>
       </dl>
-      <p v-if="!home.alerts.items.length">{{ home.inventory.assessed ? '目前沒有待處理的告警。' : '尚無可比對的清冊，因此沒有告警。' }}</p>
+      <p v-if="!home.alerts.items.length">{{ home.inventory.comparison === 'done' ? '目前沒有待處理的告警。' : unassessed[home.inventory.comparison] + '。' }}</p>
       <AlertLines :items="home.alerts.items" />
     </section>
     <DailyBrief />
@@ -64,8 +67,8 @@ onUnmounted(() => clearInterval(timer))
     </template>
     <template v-else>
       <OverviewNews :news="home.news" :unconfirmed="home.unconfirmed" />
-      <OverviewUpgrades v-if="home.upgrades && home.inventory.assessed" :upgrades="home.upgrades" />
-      <OverviewProgress v-if="home.progress && home.inventory.assessed" :progress="home.progress" />
+      <OverviewUpgrades v-if="home.upgrades && home.inventory.comparison !== 'missing'" :upgrades="home.upgrades" />
+      <OverviewProgress v-if="home.progress && home.inventory.comparison !== 'missing'" :progress="home.progress" />
       <OverviewInventory v-if="home.inventory.services" :inventory="home.inventory" />
       <OverviewSources :sources="home.sources" />
     </template>

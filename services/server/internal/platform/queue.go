@@ -57,6 +57,22 @@ func (j *Job) Write(ctx context.Context, fn func(pgx.Tx) error) error {
 	})
 }
 
+// Advance is a Write that also stores where a repeated run continues. Failures
+// before that point do not count, or a long job would fail despite its progress.
+func (j *Job) Advance(ctx context.Context, payload any, fn func(pgx.Tx) error) error {
+	err := j.Write(ctx, func(tx pgx.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE job SET payload=$2,attempts=1 WHERE id=$1", j.ID, payload)
+		return err
+	})
+	if err == nil {
+		j.attempts = 1
+	}
+	return err
+}
+
 type NewJob struct {
 	Kind                string
 	SourceID, ServiceID *int64
@@ -189,7 +205,7 @@ func (j *Job) finish(ctx context.Context, result any, err error) {
 		}
 		state, result = "failed", nil
 	}
-	_, err = j.DB.Exec(stop, "UPDATE job SET state=$3,result=$4,error_code=$5,lease=NULL,lease_until=NULL,finished_at=now()"+owned, j.ID, j.lease, state, result, code)
+	_, err = j.DB.Exec(stop, "UPDATE job SET state=$3,result=$4,error_code=$5,lease=NULL,lease_until=NULL,finished_at=now(),failures=failures+($3='failed')::int"+owned, j.ID, j.lease, state, result, code)
 	if err != nil {
 		log.Printf("job %d %s result not stored", j.ID, j.Kind)
 		return

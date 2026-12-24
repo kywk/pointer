@@ -25,7 +25,7 @@ onMounted(() => run(async () => {
   <template v-if="project">
     <ServiceTrail :project="project" />
     <h1>{{ project.name }}</h1>
-    <div class="row tags"><RiskSummary v-if="project.services" :alerts="project.alerts" /><span>負責團隊 {{ project.team.name }}</span></div>
+    <div class="row tags"><RiskSummary v-if="project.services" :alerts="project.alerts" :comparison="project.comparison" /><span>負責團隊 {{ project.team.name }}</span></div>
     <section>
       <div class="row spread"><h2>服務</h2><span v-if="page" class="muted">{{ page.total }} 個可查看的服務</span></div>
       <p v-if="page && !page.total">這個專案沒有你可查看的服務。</p>

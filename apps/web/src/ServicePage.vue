@@ -61,7 +61,7 @@ onMounted(() => {
     <h2>專案</h2>
     <article v-for="p in projects.items.value" :key="p.id" class="record">
       <RouterLink :to="'/projects/' + p.id"><strong>{{ p.name }}</strong></RouterLink>
-      <div class="row tags"><RiskSummary v-if="p.services" :alerts="p.alerts" /><span>{{ p.services }} 個可查看的服務</span><span>{{ p.team.name }}</span></div>
+      <div class="row tags"><RiskSummary v-if="p.services" :alerts="p.alerts" :comparison="p.comparison" /><span>{{ p.services }} 個可查看的服務</span><span>{{ p.team.name }}</span></div>
     </article>
     <button v-if="projects.page.value.nextCursor" class="quiet" :disabled="projects.busy.value" @click="projects.more">載入更多專案</button>
   </section>

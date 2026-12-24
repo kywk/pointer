@@ -6,7 +6,7 @@ import { useTask } from './useTask'
 import { states, type AlertItem } from './alert'
 import { vulnerabilityPath } from './reading'
 import type { Environment } from './deployment'
-import type { Service } from './exposure'
+import { unassessed, type Service } from './exposure'
 import type { Sbom } from './inventory'
 import DeployedEnvironment from './DeployedEnvironment.vue'
 import InventoryCoverage from './InventoryCoverage.vue'
@@ -33,7 +33,7 @@ onMounted(() => run(async () => {
   <template v-if="service">
     <ServiceTrail :project="service.project" :service="service" />
     <h1>{{ service.name }}</h1>
-    <div class="row tags"><RiskSummary :alerts="service.alerts" :assessed="service.assessed" /><span>{{ service.team ? '主要團隊 ' + service.team.name : '尚未指定主要團隊' }}</span></div>
+    <div class="row tags"><RiskSummary :alerts="service.alerts" :comparison="service.comparison" /><span>{{ service.team ? '主要團隊 ' + service.team.name : '尚未指定主要團隊' }}</span></div>
     <div class="row links">
       <RouterLink :to="'/services/' + id + '/sboms'">軟體清冊</RouterLink>
       <RouterLink :to="'/services/' + id + '/comparison'">比較清冊</RouterLink>
@@ -43,7 +43,7 @@ onMounted(() => run(async () => {
     <template v-if="facts">
       <section>
         <div class="row spread"><h2>未結告警</h2><RouterLink :to="{ path: '/alerts', query: { service: id } }">全部告警</RouterLink></div>
-        <p v-if="!facts.alerts.total">{{ service.assessed ? '目前沒有未結告警。' : '尚未匯入清冊，風險尚未評估。' }}</p>
+        <p v-if="!facts.alerts.total">{{ service.comparison === 'done' ? '目前沒有未結告警。' : unassessed[service.comparison] + '。' }}</p>
         <article v-for="a in facts.alerts.items" :key="a.id" class="record">
           <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }}</strong></RouterLink>
           <div class="row tags"><span class="tag" :class="{ alarm: a.urgency === 'immediate' }">{{ states[a.state] }}</span><span v-if="a.score !== null">CVSS {{ a.score.toFixed(1) }}</span>

@@ -56,6 +56,7 @@ watch(() => route.params.id, () => {
     </template>
     <DigestView v-if="item.digest" :digest="item.digest" :weekly="item.kind === 'weekly'" />
     <section v-if="item.kind === 'source'"><p>這個來源超過更新間隔仍未完成更新，沒有新增判定不代表安全。</p><RouterLink to="/sources">查看來源狀態</RouterLink></section>
+    <section v-if="item.kind === 'matching'"><p>公告或清冊的比對連續失敗。系統會自動重試，間隔最長一小時。恢復前風險判定可能不完整，沒有告警不代表安全。請查看 worker 的日誌。</p></section>
     <section v-if="item.kind === 'backup'"><p>超過 26 小時沒有成功的資料庫備份。請查看 backup 服務的日誌與備份目錄的可用空間。</p><RouterLink to="/recovery">查看備份狀態</RouterLink></section>
     <section v-if="item.kind === 'recovery'"><p>備份之後，原系統可能已送出部分通知。請逐筆核對後決定補送或略過。</p><RouterLink to="/recovery">核對待確認的通知</RouterLink></section>
     <section v-if="item.kind === 'channel'"><p>自動重試已結束，或無法確認對方是否收到。請核對後決定是否補送。</p><RouterLink to="/deliveries?state=problem">查看派送紀錄</RouterLink></section>

@@ -56,17 +56,14 @@ func Match(ctx context.Context, job *platform.Job) (any, error) {
 		}
 		step := t
 		step.After = ids[len(ids)-1]
-		err = job.Write(ctx, func(tx pgx.Tx) error {
+		err = job.Advance(ctx, &step, func(tx pgx.Tx) error {
 			if err := judgeBatch(ctx, tx, job.ID, ids, t.Revision, &step.Result); err != nil {
 				return err
 			}
 			if t.Source != 0 {
-				if err := intelligence.Summarize(ctx, tx, ids, false); err != nil {
-					return err
-				}
+				return intelligence.Summarize(ctx, tx, ids, false)
 			}
-			_, err := tx.Exec(ctx, "UPDATE job SET payload=$2 WHERE id=$1", job.ID, step)
-			return err
+			return nil
 		})
 		if err != nil {
 			return nil, err

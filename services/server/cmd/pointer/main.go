@@ -106,6 +106,7 @@ func run() error {
 		}
 		wg.Go(func() { collector.Schedule(ctx) })
 		wg.Go(func() { alerts.Schedule(ctx, db) })
+		wg.Go(func() { matching.Schedule(ctx, db) })
 		wg.Go(func() { notification.Schedule(ctx, db) })
 		wg.Go(func() { notification.FollowAll(ctx, db) })
 		wg.Go(func() { sender.Consume(ctx) })
