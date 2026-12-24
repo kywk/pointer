@@ -62,7 +62,7 @@ func refuse(code string, detail map[string]any) error {
 }
 
 // uploadBundle stores the file for the worker, which may run elsewhere. Nothing
-// in it is believed yet.
+// in it is believed yet. The transaction starts only when all of it is here.
 func uploadBundle(c *identity.Call) (any, error) {
 	name := oneLine(c.Req.URL.Query().Get("name"), 160)
 	file, err := os.CreateTemp("", "bundle")
@@ -79,7 +79,12 @@ func uploadBundle(c *identity.Call) (any, error) {
 	if name == "" || size == 0 {
 		return nil, identity.Invalid
 	}
-	return c.Once("intelligence.import", sum.Sum([]byte(name)), func() (int64, map[string]any, error) {
+	content := sum.Sum([]byte(name))
+	return c.Transact(func(c *identity.Call) (any, error) { return storeBundle(c, file, name, size, content) })
+}
+
+func storeBundle(c *identity.Call, file *os.File, name string, size int64, content []byte) (any, error) {
+	return c.Once("intelligence.import", content, func() (int64, map[string]any, error) {
 		// A worker that gave up may have left the parts of an earlier file.
 		if _, err := c.Tx.Exec(c, `DELETE FROM bundle_part p USING bundle_import i JOIN job j ON j.id=i.job_id
  WHERE i.id=p.import_id AND j.state NOT IN ('queued','running')`); err != nil {
