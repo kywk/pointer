@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, shallowRef, useTemplateRef } from 'vue'
+import { onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import { useSession, type Page } from './session'
 import { useTask } from './useTask'
 import { usePaged } from './usePaged'
@@ -20,11 +20,47 @@ let key = crypto.randomUUID()
 async function refresh() {
   current.value = (await session.api<Page<BundleImport>>('intelligence/imports?applied=true&limit=1')).items[0]
   await load()
+  const unfinished = items.value.find(running)
+  if (unfinished && !following.value) follow(unfinished.id)
 }
 onMounted(() => run(refresh))
 function changed() {
   key = crypto.randomUUID()
-  notice.value = ''
+  if (!following.value) notice.value = ''
+}
+
+// The job goes on without this page and may take longer than any one wait, so
+// the import is asked about until it ends.
+const following = shallowRef<number>()
+let timer: number | undefined
+let left = false
+onUnmounted(() => {
+  left = true
+  clearTimeout(timer)
+})
+const running = (i: BundleImport) => i.state === 'queued' || i.state === 'running'
+function follow(id: number) {
+  if (left) return
+  following.value = id
+  notice.value = '驗證並匯入中。首次匯入需要較久，可以離開本頁，稍後再回來查看結果。'
+  timer = window.setTimeout(check, 1000, id)
+}
+async function check(id: number) {
+  let done: BundleImport | undefined
+  try {
+    done = await session.api('intelligence/imports/' + id)
+  } catch { /* A lost answer says nothing about the job. */ }
+  if (left) return
+  if (!done || running(done)) {
+    timer = window.setTimeout(check, 5000, id)
+    return
+  }
+  following.value = undefined
+  const succeeded = done.state === 'succeeded'
+  notice.value = !succeeded ? '' : done.result?.repeated ? '這個資料包先前已匯入，沒有新增異動。' : '匯入完成，正在重新比對受影響的服務。'
+  if (succeeded && file.value) file.value.value = ''
+  await run(refresh)
+  if (!succeeded) error.value = '未匯入，原有資料不變。' + refusalOf(done)
 }
 function send() {
   const chosen = file.value?.files?.[0]
@@ -32,15 +68,9 @@ function send() {
   run(async () => {
     notice.value = '上傳中，請保持頁面開啟…'
     try {
-      const { jobId, importId } = await session.start<{ importId: number }>('intelligence/imports?name=' + encodeURIComponent(chosen.name.slice(0, 160)), key, chosen)
+      const { importId } = await session.start<{ importId: number }>('intelligence/imports?name=' + encodeURIComponent(chosen.name.slice(0, 160)), key, chosen)
       changed()
-      notice.value = '驗證並匯入中。首次匯入需要較久，可以離開本頁，稍後再回來查看結果。'
-      await session.finished(jobId)
-      const done = await session.api<BundleImport>('intelligence/imports/' + importId)
-      notice.value = ''
-      if (done.state !== 'succeeded') throw Error('未匯入，原有資料不變。' + refusalOf(done))
-      notice.value = done.result?.repeated ? '這個資料包先前已匯入，沒有新增異動。' : '匯入完成，正在重新比對受影響的服務。'
-      if (file.value) file.value.value = ''
+      follow(importId)
     } catch (e) {
       notice.value = ''
       throw e
@@ -71,7 +101,7 @@ function send() {
       <h2 id="upload">匯入資料包</h2>
       <label>離線情資包<input ref="file" type="file" accept=".zip,application/zip" required aria-describedby="upload-help" @change="changed" /></label>
       <small id="upload-help">系統會先驗證簽署者、內容與版本，全部通過後才更新。未通過時，原有資料與涵蓋日期不變。</small>
-      <div><button :disabled="busy">驗證並匯入</button></div>
+      <div><button :disabled="busy || following !== undefined">驗證並匯入</button></div>
     </form>
   </section>
   <section aria-labelledby="history">
