@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: bash deploy/check.sh <task>, for example T03. Runs on the local Docker
 # host in an isolated copy. A failed run stays available for review.
+# LOAD=1 adds the reference load with the same images, about 50 minutes more.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -65,6 +66,11 @@ for i in "${!parts[@]}"; do
 done
 test "$failed" = 0
 python3 -Bu deploy/tests/verify.py
+if [ "${LOAD:-}" = 1 ]; then
+  for step in up run down; do
+    python3 -Bu deploy/tests/load/load.py "$step" 2>&1 | tee "$w/evidence/load-$step.log"
+  done
+fi
 docker image rm "pointer-server:$VERSION" "pointer-web:$VERSION"
 cd "$w"
 test -z "$(docker ps -aq --filter "name=$VERSION")"

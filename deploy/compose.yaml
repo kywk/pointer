@@ -1,5 +1,7 @@
 x-server: &server
   image: pointer-server:${VERSION:?set VERSION}
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   build:
     context: ../services/server
     args:
@@ -44,6 +46,7 @@ services:
     command: [all]
   web:
     image: pointer-web:${VERSION}
+    security_opt: ["no-new-privileges:true"]
     build:
       context: ../apps/web
       args:

@@ -8,5 +8,7 @@ ARG VERSION
 RUN VITE_VERSION="$VERSION" npm run build
 
 FROM nginx:stable-alpine
+# The base image is rebuilt less often than its packages are repaired.
+RUN apk upgrade --no-cache
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html

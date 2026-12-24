@@ -1,0 +1,9 @@
+# The reference server has eight cores. The load script runs beside them.
+services:
+  db: {cpuset: "0-7"}
+  api: {cpuset: "0-7"}
+  web: {cpuset: "0-7"}
+  backup: {cpuset: "0-7"}
+  mail: {cpuset: "8-9"}
+  slack: {cpuset: "8-9"}
+  feeds: {cpuset: "8-9"}

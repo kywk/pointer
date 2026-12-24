@@ -37,6 +37,28 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 - 使用既有 PostgreSQL 時，移除 `-f deploy/postgres.yaml`，明確指定 PGHOST、PGPORT、PGDATABASE、PGUSER、PGPASSWORD、PGSSLMODE。主機名稱須可從容器解析，使用專用空庫及具遷移權限的帳號，既有資料先備份。外部連線應配置受信任的憑證與 verify-full。Flyway 及 Go 共用連線設定。參閱 [.env.example](.env.example)。
 - 關閉前以相同設定執行 `pointer_compose down`，不會刪除 bind mount 內的資料。持久部署請妥善保存設定，勿重新產生資料庫密碼或主金鑰。
 
+## 正式主機的容量設定
+
+參考主機為 8 vCPU、32 GiB 記憶體與 SSD，應用程式與 PostgreSQL 同機。實測規模與結果見[任務紀錄](../docs/tasks.md)。
+
+| 設定 | 預設 | 32 GiB 主機建議 |
+| --- | --- | --- |
+| `PG_SHARED_BUFFERS` | 1GB | 8GB |
+| `PG_CACHE_SIZE`（只供查詢規劃估算，不占用記憶體） | 3GB | 20GB |
+
+- 預設值需要主機至少有 4 GiB 可用記憶體。更小的測試主機請調低。
+- 使用既有 PostgreSQL 時，由資料庫管理者設定 `shared_buffers`、`effective_cache_size`、`work_mem=16MB`，以及 SSD 適用的 `random_page_cost=1.1`。應用程式會在自己的連線關閉 JIT。
+- 參考規模的資料庫約 6 GB。每次備份的大小與時間另需估算，請為資料、WAL、30 天備份及更新時的重建預留空間。
+
+## 部署前掃描映像
+
+`pointer-server` 只含程式與憑證清單，`pointer-web` 建置時會更新系統套件。PostgreSQL 與 Flyway 使用官方映像，發布後仍可能出現已有修補的漏洞。部署前先取得同標籤的最新映像，再用公司核准的工具掃描。
+
+```bash
+docker pull postgres:17-alpine
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.77.0 image --severity HIGH,CRITICAL postgres:17-alpine
+```
+
 ## 首次登入
 
 使用單獨的管理帳號。在可信任的管理終端和密碼管理工具中產生隨機密碼與獨立 TOTP 設定金鑰（20 個隨機位元組編成 32 個大寫 Base32 字元，無等號），先把金鑰加入驗證器。設定 SHA-1、六位數、30 秒，主機與驗證器需校時。以下接續同一個 shell，從標準輸入傳給容器，避免密碼與金鑰進入命令列、歷史或日誌。
@@ -310,3 +332,5 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
 ## 重跑驗收
 
 在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。另一個部署會刪除資料庫容器，從備份還原到新的資料目錄，並記錄 RPO 與 RTO。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
+
+加上 `LOAD=1` 會在功能驗收後，用同一組映像執行參考負載，另需約 50 分鐘、20 GB 磁碟與 11 個以上的處理器核心，例如 `LOAD=1 bash deploy/check.sh T14`。資料為 1,000 個服務、500 萬筆元件與 50 萬筆漏洞。50 人同時操作 30 分鐘，期間加入命中 1、100、1,000 個服務的公告，核對速度、命中的服務及首次派送。結果在 `evidence/load.json`。
