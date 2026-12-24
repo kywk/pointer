@@ -19,7 +19,7 @@ export type Service = Named & {
   projectId: number; ownerId: number | null; version: number; canManage: boolean; canDeploy: boolean; canWork: boolean
   project: Named; team: Named | null; alerts: { immediate: number; other: number }; assessed: boolean; comparison: CompareState; running: string[] | null
 }
-export type Project = Named & { teamId: number; team: Named; services: number; alerts: Service['alerts']; comparison: CompareState }
+export type Project = Named & { version: number; teamId: number; team: Named; services: number; alerts: Service['alerts']; comparison: CompareState }
 
 export type Impact = {
   service: Named; project: Named; team: Named | null; alerts: AlertLine[]; total: number

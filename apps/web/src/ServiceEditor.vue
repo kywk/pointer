@@ -14,12 +14,16 @@ const projects = shallowRef<Named[]>([])
 const project = shallowRef(false)
 const parent = shallowRef<number>()
 const name = shallowRef('')
-const ids = shallowRef('')
+const chosen = shallowRef<number[]>([])
+const search = shallowRef('')
+// Chosen teams stay in sight, so that a search never hides what is granted.
+const shown = computed(() => teams.value.filter(t => chosen.value.includes(t.id) || t.name.toLowerCase().includes(search.value.toLowerCase())))
 const options = computed(() => project.value ? teams.value : projects.value)
 onMounted(() => run(async () => {
   if (service) {
-    const grants = await session.list<{ teamId: number }>('services/' + service.id + '/grants')
-    ids.value = grants.map(g => g.teamId).join(', ')
+    const [grants, all] = await Promise.all([session.list<{ teamId: number }>('services/' + service.id + '/grants'), session.list<Named>('teams/options')])
+    chosen.value = grants.map(g => g.teamId)
+    teams.value = all.filter(t => t.id !== service.ownerId)
   } else {
     teams.value = (await session.list<Named>('teams')).filter(t => session.owners.includes(t.id))
     projects.value = (await session.list<Named & {teamId: number}>('projects')).filter(p => session.owners.includes(p.teamId))
@@ -30,9 +34,7 @@ onMounted(() => run(async () => {
 function save() {
   run(async () => {
     if (service) {
-      const teamIds = ids.value ? ids.value.split(/[,，]/).map(Number) : []
-      if (teamIds.some(id => !Number.isSafeInteger(id) || id < 1)) throw Error('請使用有效的團隊編號。')
-      await session.api('services/' + service.id + '/grants', 'PUT', { version: service.version, teamIds })
+      await session.api('services/' + service.id + '/grants', 'PUT', { version: service.version, teamIds: chosen.value })
     } else {
       await session.api(project.value ? 'projects' : 'services', 'POST', {
         name: name.value, [project.value ? 'teamId' : 'projectId']: parent.value,
@@ -49,8 +51,13 @@ function save() {
     <p v-if="error" role="alert">{{ error }}</p>
     <form @submit.prevent="save">
       <template v-if="service">
-        <label>協作團隊編號<input v-model.trim="ids" placeholder="以逗號分隔，留空會移除全部協作團隊" /></label>
-        <small>僅授權這個服務。請向系統管理者確認團隊編號。</small>
+        <label>搜尋團隊<input v-model.trim="search" type="search" placeholder="輸入團隊名稱" @keydown.enter.prevent /></label>
+        <fieldset class="teams">
+          <legend>協作團隊 <span class="muted" role="status">已選 {{ chosen.length }} 個，列出 {{ shown.length }} 個</span></legend>
+          <label v-for="team in shown" :key="team.id"><input v-model="chosen" type="checkbox" :value="team.id" /> {{ team.name }}</label>
+          <p v-if="ready && !shown.length">找不到符合的團隊。</p>
+        </fieldset>
+        <small>僅授權這個服務。取消全部勾選並儲存，會移除所有協作團隊。</small>
       </template>
       <template v-else>
         <label>類型<select v-model="project" @change="parent = undefined">
@@ -66,3 +73,8 @@ function save() {
     </form>
   </section>
 </template>
+
+<style scoped>
+.teams { display: grid; gap: .5rem; max-height: 18rem; overflow-y: auto; margin: 0; border: 1px solid #a6b6c8; border-radius: .4rem; min-width: 0; }
+.teams p { margin: 0; }
+</style>

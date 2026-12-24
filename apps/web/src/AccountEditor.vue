@@ -26,7 +26,8 @@ function save() {
     const access = {
       email: email.value,
       roles: roles.value,
-      memberships: teams.filter(t => memberships[t.id]).map(t => ({ teamId: t.id, role: memberships[t.id] })),
+      // Disabled teams are not on the form, and their members stay.
+      memberships: Object.entries(memberships).filter(([, role]) => role).map(([id, role]) => ({ teamId: Number(id), role })),
     }
     try {
       if (account) {

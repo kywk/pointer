@@ -4,6 +4,7 @@ import { useSession, type Named } from './session'
 import { usePaged } from './usePaged'
 import { useTask } from './useTask'
 import type { Project, Service } from './exposure'
+import OrganizationList from './OrganizationList.vue'
 import RiskSummary from './RiskSummary.vue'
 import ServiceEditor from './ServiceEditor.vue'
 import ServiceLines from './ServiceLines.vue'
@@ -17,6 +18,7 @@ const query = shallowRef('')
 const applied = shallowRef('')
 const editing = shallowRef<Service>()
 const adding = shallowRef(false)
+const maintaining = shallowRef(false)
 
 function search() {
   applied.value = query.value
@@ -65,6 +67,15 @@ onMounted(() => {
     </article>
     <button v-if="projects.page.value.nextCursor" class="quiet" :disabled="projects.busy.value" @click="projects.more">載入更多專案</button>
   </section>
+  <section v-if="session.owners.length || session.admin">
+    <details @toggle="maintaining = ($event.target as HTMLDetailsElement).open">
+      <summary>組織維護與停用項目</summary>
+      <template v-if="maintaining">
+        <h2>專案</h2><OrganizationList kind="projects" @changed="saved" />
+        <h2>服務</h2><OrganizationList kind="services" @changed="saved" />
+      </template>
+    </details>
+  </section>
   <aside class="row"><span class="muted">公開資料來源</span>
     <a v-for="link in references" :key="link.id" :href="link.url" target="_blank" rel="noreferrer">{{ link.name }} ↗</a>
   </aside>
@@ -72,4 +83,6 @@ onMounted(() => {
 
 <style scoped>
 .search { margin-top: 1rem; }
+summary { cursor: pointer; font-weight: 550; }
+details h2 { margin-top: 1.4rem; }
 </style>

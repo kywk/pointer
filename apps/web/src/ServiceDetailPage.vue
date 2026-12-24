@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useSession, type Page } from './session'
 import { useTask } from './useTask'
 import { states, type AlertItem } from './alert'
@@ -10,29 +10,43 @@ import { unassessed, type Service } from './exposure'
 import type { Sbom } from './inventory'
 import DeployedEnvironment from './DeployedEnvironment.vue'
 import InventoryCoverage from './InventoryCoverage.vue'
+import OrganizationEditor from './OrganizationEditor.vue'
 import RiskSummary from './RiskSummary.vue'
+import ServiceEditor from './ServiceEditor.vue'
 import ServiceTrail from './ServiceTrail.vue'
 import ServiceTrend from './ServiceTrend.vue'
 
 const id = Number(useRoute().params.id)
+const router = useRouter()
+const editing = shallowRef<'item' | 'grants'>()
 const session = useSession()
 const { run, error } = useTask()
 const service = shallowRef<Service>()
 const facts = shallowRef<{ environments: Environment[]; sboms: Page<Sbom>; alerts: Page<AlertItem> }>()
-onMounted(() => run(async () => {
+const show = () => run(async () => {
   const path = 'services/' + id
   service.value = await session.api(path)
   const [deployed, sboms, alerts] = await Promise.all([session.api<{ items: Environment[] }>(path + '/deployments'),
     session.api<Page<Sbom>>(path + '/sboms?limit=20'), session.api<Page<AlertItem>>('alerts?state=active&limit=5&service=' + id)])
   facts.value = { environments: deployed.items, sboms, alerts }
-}))
+})
+onMounted(show)
+// Afterwards the service may belong to others or be disabled.
+function saved(stays: boolean) {
+  editing.value = undefined
+  if (stays) show()
+  else router.push('/services')
+}
 </script>
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
   <template v-if="service">
     <ServiceTrail :project="service.project" :service="service" />
-    <h1>{{ service.name }}</h1>
+    <div class="row spread"><h1>{{ service.name }}</h1>
+      <div v-if="service.canManage" class="row"><button type="button" class="quiet" @click="editing = 'item'">維護服務</button><button type="button" class="quiet" @click="editing = 'grants'">協作授權</button></div></div>
+    <OrganizationEditor v-if="editing === 'item'" kind="services" :item="{ ...service, disabledAt: null }" @saved="saved" @close="editing = undefined" />
+    <ServiceEditor v-if="editing === 'grants'" :service="service" @saved="saved(true)" @close="editing = undefined" />
     <div class="row tags"><RiskSummary :alerts="service.alerts" :comparison="service.comparison" /><span>{{ service.team ? '主要團隊 ' + service.team.name : '尚未指定主要團隊' }}</span></div>
     <div class="row links">
       <RouterLink :to="'/services/' + id + '/sboms'">軟體清冊</RouterLink>
