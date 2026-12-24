@@ -254,6 +254,8 @@ func TestAssessmentRoutes(t *testing.T) {
 	expect(list, "items.0.verdict", suspected)
 	expect(list, "items.0.disputed", "true")
 	id := testapi.Get(list, "items.0.id")
+	testdb.Exec(t, c.api.DB, `INSERT INTO vulnerability_alias(alias,vulnerability_id) SELECT 'GHSA-aaaa-bbbb-cccc',id FROM vulnerability WHERE key='CVE-2026-0001'`)
+	expect(c.reader.Do("GET", "assessments?q=ghsa-AAAA-bbbb-cccc", nil, 200), "total", "1")
 	expect(c.reader.Do("GET", "assessments?q=LeDg&verdict=suspected", nil, 200), "items.0.id", id)
 	expect(c.reader.Do("GET", "assessments?q=%25", nil, 200), "total", "0")
 	expect(c.other.Do("GET", "assessments?q=ledger", nil, 200), "total", "0")

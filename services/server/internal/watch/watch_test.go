@@ -31,6 +31,7 @@ func TestTopics(t *testing.T) {
 	api.Publish(testapi.Document{Source: "blog", Trust: "C", Kind: "article", ID: "a2", Title: "A closer look", CVEs: []string{"CVE-2026-0002", "CVE-2026-0003"}})
 	api.Publish(testapi.Document{Source: "blog", Trust: "C", Kind: "article", ID: "a3", Title: "Spring Boot zero-day under attack"})
 
+	testdb.Exec(t, api.DB, `INSERT INTO vulnerability_alias(alias,vulnerability_id) SELECT 'GHSA-aaaa-bbbb-cccc',id FROM vulnerability WHERE key='CVE-2026-0001'`)
 	for name, test := range map[string]struct {
 		list map[string]any
 		want string
@@ -45,6 +46,7 @@ func TestTopics(t *testing.T) {
 		"another package":              {body("x", nil, "package", "maven/org.example/spring-boot"), " |"},
 		"category":                     {body("x", nil, "category", "database"), "4 |"},
 		"number":                       {body("x", nil, "vulnerability", "cve-2026-0003"), "3 | a2"},
+		"another name in other case":   {body("x", nil, "vulnerability", "ghsa-AAAA-bbbb-cccc"), "1 |"},
 		"unknown number":               {body("x", nil, "vulnerability", "CVE-2026-9999"), " |"},
 		"severity alone":               {body("x", "high"), "1 3 4 | a2"},
 		"topic and severity":           {body("x", "critical", "product", "Spring Boot"), "1 | a3"},

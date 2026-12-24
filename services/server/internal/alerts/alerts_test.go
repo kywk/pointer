@@ -216,6 +216,8 @@ func TestFromWarningToVerifiedFix(t *testing.T) {
 		client.Do("GET", "alerts/3/activities", nil, 404)
 	}
 	c.is(c.viewer.Do("GET", "alerts?state=active&q=cve-2026-0001", nil, 200), "total", "1")
+	testdb.Exec(t, c.api.DB, `INSERT INTO vulnerability_alias(alias,vulnerability_id) SELECT 'GHSA-aaaa-bbbb-cccc',id FROM vulnerability WHERE key='CVE-2026-0001'`)
+	c.is(c.viewer.Do("GET", "alerts?state=active&q=ghsa-AAAA-bbbb-cccc", nil, 200), "total", "1")
 	if n := testapi.Value[int](c.api, "SELECT count(*) FROM audit_event WHERE action='alert.verify' AND result='success'"); n != 1 {
 		t.Errorf("%d closings in the audit", n)
 	}
