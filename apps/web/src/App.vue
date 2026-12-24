@@ -33,6 +33,7 @@ function signOut() {
   <header>
     <div class="brand"><strong>Pointer</strong> 資安前線情報站</div>
     <div v-if="session.user" class="row">{{ session.user.name }}
+      <RouterLink to="/security">登入安全</RouterLink>
       <button class="quiet" @click="signOut">登出</button>
     </div>
   </header>

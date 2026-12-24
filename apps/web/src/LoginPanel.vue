@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
-import { useSession } from './session'
+import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { Refusal, useSession } from './session'
 import { useTask } from './useTask'
 
 const session = useSession()
@@ -10,11 +10,24 @@ const name = shallowRef('')
 const password = shallowRef('')
 const code = shallowRef('')
 const challenge = shallowRef(false)
+// The server forgets a verified password after three minutes.
+const patience = 180000
+let deadline = 0
+let timer: ReturnType<typeof setTimeout> | undefined
 async function prepare() {
+  clearTimeout(timer)
   challenge.value = false
+  code.value = ''
   options.value = await session.api('sessions/options')
 }
+function expire() {
+  run(async () => {
+    await prepare()
+    throw Error('驗證已逾時，請重新輸入帳號與密碼。')
+  })
+}
 onMounted(() => run(prepare))
+onUnmounted(() => clearTimeout(timer))
 function login() {
   run(async () => {
     try {
@@ -22,10 +35,14 @@ function login() {
       const result = await session.api<{ mfaRequired: boolean }>(
         challenge.value ? 'sessions/mfa' : 'sessions', 'POST', data, options.value?.csrf,
       )
-      if (result.mfaRequired) challenge.value = true
-      else await session.refresh()
+      if (result.mfaRequired) {
+        challenge.value = true
+        deadline = Date.now() + patience
+        timer = setTimeout(expire, patience)
+      } else await session.refresh()
     } catch (e) {
-      if (!challenge.value) await prepare()
+      // The timer does nothing while a request is under way.
+      if (!challenge.value || e instanceof Refusal && e.code === 'challenge_expired' || Date.now() >= deadline) await prepare()
       throw e
     } finally {
       code.value = password.value = ''
@@ -38,6 +55,7 @@ function login() {
   <section class="login">
     <h1>{{ challenge ? '兩步驟驗證' : '登入情報站' }}</h1>
     <p v-if="error" role="alert">{{ error }}</p>
+    <p v-else-if="session.notice" role="status">{{ session.notice }}</p>
     <form v-if="options" @submit.prevent="login">
       <template v-if="challenge">
         <label>驗證器的六位數代碼<input v-model="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required autofocus /></label>
