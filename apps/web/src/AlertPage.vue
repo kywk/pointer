@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePaged } from './usePaged'
 import { time } from './labels'
@@ -27,6 +27,8 @@ watch(() => route.query, () => {
   load({ q: query.value, state: state.value === 'all' ? '' : state.value, urgency: urgency.value, kind: kind.value,
     mine: read('mine'), pending: read('pending'), service: read('service') })
 }, { immediate: true })
+// "All states" alone hides nothing.
+const filtered = computed(() => ['q', 'urgency', 'kind', 'mine', 'pending', 'service'].some(read) || !['', 'all'].includes(read('state')))
 function search() {
   const filters = { ...route.query, q: query.value, state: state.value === 'active' ? '' : state.value, urgency: urgency.value, kind: kind.value,
     mine: mine.value ? '1' : '', pending: pending.value ? '1' : '' }
@@ -54,7 +56,10 @@ function search() {
     </search>
     <p v-if="route.query.service" class="muted">只顯示指定的服務。<RouterLink to="/alerts">查看全部</RouterLink></p>
     <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆告警</p>
-    <p v-if="page && !page.total">沒有符合的告警。尚未匯入清冊的服務，風險尚未評估。</p>
+    <template v-if="page && !page.total">
+      <p v-if="filtered">沒有符合篩選條件的告警。<RouterLink to="/alerts">清除條件</RouterLink></p>
+      <p v-else>{{ read('state') === 'all' ? '目前沒有任何告警。' : '目前沒有未結案的告警。' }}尚未匯入清冊的服務，風險尚未評估。</p>
+    </template>
     <article v-for="a in items" :key="a.id" class="record">
       <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
       <div class="row tags">
