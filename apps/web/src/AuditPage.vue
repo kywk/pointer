@@ -15,6 +15,11 @@ function load(cursor?: string | null) {
   })
 }
 onMounted(() => load())
+// Repeated denials share one row, stored as denied×count.
+function outcome(result: string) {
+  const [state, more] = result.split('×')
+  return state === 'success' ? '成功' : '拒絕' + (more ? `（另有 ${more} 次）` : '')
+}
 </script>
 
 <template>
@@ -26,7 +31,7 @@ onMounted(() => load())
       <Column field="actor" header="操作者" />
       <Column field="action" header="操作" />
       <Column field="target" header="目標編號" />
-      <Column header="結果"><template #body="{data}">{{ data.result === 'success' ? '成功' : '拒絕' }}</template></Column>
+      <Column header="結果"><template #body="{data}">{{ outcome(data.result) }}</template></Column>
     </DataTable>
     <button v-if="page.nextCursor" class="quiet" :disabled="busy" @click="load(page.nextCursor)">下一頁</button>
   </section>
