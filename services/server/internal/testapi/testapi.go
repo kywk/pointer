@@ -83,6 +83,10 @@ func (s *Server) login(account map[string]any) *Client {
 	c := &Client{Server: s, cookies: map[string]string{}}
 	c.csrf = c.Do("GET", "sessions/options", nil, 200)["csrf"].(string)
 	c.Do("POST", "sessions", map[string]any{"name": account["name"], "password": account["password"]}, 202)
+	// A code of the ending step could arrive too late on a busy host.
+	if left := 30*time.Second - time.Duration(time.Now().UnixNano()%int64(30*time.Second)); left < 2*time.Second {
+		time.Sleep(left)
+	}
 	code, err := totp.GenerateCode(account["totp"].(string), time.Now())
 	if err != nil {
 		s.t.Fatal(err)

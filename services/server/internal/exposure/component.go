@@ -30,7 +30,8 @@ func components(c *identity.Call) (any, error) {
 		where = `w.id IN (SELECT o.software_id FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected')
   JOIN component_occurrence o ON o.id=a.component_id WHERE o.category<>'subject' AND b.service_id IN (SELECT id FROM visible_services($1)))`
 	case c.Has("security_admin"):
-		where = "$1::bigint IS NOT NULL AND EXISTS(SELECT FROM component_occurrence o JOIN build b ON b.revision_id=o.revision_id WHERE o.software_id=w.id AND o.category<>'subject')"
+		// OFFSET keeps one short lookup per name instead of a read of all inventories.
+		where = "$1::bigint IS NOT NULL AND EXISTS(SELECT FROM component_occurrence o JOIN build b ON b.revision_id=o.revision_id WHERE o.software_id=w.id AND o.category<>'subject' OFFSET 0)"
 	}
 	return c.Ordered(`SELECT w.id,row_number() OVER (ORDER BY lower(w.name) COLLATE "C",w.id) AS place FROM software w WHERE ($2='' OR strpos(lower(w.name||' '||w.identity),lower($2))>0) AND `+where,
 		"SELECT "+softwareItem+" FROM software w WHERE w.id=batch.id", c.AccountID, strings.TrimSpace(q.Get("q")))

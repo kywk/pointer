@@ -1,6 +1,10 @@
 services:
   db:
     image: postgres:17-alpine
+    # The defaults of PostgreSQL suit a very small host. See the manual for the
+    # values of a server with 32 GiB.
+    command: [postgres, -c, "shared_buffers=${PG_SHARED_BUFFERS:-1GB}", -c, "effective_cache_size=${PG_CACHE_SIZE:-3GB}", -c, work_mem=16MB, -c, maintenance_work_mem=256MB, -c, random_page_cost=1.1, -c, max_wal_size=4GB]
+    shm_size: 1gb
     environment:
       POSTGRES_DB: ${PGDATABASE:-pointer}
       POSTGRES_USER: ${PGUSER:-pointer}

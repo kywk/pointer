@@ -71,8 +71,8 @@ func overview(c *identity.Call) (any, error) {
 const todo = `WITH mine AS (SELECT a.* FROM alert a WHERE a.closed_at IS NULL AND a.state<>'accepted' AND a.service_id IN (SELECT id FROM visible_services($1)))
  SELECT jsonb_build_object('immediate',(SELECT count(*) FROM mine WHERE urgency='immediate'),'other',(SELECT count(*) FROM mine WHERE urgency<>'immediate'),
   'waiting',(SELECT count(*) FROM mine WHERE state='open' AND (urgency='immediate' OR NOT $2)),'assigned',(SELECT count(*) FROM mine WHERE assignee_id=$1),
-  'items',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY a.urgency<>'immediate',a.state<>'open',a.kev DESC,a.score DESC NULLS LAST,a.opened_at,a.id) AS place,` +
-	alerts.Line + ` AS item FROM mine a` + alerts.LineTables + `WHERE a.urgency='immediate' OR NOT $2 ORDER BY place LIMIT 5) x))`
+  'items',(SELECT coalesce(jsonb_agg(` + alerts.Line + ` ORDER BY a.place),'[]') FROM (SELECT a.*,row_number() OVER (ORDER BY a.urgency<>'immediate',a.state<>'open',a.kev DESC,a.score DESC NULLS LAST,a.opened_at,a.id) AS place
+   FROM mine a WHERE a.urgency='immediate' OR NOT $2 ORDER BY place LIMIT 5) a` + alerts.LineTables + `))`
 
 // The newest inventory of each service that may still run counts.
 const inventory = `WITH mine AS (SELECT s.id,s.name,n.* FROM visible_services($1) s LEFT JOIN LATERAL (SELECT b.name AS build,b.version,r.id AS sbom,r.created_at,
@@ -107,10 +107,10 @@ const expiring = `WITH due AS (SELECT a.* FROM alert a WHERE a.state='accepted' 
 
 const progress = `WITH mine AS (SELECT a.* FROM alert a WHERE a.closed_at IS NULL AND a.service_id IN (SELECT id FROM visible_services($1)))
  SELECT jsonb_build_object('states',(SELECT coalesce(jsonb_object_agg(state,n),'{}') FROM (SELECT state,count(*) AS n FROM mine GROUP BY state) x),
-  'items',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY a.state<>'fixed',a.urgency<>'immediate',a.opened_at,a.id) AS place,` + alerts.Line + `||jsonb_build_object(
+  'items',(SELECT coalesce(jsonb_agg(` + alerts.Line + `||jsonb_build_object(
    'affected',(SELECT coalesce(jsonb_agg(b.name ORDER BY b.id),'[]') FROM alert_version x JOIN build b ON b.id=x.build_id WHERE x.alert_id=a.id AND x.state='affected'),
-   'exited',(SELECT coalesce(jsonb_agg(b.name ORDER BY b.id),'[]') FROM alert_version x JOIN build b ON b.id=x.build_id WHERE x.alert_id=a.id AND x.state='exited')) AS item
-   FROM mine a` + alerts.LineTables + `WHERE a.state IN ('working','fixed') ORDER BY place LIMIT 5) x))`
+   'exited',(SELECT coalesce(jsonb_agg(b.name ORDER BY b.id),'[]') FROM alert_version x JOIN build b ON b.id=x.build_id WHERE x.alert_id=a.id AND x.state='exited')) ORDER BY a.place),'[]')
+   FROM (SELECT a.*,row_number() OVER (ORDER BY a.state<>'fixed',a.urgency<>'immediate',a.opened_at,a.id) AS place FROM mine a WHERE a.state IN ('working','fixed') ORDER BY place LIMIT 5) a` + alerts.LineTables + `))`
 
 const major = `SELECT jsonb_build_object('kind','major','vulnerabilities',(SELECT coalesce(jsonb_agg(` + intelligence.VulnerabilityItem + ` ORDER BY v.major_at DESC,v.id DESC),'[]')
    FROM (SELECT * FROM vulnerability WHERE major_at>now()-interval '7 days' ORDER BY major_at DESC,id DESC LIMIT 5) v),

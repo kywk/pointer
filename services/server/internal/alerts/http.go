@@ -1,7 +1,6 @@
 package alerts
 
 import (
-	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -45,17 +44,15 @@ const Line = `jsonb_build_object('id',a.id,'state',a.state,'urgency',a.urgency,'
 const LineTables = ` JOIN service s ON s.id=a.service_id JOIN vulnerability v ON v.id=a.vulnerability_id LEFT JOIN environment e ON e.id=a.environment_id LEFT JOIN account p ON p.id=a.assignee_id `
 
 func list(c *identity.Call) (any, error) {
-	q := c.Req.URL.Query()
-	mine := ""
-	if q.Get("mine") != "" {
-		mine = fmt.Sprint(c.AccountID)
-	}
-	return c.Newest(`SELECT a.id FROM alert a JOIN vulnerability v ON v.id=a.vulnerability_id WHERE a.service_id IN (SELECT id FROM visible_services($1))
- AND ($2='' OR a.service_id::text=$2) AND ($3='' OR a.state=$3 OR $3='active' AND a.closed_at IS NULL) AND ($4='' OR a.urgency=$4)
- AND ($5='' OR ($5='build')=(a.build_id IS NOT NULL)) AND ($6='' OR a.assignee_id::text=$6)
- AND ($7='' OR EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL))
- AND ($8='' OR v.key=upper($8) OR v.id=(SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$8))`, "SELECT "+item+tables+"WHERE a.id=batch.id",
-		c.AccountID, q.Get("service"), q.Get("state"), q.Get("urgency"), q.Get("kind"), mine, q.Get("pending"), strings.TrimSpace(q.Get("q")))
+	f := c.Filter("SELECT a.id FROM alert a WHERE a.service_id IN (SELECT id FROM visible_services($1))", c.AccountID)
+	f.Add("service", "a.service_id::text=$?")
+	f.Add("state", "(a.state=$? OR $?='active' AND a.closed_at IS NULL)")
+	f.Add("urgency", "a.urgency=$?")
+	f.Add("kind", "($?='build')=(a.build_id IS NOT NULL)")
+	f.Add("mine", "$?::text<>'' AND a.assignee_id=$1")
+	f.Add("pending", "$?::text<>'' AND EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL)")
+	f.Add("q", "a.vulnerability_id IN (SELECT id FROM vulnerability WHERE key=upper($?) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$?)")
+	return c.Newest(f.Query, "SELECT "+item+tables+"WHERE a.id=batch.id", f.Args...)
 }
 
 // caller holds what the present account may do with one alert.

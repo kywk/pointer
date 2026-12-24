@@ -318,6 +318,29 @@ func (c *Call) Ordered(ids, item string, args ...any) (any, error) {
 	return data, err
 }
 
+// Filter is an ids query that grows by the conditions a reader asks for. What
+// nobody asks for costs nothing, so the plain list stays quick.
+type Filter struct {
+	Query string
+	Args  []any
+	c     *Call
+}
+
+func (c *Call) Filter(query string, args ...any) *Filter {
+	return &Filter{Query: query, Args: args, c: c}
+}
+
+// Add applies a static condition when the request has that parameter. $? in
+// the condition stands for its value, which is always text.
+func (f *Filter) Add(name, condition string) {
+	value := strings.TrimSpace(f.c.Req.URL.Query().Get(name))
+	if value == "" {
+		return
+	}
+	f.Args = append(f.Args, value)
+	f.Query += " AND " + strings.ReplaceAll(condition, "$?", fmt.Sprintf("$%d::text", len(f.Args)))
+}
+
 // Newest pages by descending id. The ids query returns authorized rows as (id)
 // and is the only part evaluated beyond the current batch. The item query
 // renders one row of that batch, batch.id. Both are static SQL from handlers.

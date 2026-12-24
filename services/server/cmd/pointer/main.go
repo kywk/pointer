@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pointer/server/internal/ai"
 	"pointer/server/internal/alerts"
@@ -50,7 +51,16 @@ func run() error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	db, err := pgxpool.New(ctx, "connect_timeout=3")
+	config, err := pgxpool.ParseConfig("connect_timeout=3")
+	if err != nil {
+		return errors.New("invalid database configuration")
+	}
+	// The queries are short. Compiling them would take longer than running them.
+	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET jit=off")
+		return err
+	}
+	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return errors.New("invalid database configuration")
 	}

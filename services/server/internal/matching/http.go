@@ -36,14 +36,15 @@ const assessmentTables = ` FROM assessment a JOIN sbom_revision r ON r.id=a.revi
  LEFT JOIN component_occurrence c ON c.id=a.component_id LEFT JOIN vulnerability v ON v.id=a.vulnerability_id `
 
 func assessments(c *identity.Call) (any, error) {
-	q := c.Req.URL.Query()
-	return c.Newest(`SELECT a.id FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL
- LEFT JOIN component_occurrence c ON c.id=a.component_id LEFT JOIN vulnerability v ON v.id=a.vulnerability_id
- WHERE b.service_id IN (SELECT id FROM visible_services($1)) AND ($2='' OR b.service_id::text=$2) AND ($3='' OR a.revision_id::text=$3)
- AND ($4='' OR a.verdict=$4) AND ($5='' OR a.urgency=$5) AND ($6='' OR v.key=upper($6) OR strpos(lower(c.name),lower($6))>0
-  OR v.id=(SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$6))`,
-		"SELECT "+assessmentItem+assessmentTables+"WHERE a.id=batch.id",
-		c.AccountID, q.Get("service"), q.Get("sbom"), q.Get("verdict"), q.Get("urgency"), strings.TrimSpace(q.Get("q")))
+	f := c.Filter(`SELECT a.id FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL
+ WHERE b.service_id IN (SELECT id FROM visible_services($1))`, c.AccountID)
+	f.Add("service", "b.service_id::text=$?")
+	f.Add("sbom", "a.revision_id::text=$?")
+	f.Add("verdict", "a.verdict=$?")
+	f.Add("urgency", "a.urgency=$?")
+	f.Add("q", `(a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=upper($?) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$?))
+  OR strpos(lower((SELECT o.name FROM component_occurrence o WHERE o.id=a.component_id)),lower($?))>0)`)
+	return c.Newest(f.Query, "SELECT "+assessmentItem+assessmentTables+"WHERE a.id=batch.id", f.Args...)
 }
 
 func assessment(c *identity.Call) (any, error) {
