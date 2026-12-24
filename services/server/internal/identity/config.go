@@ -22,7 +22,7 @@ type Server struct {
 	origin, issuer, clientID, clientSecret string
 	ttl                                    time.Duration
 	limit                                  int
-	mfaAll                                 bool
+	mfaAll, loadTiming                     bool
 	dummyHash                              string
 	hashSlots                              chan struct{}
 }
@@ -43,7 +43,7 @@ func New(db *pgxpool.Pool) (*Server, error) {
 	if err != nil {
 		return nil, invalid
 	}
-	s := &Server{db: db, key: aead, origin: os.Getenv("PUBLIC_ORIGIN"), ttl: 8 * time.Hour, limit: 5,
+	s := &Server{db: db, loadTiming: os.Getenv("POINTER_LOAD_TIMING") == "1", key: aead, origin: os.Getenv("PUBLIC_ORIGIN"), ttl: 8 * time.Hour, limit: 5,
 		issuer: os.Getenv("OIDC_ISSUER"), clientID: os.Getenv("OIDC_CLIENT_ID"), clientSecret: os.Getenv("OIDC_CLIENT_SECRET"), hashSlots: make(chan struct{}, 4)}
 	if !validURL(s.origin, true) {
 		return nil, invalid

@@ -55,6 +55,7 @@ type Call struct {
 	cookies   []*http.Cookie
 	location  string
 	wire      *http.ResponseController
+	acquire   time.Duration
 }
 
 // Action answers one request. See Call.execute for its commit rule.
@@ -88,6 +89,9 @@ func (s *Server) route(m *http.ServeMux, method, path, access string, limit int6
 		c := &Call{Context: ctx, Server: s, Req: r.WithContext(ctx), Status: 200, wire: http.NewResponseController(w)}
 		c.Req.Body = http.MaxBytesReader(w, r.Body, limit)
 		body, err := c.execute(access, fn)
+		if s.loadTiming && c.acquire > 0 {
+			w.Header().Set("Server-Timing", fmt.Sprintf("pool;dur=%.3f", float64(c.acquire)/float64(time.Millisecond)))
+		}
 		if err != nil {
 			p := classify(err)
 			platform.Error(w, p.Status, p.Code, p.Message)
@@ -157,7 +161,15 @@ func (c *Call) execute(access string, fn Action) (any, error) {
 	if c.Req.PathValue("id") != "" && c.ID() < 1 {
 		return nil, Missing
 	}
-	tx, err := c.db.Begin(c)
+	// Measure acquisition separately from BEGIN and the transaction itself.
+	start := time.Now()
+	conn, err := c.db.Acquire(c)
+	c.acquire = time.Since(start)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(c)
 	if err != nil {
 		return nil, err
 	}

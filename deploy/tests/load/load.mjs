@@ -52,6 +52,8 @@ function get(agent, cookie, path, timing) {
   return new Promise((resolve, reject) => {
     const call = request({ host: target.hostname, port: target.port, path: '/api/v1/' + path, agent, rejectUnauthorized: false, headers: { Cookie: cookie, Host: target.host } }, res => {
       const [at, elapsed, upstream] = (res.headers['x-load-time'] ?? '').split(' ').map(Number)
+      const pool = /^pool;dur=([0-9.]+)$/.exec(res.headers['server-timing'])
+      if (pool) timing.poolMs = Number(pool[1])
       Object.assign(timing, { proxyAt: at * 1000, proxyMs: elapsed * 1000, upstreamMs: upstream * 1000, headersAt: Date.now() })
       const parts = []
       res.on('data', part => parts.push(part))
@@ -67,6 +69,34 @@ function get(agent, cookie, path, timing) {
     call.end()
   })
 }
+// Diagnostic only. Reorder identical reads without adding them to the
+// reference percentiles. Ten security readers each open four costly lists.
+if (stage === 'queue') {
+  const light = ['notifications', 'services', 'services?q=service-01', 'alerts?state=active', 'articles?limit=20', 'notifications/status']
+  const results = []
+  for (const order of ['after', 'before', 'repeat']) {
+    const agent = new Agent({ keepAlive: true, maxSockets: 50 })
+    try {
+      const rows = await Promise.all(Array.from({ length: 50 }, async (_, i) => {
+        const heavy = i < 40
+        const user = heavy ? i % 10 + 1 : 80 + i * 7
+        const path = heavy ? (i % 2 ? 'components?risk=1' : 'assessments?q=lib42') : light[i % light.length]
+        if ((order === 'before') === heavy) await pause(350)
+        const at = Date.now(), start = performance.now(), timing = {}
+        await get(agent, '__Host-pointer=' + token + '-' + user, path, timing)
+        assert.ok(Number.isFinite(timing.poolMs), 'missing pool timing')
+        return { heavy, path, at, ms: performance.now() - start, ...timing }
+      }))
+      results.push({ order, rows })
+    } finally {
+      agent.destroy()
+    }
+    await pause(2000)
+  }
+  writeFileSync(report, JSON.stringify(results, null, 1))
+  process.exit(0)
+}
+
 const pick = list => list[Math.floor(Math.random() * list.length)]
 const words = ['linux', 'gateway', 'spring', 'overflow kernel', 'sql injection', 'wordpress plugin', 'org.load.common/lib42', 'product637', 'CVE-2020-450001']
 
@@ -90,7 +120,9 @@ async function person(n, until) {
       return await get(agent, cookie, path, timing)
     } finally {
       const route = path.split('?')[0].replace(/\/(?:\d+|CVE-[\d-]+)/g, '/:id')
-      requests.push({ at, ms: performance.now() - start, route, role, ...timing })
+      const ms = performance.now() - start
+      const filters = [...new URLSearchParams(path.split('?')[1]).keys()]
+      requests.push({ at, ms, route, filters, role, ...timing })
     }
   }
   const mine = { alerts: [], vulnerabilities: ['CVE-2025-599990'], services: [] , assessments: [] }
@@ -216,13 +248,16 @@ const result = { version: (await root('status')).version, started: new Date(star
 // Epoch milliseconds in UTC, including all outliers even on a noisy host.
 const slowest = list => [...list].sort((a, b) => b.ms - a.ms).filter((s, i) => i < 100 || s.ms >= 1000)
 Object.assign(result, { slowestRequests: slowest(requests), slowestOperations: slowest(samples), polls, stalls })
+const waits = requests.map(r => r.poolMs).filter(Number.isFinite).sort((a, b) => a - b)
+result.pool = { requests: requests.length, measured: waits.length, p95: quantile(waits, .95), p99: quantile(waits, .99), max: quantile(waits, 1) }
+result.slowestAcquisitions = requests.toSorted((a, b) => b.poolMs - a.poolMs).slice(0, 50)
 writeFileSync(report, JSON.stringify(result, null, 1))
 console.table(result.groups)
 console.table(result.roles)
 const slow = result.names.filter(g => g.p95 > 1000)
 if (slow.length) console.table(slow)
 const p95 = name => result.groups.find(g => g.name === name).p95
-const checks = { 'no failed request': !failures.length, 'lists within 2 s': p95('list') <= 2000, 'home within 3 s': p95('home') <= 3000 && p95('browser') <= 3000,
+const checks = { 'pool timings recorded': waits.length > 0 && waits.length === requests.length, 'no failed request': !failures.length, 'lists within 2 s': p95('list') <= 2000, 'home within 3 s': p95('home') <= 3000 && p95('browser') <= 3000,
   'every expected service and no other': arrived.every(a => a.services === a.reach && a.expected === a.reach && !a.missing && !a.wrong),
   'compared within 5 minutes': arrived.every(a => a.matching_seconds <= 300), 'first delivery within 1 minute': arrived.every(a => !a.unsent && a.first_delivery_seconds <= 60 && !a.undelivered) }
 for (const [name, good] of Object.entries(checks)) console.log(good ? 'PASS' : 'FAIL', name)

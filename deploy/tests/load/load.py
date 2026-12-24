@@ -1,6 +1,6 @@
 """Reference load on one deployment. Run from an isolated copy below ~/workspace/tests/pointer/<task>/<run>/src.
 
-usage: load.py up|run|down   (VERSION names the images, MINUTES and USERS shorten a trial)
+usage: load.py up|run|queue|down   (VERSION names the images, MINUTES and USERS shorten a trial)
 """
 import base64
 import json
@@ -109,7 +109,7 @@ def load():
         watch = subprocess.Popen([*sql, '-f', '-'], env=env, stdin=subprocess.PIPE, stdout=db, text=True)
         watch.stdin.write(r"""
 SELECT json_build_object('at',clock_timestamp(),'activity',(
- SELECT json_agg(a) FROM (
+ SELECT jsonb_agg(a) FROM (
  SELECT backend_type,wait_event_type,wait_event,count(*),min(query_start) AS oldest
  FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND (state='active' OR backend_type='autovacuum worker')
  GROUP BY 1,2,3) a),
@@ -135,8 +135,13 @@ SELECT json_build_object('at',clock_timestamp(),'activity',(
             (evidence / 'load-jobs.txt').write_text(query(f"SELECT kind,state,started_at,finished_at FROM job WHERE finished_at>=to_timestamp({since}) ORDER BY started_at"))
 
 
+def queue():
+    # Run separately, after the reference load or on its own deployment.
+    scenario('queue', report=str(WORK / 'evidence/queue.json'))
+
+
 def down():
     run(*args, 'down', '--timeout', '8')
 
 
-dict(up=up, run=load, down=down)[sys.argv[1]]()
+dict(up=up, run=load, queue=queue, down=down)[sys.argv[1]]()

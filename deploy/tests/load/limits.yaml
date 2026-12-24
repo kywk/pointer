@@ -1,7 +1,10 @@
 # The reference server has eight cores. The load script runs beside them.
 services:
   db: {cpuset: "0-7"}
-  api: {cpuset: "0-7"}
+  api:
+    cpuset: "0-7"
+    environment:
+      POINTER_LOAD_TIMING: "1"
   web:
     cpuset: "0-7"
     volumes:
