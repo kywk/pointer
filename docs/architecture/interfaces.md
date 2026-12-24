@@ -26,6 +26,9 @@
 | T02 | `PUT /admin/accounts/{id}/credentials`、`DELETE /admin/accounts/{id}/lock` | 系統管理者重設他人的登入要素、解除登入鎖定 |
 | T02 | `GET /oidc/start`、`GET /oidc/callback` | 企業登入，驗證回應並映射本機身分及管理者 MFA 要求 |
 | T02 | `/teams`、`/projects`、`/services`、`/services/{id}/grants` | 依權限查詢與管理層級、主要負責團隊及協作範圍 |
+| T02 | `PUT /teams/{id}`、`/projects/{id}`、`/services/{id}`，及各自的 `/state` | 改名、停用與重新啟用。須帶 `version`。仍有相依項目時回 409，`code` 說明原因 |
+| T02 | `POST /projects/{id}/transfer`、`/services/{id}/transfer` | 移轉給另一個團隊 |
+| T02 | `GET /organization/{kind}`、`GET /teams/options` | 可維護的項目（含停用），以及選擇團隊用的編號與名稱 |
 | T02 | `/admin/accounts`、`/admin/credentials`、`/admin/audit` | 管理帳號、輪替與撤銷憑證、查閱授權範圍內稽核資訊。密鑰不回顯 |
 | T02 | `GET /public/references` | 企業成員共用公開資料集連結，不含內部影響 |
 | T02 | `POST /services/{id}/deployment-access` | 獨立 CD 憑證查核服務與環境，不寫入事件。同一憑證一小時內的重複拒絕合併為一筆稽核，結果記為 `denied×次數`，未知呼叫者共用一筆 |
