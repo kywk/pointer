@@ -64,7 +64,7 @@ func derive(reports []report) view {
 		return cmp.Or(a.Observed.Compare(b.Observed), cmp.Compare(a.ID, b.ID))
 	})
 	d := derivation{versions: map[string]version{}, disputed: map[string]map[string]bool{}}
-	out := view{State: partial}
+	var out view
 	var base time.Time
 	for _, r := range reports {
 		if r.Complete {
@@ -103,16 +103,39 @@ func derive(reports []report) view {
 		}
 	}
 	out.Versions = slices.SortedFunc(maps.Values(d.versions), func(a, b version) int { return cmp.Compare(a.Build, b.Build) })
-	for _, code := range slices.Sorted(maps.Keys(d.disputed)) {
-		out.Conflicts = append(out.Conflicts, conflict{code, slices.Sorted(maps.Keys(d.disputed[code]))})
+	out.settle(d.disputed)
+	return out
+}
+
+func (v *view) settle(disputed map[string]map[string]bool) {
+	v.State, v.Conflicts = partial, nil
+	for _, code := range slices.Sorted(maps.Keys(disputed)) {
+		v.Conflicts = append(v.Conflicts, conflict{code, slices.Sorted(maps.Keys(disputed[code]))})
 	}
 	switch {
-	case len(out.Conflicts) > 0:
-		out.State = unconfirmed
-	case out.CompleteAt != nil:
-		out.State = confirmed
+	case len(v.Conflicts) > 0:
+		v.State = unconfirmed
+	case v.CompleteAt != nil:
+		v.State = confirmed
 	}
-	return out
+}
+
+// keep adds the earlier conflicts about builds that were not derived again.
+func (v *view) keep(before []conflict, derived []string) {
+	d := derivation{disputed: map[string]map[string]bool{}}
+	for _, x := range v.Conflicts {
+		for _, build := range x.Builds {
+			d.dispute(x.Code, build)
+		}
+	}
+	for _, x := range before {
+		for _, build := range x.Builds {
+			if !slices.Contains(derived, build) {
+				d.dispute(x.Code, build)
+			}
+		}
+	}
+	v.settle(d.disputed)
 }
 
 func (r report) removes(m member) bool {
