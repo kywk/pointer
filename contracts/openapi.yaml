@@ -661,6 +661,7 @@ paths:
       security: [{Session: []}]
       parameters:
         - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: current, schema: {type: boolean}, description: 只列出目前有效的清冊，即未停用且非歷史補登的建置中最新的一份，可能沒有}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
       responses:
