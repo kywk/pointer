@@ -14,7 +14,7 @@ export type Source = {
   id: number; name: string; kind: string; url: string; redirectHosts: string[]; trust: string; enabled: boolean
   intervalMinutes: number; version: number; overdue: boolean; nextRun: string | null; lastAttempt: string | null
   offline: boolean; importedAt: string | null; collectedAt: string | null; lastSuccess: string | null; coveredFrom: string | null; coveredTo: string | null; failures: number
-  progress: { done: number; total: number } | null; lastRun: Run | null; pendingReview: number | null
+  progress: { done: number; total: number } | null; gap: { from: string; to: string } | null; lastRun: Run | null; pendingReview: number | null
 }
 const session = useSession()
 const { run, busy, error } = useTask()
@@ -73,6 +73,8 @@ const counts = (r: Run) => `新增 ${r.added}、修訂 ${r.revised}、未變 ${r
           <button v-if="(session.admin || session.security) && !s.pendingReview" type="button" class="quiet" @click="editing = { source: s, trust: true }">申請調整等級</button>
         </div>
       </div>
+      <p v-if="s.gap">{{ time(s.gap.from) }} 至 {{ time(s.gap.to) }} 的變更可能漏收。
+        補救步驟：停用來源 → 匯入涵蓋該期間的離線情資包 → 重新啟用。</p>
       <dl class="facts">
         <template v-if="s.offline">
           <div><dt>匯入時間</dt><dd>{{ time(s.importedAt) }}</dd></div>
