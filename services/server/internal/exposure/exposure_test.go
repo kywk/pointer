@@ -210,7 +210,10 @@ func TestComponents(t *testing.T) {
 
 	mine := c.reader.Do("GET", "components", nil, 200)
 	c.is(mine, map[string]string{"total": "3", "items.0.name": "org.example/ledger", "items.0.package": "maven/org.example/ledger", "items.0.services": "2", "items.0.versions": "2", "items.0.confirmed": "1", "items.0.score": "9.1", "items.1.name": "org.example/secret"})
-	c.is(c.reader.Do("GET", "components?risk=1", nil, 200), map[string]string{"total": "1"})
+	c.is(c.reader.Do("GET", "components?risk=1", nil, 200), map[string]string{"total": "1", "items.0.confirmed": "1"})
+	c.is(c.helper.Do("GET", "components?risk=1", nil, 200), map[string]string{"total": "0"})
+	c.is(c.security.Do("GET", "components?risk=1&q=LEDGER", nil, 200), map[string]string{"total": "1", "items.0.services": "3", "items.0.confirmed": "1"})
+	c.is(c.security.Do("GET", "components?risk=1&q=route", nil, 200), map[string]string{"total": "0"})
 	c.is(c.reader.Do("GET", "components?limit=1&cursor=1", nil, 200), map[string]string{"items.0.name": "org.example/secret", "nextCursor": "2"})
 	c.is(c.reader.Do("GET", "components?limit=1&cursor=2", nil, 200), map[string]string{"items.0.name": "org.example/web", "nextCursor": "<nil>"})
 	c.is(c.helper.Do("GET", "components", nil, 200), map[string]string{"total": "2", "items.0.services": "1", "items.0.versions": "1", "items.0.confirmed": "0", "items.1.name": "org.example/route"})

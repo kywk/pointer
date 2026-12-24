@@ -13,11 +13,15 @@ const held = ` FROM component_occurrence o JOIN build b ON b.revision_id=o.revis
 
 const hits = ` JOIN assessment a ON a.component_id=o.id AND a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected')`
 
+// Only the current revision of each visible build can contribute risk.
+const visibleRisk = ` FROM assessment a JOIN build b ON b.revision_id=a.revision_id
+ WHERE a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected') AND a.category<>'subject'
+ AND b.service_id IN (SELECT id FROM visible_services($1))`
+
 const softwareItem = `jsonb_build_object('id',w.id,'name',w.name,'package',CASE WHEN w.identity NOT LIKE 'name/%' THEN w.identity END)||
  (SELECT jsonb_build_object('services',count(DISTINCT b.service_id),'versions',count(DISTINCT o.version),'sample',(array_agg(DISTINCT o.version))[:5])` + held + `)||
  (SELECT jsonb_build_object('confirmed',count(DISTINCT a.vulnerability_id) FILTER (WHERE a.verdict='confirmed'),'suspected',count(DISTINCT a.vulnerability_id) FILTER (WHERE a.verdict='suspected'),
-   'score',max(a.score),'kev',coalesce(bool_or(a.kev),false)) FROM component_occurrence o JOIN build b ON b.revision_id=o.revision_id` + hits + `
-   WHERE o.software_id=w.id AND o.category<>'subject' AND b.service_id IN (SELECT id FROM visible_services($1)))`
+   'score',max(a.score),'kev',coalesce(bool_or(a.kev),false))` + visibleRisk + ` AND a.software_id=w.id)`
 
 // components finds software in the visible services. The security team sees
 // every service, so its search starts from the catalog and stays quick.
@@ -27,8 +31,7 @@ func components(c *identity.Call) (any, error) {
 	where := "w.id IN (" + ids + ")"
 	switch {
 	case q.Get("risk") != "":
-		where = `w.id IN (SELECT o.software_id FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected')
-  JOIN component_occurrence o ON o.id=a.component_id WHERE o.category<>'subject' AND b.service_id IN (SELECT id FROM visible_services($1)))`
+		where = "w.id IN (SELECT a.software_id" + visibleRisk + ")"
 	case c.Has("security_admin"):
 		// OFFSET keeps one short lookup per name instead of a read of all inventories.
 		where = "$1::bigint IS NOT NULL AND EXISTS(SELECT FROM component_occurrence o JOIN build b ON b.revision_id=o.revision_id WHERE o.software_id=w.id AND o.category<>'subject' OFFSET 0)"

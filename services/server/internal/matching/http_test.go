@@ -249,6 +249,9 @@ func TestAssessmentRoutes(t *testing.T) {
 	expect(list, "items.0.verdict", suspected)
 	expect(list, "items.0.disputed", "true")
 	id := testapi.Get(list, "items.0.id")
+	expect(c.reader.Do("GET", "assessments?q=LeDg&verdict=suspected", nil, 200), "items.0.id", id)
+	expect(c.reader.Do("GET", "assessments?q=%25", nil, 200), "total", "0")
+	expect(c.other.Do("GET", "assessments?q=ledger", nil, 200), "total", "0")
 	path := "assessments/" + id
 	item := c.reader.Do("GET", path, nil, 200)
 	expect(item, "sbomId", sbom)

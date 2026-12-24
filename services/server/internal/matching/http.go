@@ -43,7 +43,7 @@ func assessments(c *identity.Call) (any, error) {
 	f.Add("verdict", "a.verdict=$?")
 	f.Add("urgency", "a.urgency=$?")
 	f.Add("q", `(a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=upper($?) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$?))
-  OR strpos(lower((SELECT o.name FROM component_occurrence o WHERE o.id=a.component_id)),lower($?))>0)`)
+  OR strpos(a.component_name_lower,lower($?))>0)`)
 	return c.Newest(f.Query, "SELECT "+assessmentItem+assessmentTables+"WHERE a.id=batch.id", f.Args...)
 }
 
