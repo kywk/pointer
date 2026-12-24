@@ -1,7 +1,7 @@
 # Test fixture only. Provisioned before starting the base stack.
 services:
   independent:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_DB: fixture
       POSTGRES_USER: fixture

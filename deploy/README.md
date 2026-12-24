@@ -1,6 +1,6 @@
 # Pointer 部署與驗證
 
-使用本機 Docker Compose（實測 Engine 29.8.2、Compose 5.5.0），建置階段需能下載公開映像與 npm、Go 模組。兩個映像共用同一個不可重用的 VERSION。建置環境為 Go 1.27.5、Node 24.21.0。Vue 3.5 與 Vite 7 的實際版次以鎖檔為準。資料庫使用 PostgreSQL 17、Flyway 13.13.0。
+使用本機 Docker Compose（實測 Engine 29.8.2、Compose 5.5.0），建置階段需能下載公開映像與 npm、Go 模組。兩個映像共用同一個不可重用的 VERSION。建置環境為 Go 1.27.5、Node 24.21.0。Vue 3.5 與 Vite 7 的實際版次以鎖檔為準。資料庫使用 PostgreSQL 17.12（Alpine 3.25）、Flyway 13.15.0（Alpine）。
 
 ## 在空白環境啟動
 
@@ -52,11 +52,13 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 
 ## 部署前掃描映像
 
-`pointer-server` 只含程式與憑證清單，`pointer-web` 建置時會更新系統套件。PostgreSQL 與 Flyway 使用官方映像，發布後仍可能出現已有修補的漏洞。部署前先取得同標籤的最新映像，再用公司核准的工具掃描。
+`pointer-server` 只含程式與憑證清單，`pointer-web` 建置時會更新系統套件。PostgreSQL 與 Flyway 使用官方映像，發布後仍可能出現已有修補的漏洞。部署與驗收固定使用相同的映像摘要。在已設定部署環境變數的 shell 中，掃描實際要使用的映像。升級時應一併更新 Compose、外部資料庫測試與 check.sh 中的摘要，再重跑驗收。**本候選版仍禁止發布**，剩餘弱點須由使用者或資安團隊裁決，詳見[上線驗收表](../docs/requirements/release.md)。
 
 ```bash
-docker pull postgres:17-alpine
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.77.0 image --severity HIGH,CRITICAL postgres:17-alpine
+docker compose -f deploy/compose.yaml -f deploy/postgres.yaml config --images | sort -u |
+while read -r image; do
+  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.77.0 image --scanners vuln --severity HIGH,CRITICAL "$image"
+done
 ```
 
 ## 首次登入
