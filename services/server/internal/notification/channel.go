@@ -44,6 +44,8 @@ func (t text) subject() string {
 		return "待確認情資預警"
 	case "backup":
 		return "資料庫備份逾期"
+	case "matching":
+		return "風險比對失敗"
 	case "recovery":
 		return "系統已從備份還原"
 	case "test":

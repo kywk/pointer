@@ -1049,7 +1049,7 @@ paths:
       security: [{Session: []}]
       parameters:
         - {in: query, name: unread, schema: {type: string, description: 有值時只列未讀}}
-        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}}
+        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
       responses:
@@ -2095,7 +2095,7 @@ components:
     Project:
       type: object
       additionalProperties: false
-      required: [id, name, teamId, team, services, alerts]
+      required: [id, name, teamId, team, services, alerts, comparison]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2103,6 +2103,7 @@ components:
         team: {$ref: '#/components/schemas/ServiceName'}
         services: {type: integer, minimum: 0, description: 獲授權的服務數，不是專案的全部服務}
         alerts: {$ref: '#/components/schemas/RiskCount'}
+        comparison: {type: string, enum: [missing, pending, failed, done], description: 可查看服務的清冊比對狀態。missing 沒有清冊，pending 比對中，failed 比對失敗且系統會自動重試，done 全部比對完成}
     CreateProject:
       type: object
       additionalProperties: false
@@ -2120,7 +2121,7 @@ components:
     Service:
       type: object
       additionalProperties: false
-      required: [id, name, projectId, ownerId, version, canManage, canWork, canDeploy, project, team, alerts, assessed, running]
+      required: [id, name, projectId, ownerId, version, canManage, canWork, canDeploy, project, team, alerts, assessed, comparison, running]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2133,7 +2134,8 @@ components:
         project: {$ref: '#/components/schemas/ServiceName'}
         team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         alerts: {$ref: '#/components/schemas/RiskCount'}
-        assessed: {type: boolean, description: 至少有一份有效清冊}
+        assessed: {type: boolean, description: 所有有效清冊都已比對完成，等同 comparison 為 done}
+        comparison: {type: string, enum: [missing, pending, failed, done], description: 清冊比對狀態。missing 沒有清冊，pending 比對中，failed 比對失敗且系統會自動重試，done 全部比對完成}
         running: {type: array, items: {type: string}, description: 正式環境可能運行的版本，沒有版本時為建置識別碼。null 表示沒有正式環境的部署紀錄, nullable: true}
     Grant:
       type: object
@@ -2993,7 +2995,7 @@ components:
       required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt, readAt, alerts]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3049,7 +3051,7 @@ components:
       required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3108,7 +3110,7 @@ components:
       required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt, readAt, recipient, alerts, news, digest]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3221,7 +3223,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
@@ -3248,7 +3250,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
@@ -3398,7 +3400,7 @@ components:
       properties:
         role: {type: string, enum: [security, team]}
         alerts: {type: object, required: [immediate, other, waiting, assigned, items], additionalProperties: false, properties: {immediate: {type: integer, minimum: 0}, other: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, assigned: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}}}
-        inventory: {type: object, required: [services, missing, incomplete, assessed, items], additionalProperties: false, properties: {services: {type: integer, minimum: 0}, missing: {type: integer, minimum: 0}, incomplete: {type: integer, minimum: 0}, assessed: {type: boolean, description: 獲授權服務中至少有一份清冊}, items: {type: array, items: {type: object, required: [service, build, version, sbomId, updatedAt, gaps], additionalProperties: false, properties: {service: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, build: {type: string, nullable: true}, version: {type: string, nullable: true}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, updatedAt: {type: string, format: date-time, nullable: true}, gaps: {type: array, items: {type: string}}}}}}}
+        inventory: {type: object, required: [services, missing, incomplete, assessed, comparison, items], additionalProperties: false, properties: {services: {type: integer, minimum: 0}, missing: {type: integer, minimum: 0}, incomplete: {type: integer, minimum: 0}, assessed: {type: boolean, description: 獲授權服務的有效清冊都已比對完成，等同 comparison 為 done}, comparison: {type: string, enum: [missing, pending, failed, done], description: 清冊比對狀態。missing 沒有清冊，pending 比對中，failed 比對失敗且系統會自動重試，done 全部比對完成}, items: {type: array, items: {type: object, required: [service, build, version, sbomId, updatedAt, gaps], additionalProperties: false, properties: {service: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, build: {type: string, nullable: true}, version: {type: string, nullable: true}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, updatedAt: {type: string, format: date-time, nullable: true}, gaps: {type: array, items: {type: string}}}}}}}
         unconfirmed: {type: object, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/Article'}}}}
         sources: {type: object, required: [enabled, failing, overdue, latest, offline, imported, collected], additionalProperties: false, properties: {enabled: {type: integer, minimum: 0}, failing: {type: integer, minimum: 0}, overdue: {type: array, items: {type: object, required: [id, name, lastSuccess, failures], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, lastSuccess: {type: string, format: date-time, nullable: true}, failures: {type: integer, minimum: 0}}}}, latest: {type: string, format: date-time, nullable: true}, offline: {type: integer, minimum: 0}, imported: {type: string, format: date-time, nullable: true}, collected: {type: string, format: date-time, nullable: true}}}
         news: {$ref: '#/components/schemas/OverviewNews'}
@@ -3924,7 +3926,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}

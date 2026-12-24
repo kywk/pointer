@@ -9,11 +9,17 @@ type Deployed = { count: number | null; status: 'running' | 'removal_reported' }
 export type Running = Deployed & { environment: string; production: boolean }
 export type Risk = { confirmed: number; suspected: number; score: number | null; kev: boolean }
 
+// Only done allows the conclusion that no alert means no known risk.
+export type CompareState = 'missing' | 'pending' | 'failed' | 'done'
+export const unassessed: Record<Exclude<CompareState, 'done'>, string> = {
+  missing: '尚未匯入清冊，風險未評估', pending: '清冊比對中，風險尚未評估完成', failed: '比對失敗，風險判定可能不完整',
+}
+
 export type Service = Named & {
   projectId: number; ownerId: number | null; version: number; canManage: boolean; canDeploy: boolean; canWork: boolean
-  project: Named; team: Named | null; alerts: { immediate: number; other: number }; assessed: boolean; running: string[] | null
+  project: Named; team: Named | null; alerts: { immediate: number; other: number }; assessed: boolean; comparison: CompareState; running: string[] | null
 }
-export type Project = Named & { teamId: number; team: Named; services: number; alerts: Service['alerts'] }
+export type Project = Named & { teamId: number; team: Named; services: number; alerts: Service['alerts']; comparison: CompareState }
 
 export type Impact = {
   service: Named; project: Named; team: Named | null; alerts: AlertLine[]; total: number

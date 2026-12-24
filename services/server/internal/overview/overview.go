@@ -77,9 +77,10 @@ const todo = `WITH mine AS (SELECT a.* FROM alert a WHERE a.closed_at IS NULL AN
 // The newest inventory of each service that may still run counts.
 const inventory = `WITH mine AS (SELECT s.id,s.name,n.* FROM visible_services($1) s LEFT JOIN LATERAL (SELECT b.name AS build,b.version,r.id AS sbom,r.created_at,
    (SELECT coalesce(jsonb_agg(x->'category'),'[]') FROM jsonb_array_elements(r.coverage) x WHERE x->>'state'<>'listed') AS gaps
-   FROM build b JOIN sbom_revision r ON r.id=b.revision_id WHERE b.service_id=s.id AND b.retired_at IS NULL AND NOT b.historical ORDER BY r.created_at DESC,r.id DESC LIMIT 1) n ON true)
+   FROM build b JOIN sbom_revision r ON r.id=b.revision_id WHERE b.service_id=s.id AND b.retired_at IS NULL AND NOT b.historical ORDER BY r.created_at DESC,r.id DESC LIMIT 1) n ON true),
+ compared AS MATERIALIZED (SELECT comparison_state(ARRAY(SELECT id FROM mine)) AS state)
  SELECT jsonb_build_object('services',(SELECT count(*) FROM mine),'missing',(SELECT count(*) FROM mine WHERE sbom IS NULL),'incomplete',(SELECT count(*) FROM mine WHERE gaps<>'[]'),
-  'assessed',EXISTS(SELECT FROM build b WHERE b.revision_id IS NOT NULL AND b.service_id IN (SELECT id FROM mine)),
+  'assessed',(SELECT state='done' FROM compared),'comparison',(SELECT state FROM compared),
   'items',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY sbom IS NOT NULL,gaps='[]',created_at,id) AS place,
    jsonb_build_object('service',jsonb_build_object('id',id,'name',name),'build',build,'version',version,'sbomId',sbom,'updatedAt',created_at,'gaps',coalesce(gaps,'[]')) AS item FROM mine ORDER BY place LIMIT 5) x))`
 

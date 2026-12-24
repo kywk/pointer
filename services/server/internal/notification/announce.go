@@ -77,7 +77,7 @@ func Schedule(ctx context.Context, db *pgxpool.Pool) {
 		if platform.Ready(ctx, db) {
 			steps := []step{Announce}
 			if turn%15 == 0 {
-				steps = append(steps, Remind, Digest, Watch, Warn, Backup)
+				steps = append(steps, Remind, Digest, Watch, Warn, Backup, Matching)
 			}
 			for _, s := range steps {
 				if err := Alone(ctx, db, s); err != nil && ctx.Err() == nil {
@@ -307,6 +307,24 @@ func Backup(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	_, err := publish(ctx, tx, message{kind: "backup", occasion: fmt.Sprintf("backup:%d", last), system: true})
+	return err
+}
+
+// Matching tells the system administrators once per outage that comparisons
+// fail. The outage lasts until every reported job has succeeded.
+func Matching(ctx context.Context, tx pgx.Tx) error {
+	var first *int64
+	var known bool
+	if err := tx.QueryRow(ctx, `SELECT min(id) FILTER (WHERE state='failed' AND NOT reported),coalesce(bool_or(reported),false)
+ FROM job WHERE kind='match' AND state IN ('queued','running','failed') AND failures>0`).Scan(&first, &known); err != nil || first == nil {
+		return err
+	}
+	if !known {
+		if _, err := publish(ctx, tx, message{kind: "matching", occasion: fmt.Sprintf("matching:%d", *first), system: true}); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, "UPDATE job SET reported=true WHERE kind='match' AND state='failed' AND NOT reported")
 	return err
 }
 

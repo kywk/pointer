@@ -1,5 +1,6 @@
 import type { Named } from './session'
 import type { AlertLine } from './notification'
+import type { CompareState } from './exposure'
 import type { Score } from './assessment'
 import type { Span } from './spans'
 
@@ -32,7 +33,7 @@ export type Overview = {
   role: 'security' | 'team'
   alerts: { immediate: number; other: number; waiting: number; assigned: number; items: AlertLine[] }
   inventory: {
-    services: number; missing: number; incomplete: number; assessed: boolean
+    services: number; missing: number; incomplete: number; assessed: boolean; comparison: CompareState
     items: { service: Named; build: string | null; version: string | null; sbomId: number | null; updatedAt: string | null; gaps: string[] }[]
   }
   unconfirmed: { total: number; items: Article[] }

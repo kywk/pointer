@@ -25,6 +25,7 @@ export type AssessmentDetail = Assessment & {
   reviews: Review[]; paths: Step[][]; parents: number
 }
 
+export const rematchFailed = '結論已保存，但重新比對失敗，系統會自動重試。'
 export const verdicts: Record<string, string> = {
   confirmed: '確認命中', suspected: '疑似命中', not_affected: '確認不受影響', undetermined: '無法判定',
 }
