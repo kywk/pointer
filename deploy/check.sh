@@ -35,7 +35,12 @@ server_tests() {
   mkdir "$w/docker/unit"
   docker run -d --name "$db" -e POSTGRES_USER=unit -e POSTGRES_PASSWORD="$PGPASSWORD" -p 127.0.0.1::5432 \
     -v "$w/docker/unit:/var/lib/postgresql/data" postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
-  docker run --rm --network "container:$db" -v "$PWD/db/migrations:/flyway/sql:ro" \
+  # The tests have only the rights of the service.
+  export APP_PGUSER=unit-app APP_PGPASSWORD="$(openssl rand -hex 24)"
+  docker run --rm --network "container:$db" -v "$PWD/deploy/roles.sh:/roles.sh:ro" --tmpfs /var/lib/postgresql/data --entrypoint /bin/sh \
+    -e PGHOST=127.0.0.1 -e PGUSER=unit -e PGDATABASE=unit -e PGPASSWORD -e APP_PGUSER -e APP_PGPASSWORD \
+    postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 /roles.sh
+  docker run --rm --network "container:$db" -e FLYWAY_INIT_SQL="SELECT set_config('pointer.app','$APP_PGUSER',false)" -v "$PWD/db/migrations:/flyway/sql:ro" \
     -e FLYWAY_URL=jdbc:postgresql://127.0.0.1:5432/unit -e FLYWAY_USER=unit -e FLYWAY_PASSWORD="$PGPASSWORD" \
     -e FLYWAY_CONNECT_RETRIES=20 flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824 -q migrate
   (cd services/server && go vet ./... &&

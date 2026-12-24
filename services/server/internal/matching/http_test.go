@@ -13,6 +13,7 @@ import (
 	"pointer/server/internal/coordinate"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/inventory"
+	"pointer/server/internal/overview"
 	"pointer/server/internal/platform"
 	"pointer/server/internal/testapi"
 	"pointer/server/internal/testdb"
@@ -30,7 +31,11 @@ type company struct {
 
 func start(t *testing.T) *company {
 	db := testdb.New(t)
-	api := testapi.New(t, db, func(m *http.ServeMux, auth *identity.Server) { inventory.Register(m, auth, 1<<20); Register(m, auth) })
+	api := testapi.New(t, db, func(m *http.ServeMux, auth *identity.Server) {
+		inventory.Register(m, auth, 1<<20)
+		Register(m, auth)
+		overview.Register(m, auth)
+	})
 	pay := api.Root.Create("teams", map[string]any{"name": "付款組"})
 	ship := api.Root.Create("teams", map[string]any{"name": "物流組"})
 	c := &company{T: t, api: api, owner: api.Member("owner", pay, "team_owner"), reader: api.Member("reader", pay, "viewer"),
@@ -249,6 +254,8 @@ func TestAssessmentRoutes(t *testing.T) {
 	expect(list, "items.0.verdict", suspected)
 	expect(list, "items.0.disputed", "true")
 	id := testapi.Get(list, "items.0.id")
+	testdb.Exec(t, c.api.DB, `INSERT INTO vulnerability_alias(alias,vulnerability_id) SELECT 'GHSA-aaaa-bbbb-cccc',id FROM vulnerability WHERE key='CVE-2026-0001'`)
+	expect(c.reader.Do("GET", "assessments?q=ghsa-AAAA-bbbb-cccc", nil, 200), "total", "1")
 	expect(c.reader.Do("GET", "assessments?q=LeDg&verdict=suspected", nil, 200), "items.0.id", id)
 	expect(c.reader.Do("GET", "assessments?q=%25", nil, 200), "total", "0")
 	expect(c.other.Do("GET", "assessments?q=ledger", nil, 200), "total", "0")

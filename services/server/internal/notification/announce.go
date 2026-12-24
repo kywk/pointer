@@ -77,7 +77,7 @@ func Schedule(ctx context.Context, db *pgxpool.Pool) {
 		if platform.Ready(ctx, db) {
 			steps := []step{Announce}
 			if turn%15 == 0 {
-				steps = append(steps, Remind, Digest, Watch, Warn, Backup)
+				steps = append(steps, Remind, Digest, Watch, Warn, Backup, Matching)
 			}
 			for _, s := range steps {
 				if err := Alone(ctx, db, s); err != nil && ctx.Err() == nil {
@@ -183,7 +183,8 @@ func Announce(ctx context.Context, tx pgx.Tx) error {
 			return nil
 		}
 		targets := []int64{audience, security}
-		if audience == security {
+		// A new team is no news for security.
+		if audience == security || event == "transferred" {
 			targets = targets[:1]
 		}
 		for _, target := range targets {
@@ -310,6 +311,24 @@ func Backup(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
+// Matching tells the system administrators once per outage that comparisons
+// fail. The outage lasts until every reported job has succeeded.
+func Matching(ctx context.Context, tx pgx.Tx) error {
+	var first *int64
+	var known bool
+	if err := tx.QueryRow(ctx, `SELECT min(id) FILTER (WHERE state='failed' AND NOT reported),coalesce(bool_or(reported),false)
+ FROM job WHERE kind='match' AND state IN ('queued','running','failed') AND failures>0`).Scan(&first, &known); err != nil || first == nil {
+		return err
+	}
+	if !known {
+		if _, err := publish(ctx, tx, message{kind: "matching", occasion: fmt.Sprintf("matching:%d", *first), system: true}); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, "UPDATE job SET reported=true WHERE kind='match' AND state='failed' AND NOT reported")
+	return err
+}
+
 // alarm tells the system administrators, once an hour, that a channel fails.
 // It stays inside, since the channel that would carry it may be the broken one.
 func alarm(ctx context.Context, tx pgx.Tx, channel string) error {
@@ -394,7 +413,7 @@ func Digest(ctx context.Context, tx pgx.Tx) error {
 // digest reaches every audience with alerts to follow, or all when the period
 // brought major public news. Its content depends on who opens it.
 func digest(ctx context.Context, tx pgx.Tx, kind string, due, since, until time.Time) error {
-	rows, err := tx.Query(ctx, `WITH owned AS (SELECT s.id,service_audience(s.id) AS audience FROM service s),
+	rows, err := tx.Query(ctx, `WITH owned AS (SELECT s.id,service_audience(s.id) AS audience FROM service s WHERE s.disabled_at IS NULL),
  audiences AS (SELECT audience FROM owned UNION SELECT id FROM audience WHERE kind='security'),
  busy AS (SELECT DISTINCT o.audience FROM alert a JOIN owned o ON o.id=a.service_id WHERE a.closed_at IS NULL OR a.closed_at>=$1),
  news AS (SELECT EXISTS(`+headlines+`) AS any)

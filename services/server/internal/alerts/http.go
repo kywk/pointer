@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/identity"
+	"pointer/server/internal/intelligence"
 )
 
 // Register adds the alert endpoints. Lists, totals and details cover only the
@@ -51,7 +53,10 @@ func list(c *identity.Call) (any, error) {
 	f.Add("kind", "($?='build')=(a.build_id IS NOT NULL)")
 	f.Add("mine", "$?::text<>'' AND a.assignee_id=$1")
 	f.Add("pending", "$?::text<>'' AND EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL)")
-	f.Add("q", "a.vulnerability_id IN (SELECT id FROM vulnerability WHERE key=upper($?) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$?)")
+	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
+		f.Args = append(f.Args, intelligence.Names(q))
+		f.Query += fmt.Sprintf(" AND a.vulnerability_id IN (SELECT id FROM vulnerability WHERE key=ANY($%[1]d) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($%[1]d))", len(f.Args))
+	}
 	return c.Newest(f.Query, "SELECT "+item+tables+"WHERE a.id=batch.id", f.Args...)
 }
 

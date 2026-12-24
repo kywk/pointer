@@ -42,8 +42,15 @@ func setup(t *testing.T) (*Collector, *site) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.asked = append(s.asked, r.URL.RequestURI())
-		body, ok := s.files[r.URL.Path]
-		if target, redirect := strings.CutPrefix(body, "redirect "); redirect {
+		body, ok := s.files[r.URL.RequestURI()]
+		if !ok {
+			body, ok = s.files[r.URL.Path]
+		}
+		if part, stall := strings.CutPrefix(body, "stall "); stall {
+			w.Write([]byte(part))
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		} else if target, redirect := strings.CutPrefix(body, "redirect "); redirect {
 			http.Redirect(w, r, target, http.StatusFound)
 		} else if !ok {
 			http.NotFound(w, r)
@@ -204,6 +211,8 @@ func TestNewsRelatesWithoutEvidence(t *testing.T) {
   <description><![CDATA[<p>另見 cve-2026-0002</p><script>fetch('/api/v1/me')</script>]]></description></item>
  <item><title>javascript</title><link>javascript:alert(1)</link></item></channel></rss>`)
 	want(t, c.sync(t, id), "partial 1/0/0/1")
+	// The rejected entry stays visible, but the feed was read.
+	want(t, testdb.Value[string](t, c.db, "SELECT (last_success IS NOT NULL)::text FROM source WHERE id=$1", id), "true")
 	want(t, testdb.Value[string](t, c.db, "SELECT body||' '||kind FROM document_revision r JOIN document d ON d.revision_id=r.id"), "另見 cve-2026-0002 article")
 	want(t, testdb.Value[string](t, c.db, "SELECT string_agg(key,' ' ORDER BY key) FROM document_vulnerability JOIN vulnerability v ON v.id=vulnerability_id"), "CVE-2026-0001 CVE-2026-0002")
 	want(t, testdb.Value[string](t, c.db, "SELECT count(*)::text FROM job WHERE kind='match'"), "0")
@@ -234,6 +243,126 @@ func TestCVEListFollowsTheChangeLog(t *testing.T) {
 	s.asked = nil
 	want(t, c.sync(t, id), "succeeded 1/0/0/0")
 	want(t, strings.Join(s.asked, " "), "/cves/deltaLog.json /cves/2026/0xxx/CVE-2026-0001.json")
+}
+
+func TestStalledSourceTimesOut(t *testing.T) {
+	c, s := setup(t)
+	old := fetchIdle
+	fetchIdle = 200 * time.Millisecond
+	t.Cleanup(func() { fetchIdle = old })
+	for kind, part := range map[string]string{"kev": `{"count":`, "cve": `[{"fetchTime":"2026-12-20T00:00:00Z",`, "osv": "2026-12-20T00:00:00Z,T-1\n2026-1"} {
+		id := c.add(t, kind, s.url()+"/"+kind)
+		testdb.Exec(t, c.db, `UPDATE source SET position='{"through":"2026-12-19T00:00:00Z"}' WHERE id=$1`, id)
+		s.set("/"+kind, "stall "+part)
+		s.set("/osv/modified_id.csv", "stall "+part)
+		began := time.Now()
+		want(t, c.sync(t, id), "failed 0/0/0/0 timeout")
+		if spent := time.Since(began); spent > 5*time.Second {
+			t.Errorf("%s took %s", kind, spent)
+		}
+	}
+	if small, large := fetchTime(recordLimit), fetchTime(archiveLimit); small > 5*time.Minute || large > 3*time.Hour {
+		t.Errorf("downloads may take %s and %s", small, large)
+	}
+}
+
+func TestLostChangeLogHistoryIsNoSuccess(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "cve", s.url()+"/cves/deltaLog.json")
+	log := func(at, cve string) {
+		s.set("/cves/deltaLog.json", fmt.Sprintf(`[{"fetchTime":%q,"new":[{"cveId":%q}],"updated":[]}]`, at, cve))
+		s.set("/cves/2026/0xxx/"+cve+".json", fmt.Sprintf(`{"cveMetadata":{"cveId":%q,"state":"PUBLISHED","dateUpdated":%q},"containers":{"cna":{"title":"t"}}}`, cve, at))
+	}
+	state := func() string {
+		return testdb.Value[string](t, c.db, `SELECT concat_ws(' ',(last_success IS NOT NULL)::text,position#>>'{gap,from}',position#>>'{gap,to}',to_char(covered_to AT TIME ZONE 'UTC','DD')) FROM source WHERE id=$1`, id)
+	}
+	testdb.Exec(t, c.db, `UPDATE source SET position='{"through":"2026-12-01T00:00:00Z"}',covered_to='2026-12-01T00:00:00Z' WHERE id=$1`, id)
+	log("2026-12-10T00:00:00Z", "CVE-2026-0001")
+	want(t, c.sync(t, id), "partial 1/0/0/0 history_gap")
+	want(t, state(), "false 2026-12-01T00:00:00Z 2026-12-10T00:00:00Z 01")
+	// The gap stays although the log reaches back to the last run again.
+	want(t, c.sync(t, id), "partial 0/0/0/0 history_gap")
+	log("2026-12-20T00:00:00Z", "CVE-2026-0002")
+	want(t, c.sync(t, id), "partial 1/0/0/0 history_gap")
+	want(t, state(), "false 2026-12-01T00:00:00Z 2026-12-20T00:00:00Z 01")
+}
+
+func TestDamagedArchiveEntryIsRetried(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "osv", s.url()+"/osv/")
+	s.set("/osv/modified_id.csv", "2026-12-20T00:00:00Z,0\n")
+	s.set("/osv/all.zip", archiveOf(t, osvRecord("0", "2026-12-20T00:00:00Z", high, ""), "{broken", osvRecord("2", "2026-12-20T00:00:00Z", high, "")))
+	want(t, c.sync(t, id), "partial 2/0/0/1")
+	want(t, testdb.Value[string](t, c.db, "SELECT rejected_ids[1] FROM fetch_run"), "1")
+	s.set("/osv/1.json", osvRecord("1", "2026-12-20T00:00:00Z", high, ""))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+	want(t, testdb.Value[string](t, c.db, "SELECT coalesce(position->>'retry','none') FROM source WHERE id=$1", id), "none")
+}
+
+func TestDamagedNVDRecordIsRetried(t *testing.T) {
+	c, s := setup(t)
+	nvdPause = 0
+	id := c.add(t, "nvd", s.url()+"/nvd")
+	good := func(cve string) string {
+		return fmt.Sprintf(`{"cve":{"id":%q,"published":"2026-01-01T00:00:00.000","lastModified":"2026-12-20T00:00:00.000"}}`, cve)
+	}
+	page := func(items ...string) string {
+		return fmt.Sprintf(`{"startIndex":0,"totalResults":%d,"vulnerabilities":[%s]}`, len(items), strings.Join(items, ","))
+	}
+	const damaged = `{"cve":{"id":"CVE-2026-0003","published":7}}`
+	s.set("/nvd", page(`{"cve":{"id":7}}`, good("CVE-2026-0001"), damaged, `{"cve":{"id":8}}`))
+	want(t, c.sync(t, id), "partial 1/0/0/3")
+	want(t, testdb.Value[string](t, c.db, "SELECT array_to_string(rejected_ids,',') FROM fetch_run"), "index 0,CVE-2026-0003,index 3")
+
+	// The second try still fails, the third one finds the repaired record.
+	s.set("/nvd", page())
+	s.set("/nvd?cveId=CVE-2026-0003", page(damaged))
+	want(t, c.sync(t, id), "partial 0/0/0/1")
+	want(t, testdb.Value[string](t, c.db, "SELECT position#>>'{retry,CVE-2026-0003}' FROM source WHERE id=$1", id), "2")
+	s.set("/nvd?cveId=CVE-2026-0003", page(good("CVE-2026-0003")))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+}
+
+func TestReparseCorrectsStoredRecords(t *testing.T) {
+	c, s := setup(t)
+	id := c.add(t, "osv", s.url()+"/osv/")
+	var files []string
+	for i := range batchSize + 5 {
+		files = append(files, osvRecord(fmt.Sprintf("T-%d", i), "2026-12-20T00:00:00Z", high, ""))
+	}
+	s.set("/osv/modified_id.csv", "2026-12-20T00:00:00Z,T-1\n")
+	s.set("/osv/all.zip", archiveOf(t, files...))
+	c.sync(t, id)
+	const facts = "SELECT md5(string_agg(d.external_id||a.otherwise||a.spans::text,',' ORDER BY d.id)) FROM document d LEFT JOIN affected_package a USING(revision_id)"
+	right := testdb.Value[string](t, c.db, facts)
+	news := testdb.Value[string](t, c.db, "SELECT md5(string_agg(noted_at::text||updated_at::text,',' ORDER BY id)) FROM vulnerability")
+	// An older version left other rows for one record of each batch, or none.
+	testdb.Exec(t, c.db, `UPDATE affected_package SET otherwise='unknown' WHERE revision_id=(SELECT revision_id FROM document WHERE external_id='T-0')`)
+	testdb.Exec(t, c.db, `DELETE FROM affected_package WHERE revision_id=(SELECT revision_id FROM document WHERE external_id='T-204')`)
+	testdb.Exec(t, c.db, "DELETE FROM job WHERE kind='match'")
+
+	run := func(want string) {
+		t.Helper()
+		testdb.Exec(t, c.db, "INSERT INTO job(kind,source_id) VALUES('source.reparse',$1)", id)
+		platform.Drain(context.Background(), c.db, platform.Lane{"source.reparse": Reparse})
+		got := testdb.Value[string](t, c.db, "SELECT concat_ws(' ',state,result->>'checked',result->>'changed') FROM job WHERE kind='source.reparse' ORDER BY id DESC LIMIT 1")
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	// A run that stopped after the first batch continues behind it.
+	testdb.Exec(t, c.db, "UPDATE source SET reparse_after=(SELECT id FROM document ORDER BY id OFFSET 199 LIMIT 1)")
+	run("succeeded 5 1")
+	testdb.Exec(t, c.db, "UPDATE source SET reparse_after=0")
+	run("succeeded 205 1")
+	want(t, testdb.Value[string](t, c.db, facts), right)
+	testdb.Exec(t, c.db, "UPDATE source SET reparse_after=0")
+	run("succeeded 205 0")
+	run("succeeded 0 0")
+	want(t, testdb.Value[string](t, c.db, facts), right)
+	want(t, testdb.Value[string](t, c.db, "SELECT count(*)::text FROM job WHERE kind='match'"), "2")
+	want(t, testdb.Value[string](t, c.db, "SELECT count(*)::text FROM document_revision"), "205")
+	want(t, testdb.Value[string](t, c.db, "SELECT md5(string_agg(noted_at::text||updated_at::text,',' ORDER BY id)) FROM vulnerability"), news)
 }
 
 func TestNVDPagesThenModifications(t *testing.T) {

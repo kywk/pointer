@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/identity"
+	"pointer/server/internal/intelligence"
 	"pointer/server/internal/inventory"
 	"pointer/server/internal/platform"
 )
@@ -42,8 +43,11 @@ func assessments(c *identity.Call) (any, error) {
 	f.Add("sbom", "a.revision_id::text=$?")
 	f.Add("verdict", "a.verdict=$?")
 	f.Add("urgency", "a.urgency=$?")
-	f.Add("q", `(a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=upper($?) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$?))
-  OR strpos(a.component_name_lower,lower($?))>0)`)
+	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
+		f.Args = append(f.Args, intelligence.Names(q), q)
+		f.Query += fmt.Sprintf(` AND (a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=ANY($%[1]d) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($%[1]d)))
+  OR strpos(a.component_name_lower,lower($%[2]d::text))>0)`, len(f.Args)-1, len(f.Args))
+	}
 	return c.Newest(f.Query, "SELECT "+assessmentItem+assessmentTables+"WHERE a.id=batch.id", f.Args...)
 }
 
@@ -68,7 +72,7 @@ func assessment(c *identity.Call) (any, error) {
    FROM assessment h WHERE h.component_id=a.component_id AND h.vulnerability_id=a.vulnerability_id),
  'reviews',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',w.id,'conclusion',w.conclusion,'rationale',w.rationale,'reviewedBy',w.reviewed_by,
    'reviewedAt',w.reviewed_at,'applies',w.basis=a.basis) ORDER BY w.id DESC),'[]')
-   FROM assessment_review w WHERE w.vulnerability_id=a.vulnerability_id AND w.service_id=b.service_id AND w.identity=c.identity)),a.component_id`+
+   FROM assessment_review w WHERE w.vulnerability_id IN (SELECT a.vulnerability_id UNION ALL SELECT id FROM vulnerability WHERE merged_into=a.vulnerability_id) AND w.service_id=b.service_id AND w.identity=c.identity)),a.component_id`+
 		assessmentTables+"WHERE a.id=$2 AND b.service_id IN (SELECT id FROM visible_services($1))", c.AccountID, c.ID()).Scan(&item, &component)
 	if err != nil {
 		return nil, err

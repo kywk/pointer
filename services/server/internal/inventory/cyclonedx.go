@@ -36,6 +36,37 @@ type sourceComponent struct {
 	PURL       string            `json:"purl"`
 	CPE        string            `json:"cpe"`
 	Components []sourceComponent `json:"components"`
+	Properties []struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"properties"`
+}
+
+// source reads the source package that Trivy or Syft notes beside a binary
+// package. Trivy splits the version, Syft keeps it whole.
+func (c *sourceComponent) source() (name, version string) {
+	values := map[string]string{}
+	for _, p := range c.Properties {
+		if valid(p.Value) {
+			values[p.Name] = strings.TrimSpace(p.Value)
+		}
+	}
+	const trivy, syft = "aquasecurity:trivy:Src", "syft:metadata:"
+	if name = values[trivy+"Name"]; name != "" {
+		if version = values[trivy+"Version"]; version != "" {
+			if epoch := values[trivy+"Epoch"]; epoch != "" {
+				version = epoch + ":" + version
+			}
+			if release := values[trivy+"Release"]; release != "" {
+				version += "-" + release
+			}
+		}
+		return name, version
+	}
+	if name = values[syft+"source"]; name != "" {
+		return name, values[syft+"sourceVersion"]
+	}
+	return values[syft+"originPackage"], ""
 }
 
 type sourceService struct {
@@ -66,7 +97,7 @@ type component struct {
 	identity, packageKey, productKey    string
 	release, matchVersion               string
 	depth                               int
-	declared                            bool
+	declared, unsourced                 bool
 }
 
 // document is a checked inventory. Edges refer to positions in components.
@@ -196,6 +227,13 @@ func (d *document) add(in *sourceComponent, refs map[string]int) error {
 	if in.PURL != "" {
 		// An unreadable coordinate stays visible but cannot take part in matching.
 		if p, err := coordinate.FromPURL(in.PURL); err == nil {
+			if strings.HasPrefix(p.Key, "deb/") || strings.HasPrefix(p.Key, "apk/") {
+				if !p.Sourced {
+					p = p.From(in.source())
+				}
+				// Advisories name source packages, so a binary name may match nothing.
+				c.unsourced = !p.Sourced
+			}
 			c.packageKey, c.release = p.Key, p.Release
 			if p.Version != "" {
 				c.matchVersion = p.Version
@@ -305,7 +343,7 @@ func runtimeProduct(c *component) bool {
 // measure reports what the file left out. CycloneDX treats a component that is
 // missing from the dependency list as having unknown dependencies.
 func (d *document) measure(rooted, graph, complete bool) {
-	type tally struct{ count, noVersion, noIdentity, noRelease, noDependencies int }
+	type tally struct{ count, noVersion, noIdentity, noRelease, noSource, noDependencies int }
 	tallies := map[string]*tally{}
 	for _, name := range []string{"base_image", "os", "runtime", "direct", "indirect", "unlinked", "subject"} {
 		tallies[name] = &tally{}
@@ -323,6 +361,9 @@ func (d *document) measure(rooted, graph, complete bool) {
 		if c.category == "os" && c.release == "" && c.kind != "operating-system" {
 			t.noRelease++
 		}
+		if c.unsourced {
+			t.noSource++
+		}
 		if !c.declared {
 			t.noDependencies++
 		}
@@ -339,6 +380,7 @@ func (d *document) measure(rooted, graph, complete bool) {
 		note("missing_version", t.noVersion, t.noVersion > 0)
 		note("missing_identity", t.noIdentity, t.noIdentity > 0)
 		note("missing_release", t.noRelease, t.noRelease > 0)
+		note("missing_source_package", t.noSource, t.noSource > 0)
 		switch name {
 		case "direct", "indirect":
 			unlinked := tallies["unlinked"].count

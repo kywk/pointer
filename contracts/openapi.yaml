@@ -84,7 +84,7 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/sessions/mfa:
     post:
-      summary: 提交 TOTP 並建立工作階段
+      summary: 提交 TOTP 並建立工作階段。401 的 code 為 challenge_expired 時須重新輸入帳密
       security: [{Form: []}]
       parameters:
         - {$ref: '#/components/parameters/Origin'}
@@ -140,6 +140,44 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Me'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/me/password:
+    put:
+      summary: 以現有要素變更本人密碼，成功後所有工作階段失效
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePassword'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/me/totp:
+    put:
+      summary: 以現有要素綁定新驗證器，成功後所有工作階段失效
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeTotp'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/public/references:
     get:
@@ -222,6 +260,41 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/accounts/{id}/credentials:
+    put:
+      summary: 系統管理者重設他人的密碼或驗證器，並撤銷其工作階段
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResetAccount'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/accounts/{id}/lock:
+    delete:
+      summary: 系統管理者解除登入失敗造成的鎖定
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
   /api/v1/admin/audit:
     get:
       summary: 系統管理者查閱稽核紀錄，由新到舊
@@ -267,6 +340,77 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/teams/options:
+    get:
+      summary: 團隊負責人與管理者的選單，只含啟用中團隊的編號與名稱
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/teams/{id}:
+    put:
+      summary: 系統管理者為團隊改名，版本不符或名稱重複回 409
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rename'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/teams/{id}/state:
+    put:
+      summary: 系統管理者停用或重新啟用團隊。仍有啟用中的專案或服務時回 409，停用會結束對其他服務的協作
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeState'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/organization/{kind}:
+    get:
+      summary: 可維護的團隊、專案或服務，含停用項目。負責人看到自己團隊的項目，系統管理者看到全部，不含風險資料
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: kind, required: true, schema: {type: string, enum: [teams, projects, services]}}
+        - {in: query, name: state, schema: {type: string, enum: [active, disabled], default: active}}
+        - {in: query, name: q, schema: {type: string}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrganizationPage'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/projects:
     get:
@@ -346,6 +490,65 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Service'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 主要團隊負責人為服務改名，版本不符或名稱重複回 409
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rename'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/transfer:
+    post:
+      summary: 移轉主要團隊，須為來源與目的團隊的負責人，或系統管理者。原團隊不保留協作權，服務自訂的收件設定改為沿用新團隊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Transfer'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/state:
+    put:
+      summary: 停用或重新啟用服務。仍有未結告警或正式環境仍可能有執行中的版本時回 409，重新啟用後補做比對
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeState'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/services/{id}/grants:
     get:
@@ -661,6 +864,7 @@ paths:
       security: [{Session: []}]
       parameters:
         - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: current, schema: {type: boolean}, description: 只列出目前有效的清冊，即未停用且非歷史補登的建置中最新的一份，可能沒有}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
       responses:
@@ -1049,7 +1253,7 @@ paths:
       security: [{Session: []}]
       parameters:
         - {in: query, name: unread, schema: {type: string, description: 有值時只列未讀}}
-        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}}
+        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
       responses:
@@ -1451,6 +1655,65 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Project'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 所屬團隊負責人為專案改名，版本不符或名稱重複回 409
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rename'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/projects/{id}/transfer:
+    post:
+      summary: 移轉所屬團隊，須為來源與目的團隊的負責人，或系統管理者。專案內服務的主要團隊不變
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Transfer'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/projects/{id}/state:
+    put:
+      summary: 停用或重新啟用專案。仍有啟用中的服務時回 409
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeState'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/vulnerabilities/{key}/impact:
     get:
@@ -2016,17 +2279,19 @@ components:
     Me:
       type: object
       additionalProperties: false
-      required: [id, name, roles, memberships, csrf]
+      required: [id, name, roles, memberships, csrf, oidc, totpEnrolled]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
         roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
         memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
         csrf: {type: string}
+        oidc: {type: boolean}
+        totpEnrolled: {type: boolean}
     Account:
       type: object
       additionalProperties: false
-      required: [id, name, email, roles, memberships, enabled, oidc, totpEnrolled, version]
+      required: [id, name, email, roles, memberships, enabled, locked, oidc, totpEnrolled, version]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2034,9 +2299,36 @@ components:
         roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
         memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
         enabled: {type: boolean}
+        locked: {type: boolean, description: 登入失敗過多，暫停登入中}
         oidc: {type: boolean}
         totpEnrolled: {type: boolean}
         version: {type: integer, format: int64, minimum: 1}
+    ChangePassword:
+      type: object
+      description: 已綁定驗證器者另需 code。失敗與登入共用次數限制。
+      additionalProperties: false
+      required: [password, newPassword]
+      properties:
+        password: {type: string, writeOnly: true}
+        code: {type: string, writeOnly: true}
+        newPassword: {type: string, writeOnly: true, minLength: 12}
+    ChangeTotp:
+      type: object
+      description: 已綁定驗證器者另需現有的 code。newCode 由新金鑰產生，證明新驗證器可用。
+      additionalProperties: false
+      required: [password, totp, newCode]
+      properties:
+        password: {type: string, writeOnly: true}
+        code: {type: string, writeOnly: true}
+        totp: {type: string, writeOnly: true, description: 新的 Base32 設定金鑰}
+        newCode: {type: string, writeOnly: true, pattern: '^[0-9]{6}$'}
+    ResetAccount:
+      type: object
+      description: 至少提供一項，未提供者不變。不適用本人與 OIDC 帳號。須有 MFA 的帳號若尚未綁定，必須提供 totp。
+      additionalProperties: false
+      properties:
+        password: {type: string, writeOnly: true, minLength: 12}
+        totp: {type: string, writeOnly: true, description: 新的 Base32 設定金鑰}
     CreateAccount:
       type: object
       description: 本機需密碼，管理者或公司強制 MFA 時另需 Base32 TOTP 設定金鑰。OIDC 僅提供 subject 作為身分對應。
@@ -2085,24 +2377,68 @@ components:
       required: [name]
       properties:
         name: {type: string}
+    Rename:
+      type: object
+      additionalProperties: false
+      required: [version, name]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        name: {type: string, minLength: 1, maxLength: 160}
+    Transfer:
+      type: object
+      additionalProperties: false
+      required: [version, teamId]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        teamId: {type: integer, format: int64, minimum: 1}
+    ChangeState:
+      type: object
+      additionalProperties: false
+      required: [version, enabled]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        enabled: {type: boolean}
+    OrganizationItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, disabledAt, canManage, team, project]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        version: {type: integer, format: int64, minimum: 1}
+        disabledAt: {type: string, format: date-time, nullable: true}
+        canManage: {type: boolean, description: 可以改名、停用與重新啟用。false 時只能由系統管理者移轉}
+        team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        project: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+    OrganizationPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OrganizationItem'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
     Team:
       type: object
       additionalProperties: false
-      required: [id, name]
+      required: [id, name, version]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
+        version: {type: integer, format: int64, minimum: 1}
     Project:
       type: object
       additionalProperties: false
-      required: [id, name, teamId, team, services, alerts]
+      required: [id, name, version, teamId, team, services, alerts, comparison]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
+        version: {type: integer, format: int64, minimum: 1}
         teamId: {type: integer, format: int64, minimum: 1}
         team: {$ref: '#/components/schemas/ServiceName'}
         services: {type: integer, minimum: 0, description: 獲授權的服務數，不是專案的全部服務}
         alerts: {$ref: '#/components/schemas/RiskCount'}
+        comparison: {type: string, enum: [missing, pending, failed, done], description: 可查看服務的清冊比對狀態。missing 沒有清冊，pending 比對中，failed 比對失敗且系統會自動重試，done 全部比對完成}
     CreateProject:
       type: object
       additionalProperties: false
@@ -2120,7 +2456,7 @@ components:
     Service:
       type: object
       additionalProperties: false
-      required: [id, name, projectId, ownerId, version, canManage, canWork, canDeploy, project, team, alerts, assessed, running]
+      required: [id, name, projectId, ownerId, version, canManage, canWork, canDeploy, project, team, alerts, assessed, comparison, running]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2133,7 +2469,8 @@ components:
         project: {$ref: '#/components/schemas/ServiceName'}
         team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         alerts: {$ref: '#/components/schemas/RiskCount'}
-        assessed: {type: boolean, description: 至少有一份有效清冊}
+        assessed: {type: boolean, description: 所有有效清冊都已比對完成，等同 comparison 為 done}
+        comparison: {type: string, enum: [missing, pending, failed, done], description: 清冊比對狀態。missing 沒有清冊，pending 比對中，failed 比對失敗且系統會自動重試，done 全部比對完成}
         running: {type: array, items: {type: string}, description: 正式環境可能運行的版本，沒有版本時為建置識別碼。null 表示沒有正式環境的部署紀錄, nullable: true}
     Grant:
       type: object
@@ -2269,7 +2606,7 @@ components:
       required: [id, kind, state, sourceId, serviceId, attempts, createdAt, startedAt, finishedAt, result, errorCode]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [source.sync, sbom.import, match, ai.digest, bundle.import, retention.clean]}
+        kind: {type: string, enum: [source.sync, source.reparse, sbom.import, match, ai.digest, bundle.import, retention.clean]}
         state: {type: string, enum: [queued, running, succeeded, partial, failed]}
         sourceId: {type: integer, nullable: true}
         serviceId: {type: integer, nullable: true}
@@ -2305,7 +2642,7 @@ components:
     Source:
       type: object
       additionalProperties: false
-      required: [id, name, kind, url, redirectHosts, trust, enabled, intervalMinutes, version, overdue, offline, importedAt, collectedAt, nextRun, lastAttempt, lastSuccess, coveredFrom, coveredTo, failures, progress, lastRun, pendingReview]
+      required: [id, name, kind, url, redirectHosts, trust, enabled, intervalMinutes, version, overdue, offline, importedAt, collectedAt, nextRun, lastAttempt, lastSuccess, coveredFrom, coveredTo, failures, progress, gap, lastRun, pendingReview]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2322,11 +2659,12 @@ components:
         collectedAt: {type: string, format: date-time, nullable: true, description: 連網主機最後一次完整讀取的時間}
         nextRun: {type: string, format: date-time, nullable: true}
         lastAttempt: {type: string, format: date-time, nullable: true}
-        lastSuccess: {type: string, format: date-time, nullable: true}
+        lastSuccess: {type: string, format: date-time, nullable: true, description: 最後一次完整更新的時間；RSS 或 Atom 只要讀到可用項目即更新，拒收數量見 lastRun}
         coveredFrom: {type: string, format: date-time, nullable: true}
         coveredTo: {type: string, format: date-time, nullable: true}
         failures: {type: integer}
         progress: {type: object, nullable: true, required: [done, total], properties: {done: {type: integer}, total: {type: integer}}}
+        gap: {type: object, nullable: true, required: [from, to], description: 變更紀錄已不含這段期間。停用來源並匯入涵蓋此期間的離線情資包後解除, properties: {from: {type: string, format: date-time}, to: {type: string, format: date-time}}}
         lastRun: {nullable: true, allOf: [{$ref: '#/components/schemas/Run'}]}
         pendingReview: {type: integer, nullable: true}
     SourcePage:
@@ -2501,7 +2839,7 @@ components:
         category: {type: string, enum: [base_image, os, runtime, direct, indirect]}
         state: {type: string, enum: [listed, partial, unknown], description: unknown 不可視為安全}
         count: {type: integer}
-        gaps: {type: array, items: {type: object, required: [code], additionalProperties: false, properties: {code: {type: string, enum: [not_listed, no_dependency_graph, missing_version, missing_identity, missing_release, unlinked_components, declared_incomplete, undeclared_dependencies]}, count: {type: integer}}}}
+        gaps: {type: array, items: {type: object, required: [code], additionalProperties: false, properties: {code: {type: string, enum: [not_listed, no_dependency_graph, missing_version, missing_identity, missing_release, missing_source_package, unlinked_components, declared_incomplete, undeclared_dependencies]}, count: {type: integer}}}}
     Build:
       type: object
       additionalProperties: false
@@ -2993,7 +3331,7 @@ components:
       required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt, readAt, alerts]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3049,7 +3387,7 @@ components:
       required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3108,7 +3446,7 @@ components:
       required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt, readAt, recipient, alerts, news, digest]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3221,7 +3559,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
@@ -3248,7 +3586,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
@@ -3398,7 +3736,7 @@ components:
       properties:
         role: {type: string, enum: [security, team]}
         alerts: {type: object, required: [immediate, other, waiting, assigned, items], additionalProperties: false, properties: {immediate: {type: integer, minimum: 0}, other: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, assigned: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}}}
-        inventory: {type: object, required: [services, missing, incomplete, assessed, items], additionalProperties: false, properties: {services: {type: integer, minimum: 0}, missing: {type: integer, minimum: 0}, incomplete: {type: integer, minimum: 0}, assessed: {type: boolean, description: 獲授權服務中至少有一份清冊}, items: {type: array, items: {type: object, required: [service, build, version, sbomId, updatedAt, gaps], additionalProperties: false, properties: {service: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, build: {type: string, nullable: true}, version: {type: string, nullable: true}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, updatedAt: {type: string, format: date-time, nullable: true}, gaps: {type: array, items: {type: string}}}}}}}
+        inventory: {type: object, required: [services, missing, incomplete, assessed, comparison, items], additionalProperties: false, properties: {services: {type: integer, minimum: 0}, missing: {type: integer, minimum: 0}, incomplete: {type: integer, minimum: 0}, assessed: {type: boolean, description: 獲授權服務的有效清冊都已比對完成，等同 comparison 為 done}, comparison: {type: string, enum: [missing, pending, failed, done], description: 清冊比對狀態。missing 沒有清冊，pending 比對中，failed 比對失敗且系統會自動重試，done 全部比對完成}, items: {type: array, items: {type: object, required: [service, build, version, sbomId, updatedAt, gaps], additionalProperties: false, properties: {service: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, build: {type: string, nullable: true}, version: {type: string, nullable: true}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, updatedAt: {type: string, format: date-time, nullable: true}, gaps: {type: array, items: {type: string}}}}}}}
         unconfirmed: {type: object, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/Article'}}}}
         sources: {type: object, required: [enabled, failing, overdue, latest, offline, imported, collected], additionalProperties: false, properties: {enabled: {type: integer, minimum: 0}, failing: {type: integer, minimum: 0}, overdue: {type: array, items: {type: object, required: [id, name, lastSuccess, failures], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, lastSuccess: {type: string, format: date-time, nullable: true}, failures: {type: integer, minimum: 0}}}}, latest: {type: string, format: date-time, nullable: true}, offline: {type: integer, minimum: 0}, imported: {type: string, format: date-time, nullable: true}, collected: {type: string, format: date-time, nullable: true}}}
         news: {$ref: '#/components/schemas/OverviewNews'}
@@ -3924,7 +4262,7 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, matching, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、風險比對失敗、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}

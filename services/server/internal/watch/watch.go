@@ -55,7 +55,6 @@ type input struct {
 }
 
 var name = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{2,99}$`)
-var cve = regexp.MustCompile(`(?i)^CVE-[0-9]{4}-[0-9]{4,19}$`)
 
 // prepare cleans one term and derives how the database looks for it.
 func (t *term) prepare() bool {
@@ -82,9 +81,8 @@ func (t *term) prepare() bool {
 		}
 		t.text = strings.Join(parts, " OR ")
 	case "vulnerability":
-		if cve.MatchString(t.Value) {
-			t.Value = strings.ToUpper(t.Value)
-		}
+		// The stored lists compare names exactly.
+		t.Value = intelligence.Canonical(t.Value)
 		return name.MatchString(t.Value)
 	case "package":
 		key, ok := coordinate.Typed(t.Value)
@@ -140,7 +138,7 @@ func create(c *identity.Call) (any, error) {
 	if in.TeamID != nil {
 		account = nil
 		var owns bool
-		if err := c.Row("SELECT EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=$2 AND role='team_owner')", c.AccountID, in.TeamID).Scan(&owns); err != nil {
+		if err := c.Row("SELECT EXISTS(SELECT FROM membership m JOIN team t ON t.id=m.team_id WHERE m.account_id=$1 AND m.team_id=$2 AND m.role='team_owner' AND t.disabled_at IS NULL)", c.AccountID, in.TeamID).Scan(&owns); err != nil {
 			return nil, err
 		}
 		if !owns {

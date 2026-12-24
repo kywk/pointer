@@ -5,7 +5,7 @@ import type { RecordAccount } from './AccountPage.vue'
 import { useTask } from './useTask'
 
 const { account, teams } = defineProps<{ account: RecordAccount | null; teams: Named[] }>()
-const emit = defineEmits<{ close: []; saved: [] }>()
+const emit = defineEmits<{ close: []; saved: []; reset: [] }>()
 const session = useSession()
 const { busy, run, error } = useTask()
 const roles = shallowRef(account?.roles ?? [])
@@ -26,7 +26,8 @@ function save() {
     const access = {
       email: email.value,
       roles: roles.value,
-      memberships: teams.filter(t => memberships[t.id]).map(t => ({ teamId: t.id, role: memberships[t.id] })),
+      // Disabled teams are not on the form, and their members stay.
+      memberships: Object.entries(memberships).filter(([, role]) => role).map(([id, role]) => ({ teamId: Number(id), role })),
     }
     try {
       if (account) {
@@ -39,6 +40,16 @@ function save() {
         await session.api('admin/accounts', 'POST', { ...access, ...login, name: name.value })
       }
       emit('saved')
+    } finally {
+      password.value = totp.value = ''
+    }
+  })
+}
+function reset() {
+  run(async () => {
+    try {
+      await session.api('admin/accounts/' + account!.id + '/credentials', 'PUT', { password: password.value, totp: totp.value })
+      emit('reset')
     } finally {
       password.value = totp.value = ''
     }
@@ -81,5 +92,13 @@ function save() {
       <div class="row"><button :disabled="busy">儲存帳號</button>
         <button type="button" class="quiet" @click="emit('close')">取消</button></div>
     </form>
+    <form v-if="account && !account.oidc && !self" @submit.prevent="reset">
+      <h3>重設登入要素</h3>
+      <label>新密碼（至少 12 字元，留空不變）<input v-model="password" type="password" minlength="12" autocomplete="new-password" /></label>
+      <label>新的 TOTP 設定金鑰（Base32，留空不變）<input v-model.trim="totp" type="password" autocomplete="off" /></label>
+      <small>重設後，舊的密碼或驗證器與所有工作階段立即失效。請以安全管道交給本人。</small>
+      <div class="row"><button :disabled="busy || !password && !totp">重設</button></div>
+    </form>
+    <p v-else-if="self" class="muted">自己的密碼與驗證器請至「登入安全」變更。</p>
   </section>
 </template>

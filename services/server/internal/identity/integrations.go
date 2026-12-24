@@ -131,13 +131,38 @@ func checkDeployment(c *Call) (any, error) {
 // which commits its audit event.
 func (c *Call) AuthorizeCD(environment string) (credential int64, denied any, err error) {
 	credential, err = c.authorizeCD(c.ID(), environment)
-	if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) {
+	if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) || errors.Is(err, disabled) {
 		if c.actor == "" {
 			c.actor = "anonymous"
 		}
-		return 0, err, c.Audit("cd.access", fmt.Sprint(c.ID()), "denied")
+		return 0, err, c.auditDenial()
 	}
 	return credential, nil, err
+}
+
+// auditDenial keeps repeated denials from filling the audit. Per hour and
+// credential, or all unknown callers together, it keeps the first denial and
+// one row that counts the further ones.
+func (c *Call) auditDenial() error {
+	// Concurrent first denials would otherwise each add a row.
+	if _, err := c.Tx.Exec(c, "SELECT pg_advisory_xact_lock(hashtext('cd.denied:'||$1))", c.actor); err != nil {
+		return err
+	}
+	const recent = ` FROM audit_event WHERE happened_at>now()-interval '1 hour' AND action='cd.access' AND actor=$1 AND result`
+	counted, err := c.Tx.Exec(c, `UPDATE audit_event SET result='denied×'||(substr(result,8)::bigint+1)
+ WHERE id=(SELECT id`+recent+` LIKE 'denied×%' ORDER BY id DESC LIMIT 1)`, c.actor)
+	if err != nil || counted.RowsAffected() > 0 {
+		return err
+	}
+	var first bool
+	if err := c.Row("SELECT NOT EXISTS(SELECT"+recent+"='denied')", c.actor).Scan(&first); err != nil {
+		return err
+	}
+	result := "denied×1"
+	if first {
+		result = "denied"
+	}
+	return c.Audit("cd.access", fmt.Sprint(c.ID()), result)
 }
 
 // The credential is locked through the caller's transaction so that revocation
@@ -170,6 +195,9 @@ func (c *Call) authorizeCD(service int64, environment string) (int64, error) {
 	c.actor = fmt.Sprintf("cd:%d", id)
 	if scope != service || env != environment {
 		return 0, Forbidden
+	}
+	if err = c.ActiveService(service); err != nil {
+		return 0, err
 	}
 	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", id)
 	return id, err

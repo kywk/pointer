@@ -57,7 +57,7 @@ func sources(c *identity.Call) (any, error) {
  'trust',s.trust,'enabled',s.enabled,'intervalMinutes',s.interval_minutes,'version',s.version,'overdue',s.overdue,'offline',s.offline,'importedAt',s.imported_at,'collectedAt',s.collected_at,
  'nextRun',CASE WHEN s.enabled THEN s.next_run END,'lastAttempt',s.last_attempt,'lastSuccess',s.last_success,
  'coveredFrom',s.covered_from,'coveredTo',s.covered_to,'failures',s.failures,
- 'progress',CASE WHEN s.position ? 'total' THEN jsonb_build_object('done',s.position->'index','total',s.position->'total') END,
+ 'progress',CASE WHEN s.position ? 'total' THEN jsonb_build_object('done',s.position->'index','total',s.position->'total') END,'gap',s.position->'gap',
  'lastRun',(SELECT to_jsonb(r) FROM (`+runFields+` WHERE source_id=s.id ORDER BY id DESC LIMIT 1) r),
  'pendingReview',(SELECT id FROM trust_review WHERE source_id=s.id AND state='pending'))
  FROM (`+SourceState+`) s WHERE NOT $1 OR s.overdue`, overdue)

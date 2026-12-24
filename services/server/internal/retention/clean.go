@@ -162,13 +162,14 @@ var steps = []struct {
   AND NOT EXISTS(SELECT FROM public_digest WHERE document_id=d.id)
   AND NOT EXISTS(SELECT FROM document_revision r JOIN digest_source s ON s.revision_id=r.id WHERE r.document_id=d.id) LIMIT $1)
  SELECT remove_articles(array_agg(id)) FROM old`},
-	{func(r *Removed) *int64 { return &r.Audit }, `WITH old AS (DELETE FROM audit_event WHERE id IN (SELECT id FROM audit_event WHERE happened_at<now()-(SELECT audit FROM retention_setting)*interval '1 day' LIMIT $1) RETURNING id)
- SELECT count(*) FROM old`},
+	{func(r *Removed) *int64 { return &r.Audit }, "SELECT remove_audit_events($1)"},
 	// The last run of each source stays, since the source page shows it.
 	{func(r *Removed) *int64 { return &r.Runs }, `WITH old AS (DELETE FROM fetch_run WHERE id IN (SELECT f.id FROM fetch_run f WHERE f.finished_at<now()-(SELECT runs FROM retention_setting)*interval '1 day'
   AND EXISTS(SELECT FROM fetch_run n WHERE n.source_id=f.source_id AND n.id>f.id) LIMIT $1) RETURNING id)
  SELECT count(*) FROM old`},
-	{func(r *Removed) *int64 { return &r.Runs }, `WITH old AS (DELETE FROM job WHERE id IN (SELECT j.id FROM job j WHERE j.kind IN ('match','source.sync','retention.clean') AND j.finished_at<now()-(SELECT runs FROM retention_setting)*interval '1 day'
-  AND j.state NOT IN ('queued','running') AND NOT EXISTS(SELECT FROM fetch_run WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM idempotency WHERE job_id=j.id) LIMIT $1) RETURNING id)
+	// The state of an inventory, a bundle or a summary is that of its job.
+	{func(r *Removed) *int64 { return &r.Runs }, `WITH old AS (DELETE FROM job WHERE id IN (SELECT j.id FROM job j WHERE j.finished_at<now()-(SELECT runs FROM retention_setting)*interval '1 day'
+  AND j.state NOT IN ('queued','running') AND NOT EXISTS(SELECT FROM fetch_run WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM idempotency WHERE job_id=j.id)
+  AND NOT EXISTS(SELECT FROM sbom_revision WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM bundle_import WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM public_digest WHERE job_id=j.id) LIMIT $1) RETURNING id)
  SELECT count(*) FROM old`},
 }

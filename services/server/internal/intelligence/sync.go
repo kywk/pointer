@@ -58,6 +58,14 @@ type position struct {
 	Index   int            `json:"index,omitempty"`
 	Total   int            `json:"total,omitempty"`
 	Retry   map[string]int `json:"retry,omitempty"`
+	Gap     *gap           `json:"gap,omitempty"`
+}
+
+// gap is a time whose changes the source no longer lists. It stays until a
+// bundle that covers it is imported.
+type gap struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
 }
 
 // sink keeps what a run reads. The server writes to its database, and the
@@ -79,6 +87,8 @@ type run struct {
 	from, to time.Time
 	// again asks for another run without waiting for the interval.
 	again bool
+	// usable tells that a feed brought entries, whatever else it rejected.
+	usable bool
 }
 
 // Collector owns the connection settings of all sources.
@@ -103,7 +113,7 @@ func (c *Collector) Schedule(ctx context.Context) {
 	for ctx.Err() == nil {
 		if platform.Ready(ctx, c.db) {
 			_, err := c.db.Exec(ctx, `INSERT INTO job(kind,source_id) SELECT 'source.sync',id FROM source WHERE enabled AND next_run<=now()
- ON CONFLICT (source_id) WHERE kind='source.sync' AND state IN ('queued','running') DO NOTHING`)
+ UNION ALL SELECT 'source.reparse',id FROM source WHERE reparse_after IS NOT NULL ON CONFLICT DO NOTHING`)
 			if err != nil && ctx.Err() == nil {
 				log.Print("source schedule unavailable")
 			}
@@ -145,11 +155,14 @@ func (c *Collector) Sync(ctx context.Context, j *platform.Job) (any, error) {
 		}
 		return nil, failure
 	}
-	state := "succeeded"
+	state, code := "succeeded", ""
 	if len(r.rejected) > 0 {
 		state = "partial"
 	}
-	if err = into.close(ctx, r, state, ""); err != nil {
+	if r.source.Position.Gap != nil {
+		state, code = "partial", errGap.Code
+	}
+	if err = into.close(ctx, r, state, code); err != nil {
 		return nil, err
 	}
 	if state == "partial" {
@@ -180,8 +193,8 @@ type table struct {
 	run int64
 }
 
-// close records the outcome. Only a complete run moves the success time, and a
-// failed attempt never overwrites it.
+// close records the outcome. Only a complete run or a feed with usable entries
+// moves the success time, and a failed attempt never overwrites it.
 func (t *table) close(ctx context.Context, r *run, state, code string) error {
 	return t.job.Write(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE fetch_run SET state=$2,error_code=nullif($3,''),finished_at=now(),rejected=$4,rejected_ids=coalesce($5::text[],'{}') WHERE id=$1`,
@@ -191,8 +204,8 @@ func (t *table) close(ctx context.Context, r *run, state, code string) error {
 		}
 		_, err = tx.Exec(ctx, `UPDATE source SET
   failures=CASE $2 WHEN 'failed' THEN failures+1 ELSE 0 END,
-  last_success=CASE $2 WHEN 'succeeded' THEN now() ELSE last_success END,
-  next_run=CASE WHEN $3 THEN now() ELSE next_run END WHERE id=$1`, r.source.ID, state, r.again && state != "failed")
+  last_success=CASE WHEN $2='succeeded' OR $4 THEN now() ELSE last_success END,
+  next_run=CASE WHEN $3 THEN now() ELSE next_run END WHERE id=$1`, r.source.ID, state, r.again && state != "failed", r.usable && state != "failed")
 		return err
 	})
 }
@@ -219,10 +232,18 @@ func (t *table) save(ctx context.Context, r *run, records []record, next positio
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE source SET position=$2,covered_from=least(covered_from,$3),covered_to=greatest(covered_to,$4) WHERE id=$1`,
-			r.source.ID, next, optional(r.from), optional(r.to))
+			r.source.ID, next, optional(r.from), optional(r.reached(next)))
 		return err
 	})
 	return n, err
+}
+
+// reached is how far the coverage extends without a break.
+func (r *run) reached(next position) time.Time {
+	if next.Gap != nil {
+		return time.Time{}
+	}
+	return r.to
 }
 
 func (t *table) listed(ctx context.Context, r *run) ([]record, error) {
@@ -232,6 +253,18 @@ func (t *table) listed(ctx context.Context, r *run) ([]record, error) {
 func (r *run) reject(id string) {
 	r.tally.Rejected++
 	r.rejected = append(r.rejected, oneLine(id, 200))
+}
+
+// retryable tells whether an error concerns the record and not the source.
+func retryable(err error) bool {
+	return errors.Is(err, errFormat) || errors.Is(err, platform.Failure{Code: "http_404"})
+}
+
+// again counts one more failure of a record and forgets it after the last try.
+func again(retry map[string]int, id string) {
+	if retry[id]++; retry[id] >= retryLimit {
+		delete(retry, id)
+	}
 }
 
 func (r *run) kev(ctx context.Context) error {
@@ -395,6 +428,8 @@ func (r *run) feed(ctx context.Context) error {
 		}
 	}
 	slices.SortStableFunc(records, func(a, b record) int { return a.Published.Compare(b.Published) })
+	// An entry that can never be read must not leave the source overdue.
+	r.usable = len(records) > 0
 	return r.commit(ctx, records, next)
 }
 
@@ -415,13 +450,13 @@ func (r *run) singles(ctx context.Context, changes []change, through time.Time, 
 	if retry == nil {
 		retry = map[string]int{}
 	}
-	var again []change
+	var earlier []change
 	for id := range retry {
 		if !pending[id] {
-			again = append(again, change{id: id})
+			earlier = append(earlier, change{id: id})
 		}
 	}
-	changes = append(again, changes...)
+	changes = append(earlier, changes...)
 	for start := 0; start < len(changes); start += batchSize {
 		part := changes[start:min(start+batchSize, len(changes))]
 		records, failures := make([]record, len(part)), make([]error, len(part))
@@ -451,11 +486,12 @@ func (r *run) singles(ctx context.Context, changes []change, through time.Time, 
 				delete(retry, id)
 				continue
 			}
-			failed++
-			r.reject(id)
-			if retry[id]++; retry[id] >= retryLimit {
-				delete(retry, id)
+			// A record known to be bad says nothing about the source.
+			if retry[id] == 0 || !retryable(err) {
+				failed++
 			}
+			r.reject(id)
+			again(retry, id)
 		}
 		// Many failures mean that the source is down, not that records are bad.
 		if failed > 20 && failed > len(part)/2 {
@@ -495,31 +531,39 @@ func (r *run) cve(ctx context.Context) error {
 	}
 	defer body.Close()
 	d := json.NewDecoder(body)
-	if token, err := d.Token(); err != nil || token != json.Delim('[') {
+	broken := func(err error) error {
+		var failure platform.Failure
+		if errors.As(platform.NetworkError(err), &failure) && failure.Code != "network" {
+			return failure
+		}
+		return errFormat
+	}
+	if token, err := d.Token(); err != nil {
+		return broken(err)
+	} else if token != json.Delim('[') {
 		return errFormat
 	}
 	latest := map[string]time.Time{}
 	through := since
+	var oldest time.Time
+	reached := false
 	for d.More() {
 		var entry struct {
 			FetchTime    string
 			New, Updated []struct{ CVEID string }
 		}
 		if err := d.Decode(&entry); err != nil {
-			var failure platform.Failure
-			if errors.As(platform.NetworkError(err), &failure) && failure.Code != "network" {
-				return failure
-			}
-			return errFormat
+			return broken(err)
 		}
 		at := instant(entry.FetchTime)
 		if at.IsZero() {
 			return errFormat
 		}
 		if !at.After(since) {
+			reached = true
 			break
 		}
-		through = maxTime(through, at)
+		through, oldest = maxTime(through, at), at
 		for _, item := range append(entry.New, entry.Updated...) {
 			if !isCVE(item.CVEID) {
 				return errFormat
@@ -528,6 +572,22 @@ func (r *run) cve(ctx context.Context) error {
 				latest[item.CVEID] = at
 			}
 		}
+	}
+	if !reached {
+		// A cut log looks like a short one until its end is read.
+		if _, err := d.Token(); err != nil {
+			return broken(err)
+		}
+	}
+	if !reached && !r.source.Position.Through.IsZero() {
+		if oldest.IsZero() {
+			return errFormat
+		}
+		missed := gap{since, oldest}
+		if old := r.source.Position.Gap; old != nil {
+			missed.From = old.From
+		}
+		r.source.Position.Gap = &missed
 	}
 	body.Close()
 	changes := make([]change, 0, len(latest))
@@ -553,15 +613,19 @@ func maxTime(a, b time.Time) time.Time {
 // nvd first pages through the whole database across several runs, then asks
 // for modifications since the time that first pass began.
 func (r *run) nvd(ctx context.Context) error {
+	if at := r.source.Position; !at.Through.IsZero() && at.Index == 0 {
+		if err := r.nvdRetries(ctx); err != nil {
+			return err
+		}
+	}
 	for page := range nvdPages {
 		if page > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(nvdPause):
+			if err := pause(ctx); err != nil {
+				return err
 			}
 		}
 		next := r.source.Position
+		next.Retry = maps.Clone(next.Retry)
 		query := url.Values{"resultsPerPage": {"2000"}, "startIndex": {fmt.Sprint(next.Index)}}
 		if next.Started.IsZero() {
 			next.Started = time.Now().UTC()
@@ -574,25 +638,32 @@ func (r *run) nvd(ctx context.Context) error {
 			query.Set("lastModStartDate", next.Through.Format("2006-01-02T15:04:05.000Z"))
 			query.Set("lastModEndDate", end.Format("2006-01-02T15:04:05.000Z"))
 		}
-		raw, err := r.fetcher.read(ctx, &r.source, r.source.URL+"?"+query.Encode(), nil, 256<<20)
+		result, err := r.nvdPage(ctx, query, 256<<20)
 		if err != nil {
 			return err
 		}
-		var result struct {
-			StartIndex, TotalResults int
-			Vulnerabilities          []struct{ CVE json.RawMessage }
-		}
-		if json.Unmarshal(raw, &result) != nil || result.StartIndex != next.Index {
+		if result.StartIndex != next.Index {
 			return errFormat
 		}
 		var records []record
-		for _, item := range result.Vulnerabilities {
+		for i, item := range result.Vulnerabilities {
 			each, err := parseNVD(compactJSON(item.CVE))
 			if err != nil {
-				r.reject(fmt.Sprintf("index %d", next.Index+len(records)))
+				var named struct{ ID string }
+				if json.Unmarshal(item.CVE, &named); !isCVE(named.ID) {
+					// Without a number nothing can ask for the record again.
+					r.reject(fmt.Sprintf("index %d", next.Index+i))
+				} else if !slices.Contains(r.rejected, named.ID) {
+					r.reject(named.ID)
+					if next.Retry == nil {
+						next.Retry = map[string]int{}
+					}
+					next.Retry[named.ID] = 1
+				}
 				continue
 			}
 			records = append(records, each)
+			delete(next.Retry, each.ID)
 			if next.Through.IsZero() && (r.from.IsZero() || each.Published.Before(r.from)) {
 				r.from = each.Published
 			}
@@ -605,7 +676,7 @@ func (r *run) nvd(ctx context.Context) error {
 		}
 		if done {
 			r.to = end
-			next = position{Through: end}
+			next = position{Through: end, Retry: next.Retry}
 		}
 		for part := range slices.Chunk(records, batchSize*2) {
 			if err := r.commit(ctx, part, r.source.Position); err != nil {
@@ -620,6 +691,62 @@ func (r *run) nvd(ctx context.Context) error {
 		}
 	}
 	r.again = true
+	return nil
+}
+
+func pause(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(nvdPause):
+		return nil
+	}
+}
+
+type nvdResult struct {
+	StartIndex, TotalResults int
+	Vulnerabilities          []struct{ CVE json.RawMessage }
+}
+
+func (r *run) nvdPage(ctx context.Context, query url.Values, limit int64) (result nvdResult, err error) {
+	raw, err := r.fetcher.read(ctx, &r.source, r.source.URL+"?"+query.Encode(), nil, limit)
+	if err == nil && json.Unmarshal(raw, &result) != nil {
+		err = errFormat
+	}
+	return result, err
+}
+
+// nvdRetries asks for damaged records by their number, those with the fewest
+// attempts first. The rate limit leaves some of a long list to later runs.
+func (r *run) nvdRetries(ctx context.Context) error {
+	waiting := r.source.Position.Retry
+	ids := slices.SortedFunc(maps.Keys(waiting), func(a, b string) int { return cmp.Or(cmp.Compare(waiting[a], waiting[b]), cmp.Compare(a, b)) })
+	for _, id := range ids[:min(len(ids), nvdPages)] {
+		result, err := r.nvdPage(ctx, url.Values{"cveId": {id}}, recordLimit)
+		if err != nil && !retryable(err) {
+			return err
+		}
+		next := r.source.Position
+		next.Retry = maps.Clone(next.Retry)
+		var records []record
+		if err == nil && len(result.Vulnerabilities) == 1 {
+			if each, err := parseNVD(compactJSON(result.Vulnerabilities[0].CVE)); err == nil && each.ID == id {
+				records = append(records, each)
+			}
+		}
+		if len(records) > 0 {
+			delete(next.Retry, id)
+		} else {
+			r.reject(id)
+			again(next.Retry, id)
+		}
+		if err := r.commit(ctx, records, next); err != nil {
+			return err
+		}
+		if err := pause(ctx); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -640,6 +767,10 @@ func (r *run) osv(ctx context.Context) error {
 		at := instant(stamp)
 		id = path.Base(id)
 		if !ok || at.IsZero() || id == "." || id == "/" {
+			// A lost connection leaves half a line.
+			if err := lines.Err(); err != nil {
+				return platform.NetworkError(err)
+			}
 			return errFormat
 		}
 		through = maxTime(through, at)
@@ -684,6 +815,7 @@ func (r *run) archive(ctx context.Context, address string, through time.Time) er
 	if err != nil {
 		return errFormat
 	}
+	retry := map[string]int{}
 	var records []record
 	for i, entry := range archive.File {
 		if ctx.Err() != nil {
@@ -691,7 +823,10 @@ func (r *run) archive(ctx context.Context, address string, through time.Time) er
 		}
 		each, err := unpack(entry)
 		if err != nil {
-			r.reject(entry.Name)
+			id := strings.TrimSuffix(path.Base(entry.Name), ".json")
+			r.reject(id)
+			retry[id] = r.source.Position.Retry[id]
+			again(retry, id)
 		} else {
 			records = append(records, each)
 			if !each.Published.IsZero() && (r.from.IsZero() || each.Published.Before(r.from)) {
@@ -709,7 +844,7 @@ func (r *run) archive(ctx context.Context, address string, through time.Time) er
 		return errFormat
 	}
 	r.to = through
-	return r.commit(ctx, nil, position{Through: through})
+	return r.commit(ctx, nil, position{Through: through, Retry: retry})
 }
 
 func unpack(entry *zip.File) (record, error) {

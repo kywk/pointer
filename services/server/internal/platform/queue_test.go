@@ -83,6 +83,37 @@ func TestRetryThenGiveUp(t *testing.T) {
 	}
 }
 
+// A long job that moves on between failures is not given up. Without progress
+// the usual limit applies again.
+func TestProgressRestartsAttempts(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	id := enqueue(t, db)
+	run := func(advance bool) {
+		testdb.Exec(t, db, "UPDATE job SET run_at=now()")
+		platform.Drain(ctx, db, lane(func(ctx context.Context, j *platform.Job) (any, error) {
+			if advance {
+				if err := j.Advance(ctx, map[string]int{"after": 1}, func(pgx.Tx) error { return nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return nil, errors.New("interrupted")
+		}))
+	}
+	for range 7 {
+		run(true)
+	}
+	if got := state(t, db, id); got != "queued 1 internal" {
+		t.Error(got)
+	}
+	for range 4 {
+		run(false)
+	}
+	if got := state(t, db, id); got != "failed 5 internal" {
+		t.Error(got)
+	}
+}
+
 // A graceful stop returns the job at once and does not count as an attempt.
 func TestStopReleasesJob(t *testing.T) {
 	db := testdb.New(t)

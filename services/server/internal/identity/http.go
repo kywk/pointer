@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"math"
 	"net/http"
 	"net/mail"
@@ -36,11 +35,16 @@ var (
 	Missing      = Problem{404, "not_found", "找不到項目。"}
 	Conflict     = Problem{409, "conflict", "資料重複或已異動，請重新載入。"}
 	limited      = Problem{429, "limited", "嘗試次數過多，請稍後再試。"}
+	expired      = Problem{401, "challenge_expired", "驗證已逾時，請重新輸入帳號與密碼。"}
+	mismatch     = Problem{422, "credentials", "目前的密碼或驗證碼不正確。"}
+	newCode      = Problem{422, "new_code", "新驗證器的驗證碼不正確，請核對金鑰與時間。"}
+	external     = Problem{422, "external_identity", "企業帳號的密碼與驗證器由身分服務管理。"}
 	unavailable  = Problem{503, "unavailable", "服務暫時無法使用。"}
 )
 
 // Call is one request inside its transaction. Other modules receive it only
-// after the access rule given to Route has been checked.
+// after the access rule given to Route has been checked. A Slow action starts
+// without a transaction and Tx is nil until it calls Transact.
 type Call struct {
 	context.Context
 	*Server
@@ -48,6 +52,7 @@ type Call struct {
 	Req       *http.Request
 	AccountID int64
 	Status    int
+	access    string
 	name      string
 	roles     []string
 	csrf      string
@@ -58,7 +63,7 @@ type Call struct {
 	acquire   time.Duration
 }
 
-// Action answers one request. See Call.execute for its commit rule.
+// Action answers one request. See Call.Transact for its commit rule.
 type Action func(*Call) (any, error)
 
 const bodyLimit = 32 << 10
@@ -67,13 +72,29 @@ const bodyLimit = 32 << 10
 // member, system, security or admin, where admin accepts either company role.
 // Limit bounds the request body in bytes.
 func (s *Server) Route(m *http.ServeMux, method, path, access string, limit int64, fn Action) {
-	s.route(m, method, path, access, limit, 12*time.Second, fn)
+	s.route(m, method, path, access, limit, 12*time.Second, func(c *Call) (any, error) { return c.Transact(fn) })
+}
+
+// slow registers an action that waits for others. It runs after the caller was
+// checked but holds no connection and no lock, so the account can be signed out
+// or disabled meanwhile. Transact checks the caller again before anything is
+// written.
+func (s *Server) slow(m *http.ServeMux, method, path, access string, limit int64, wait time.Duration, fn Action) {
+	s.route(m, method, path, access, limit, wait, func(c *Call) (any, error) {
+		if access != "public" {
+			if _, err := c.Transact(func(*Call) (any, error) { return nil, nil }); err != nil {
+				return nil, err
+			}
+		}
+		return fn(c)
+	})
 }
 
 // Upload registers a POST whose body may be large and arrive slowly. The caller
-// is checked before the body is read.
+// is checked before the body is read. The action reads it without a transaction
+// and then stores the outcome through Transact.
 func (s *Server) Upload(m *http.ServeMux, path, access string, limit int64, wait time.Duration, fn Action) {
-	s.route(m, "POST", path, access, limit, wait, func(c *Call) (any, error) {
+	s.slow(m, "POST", path, access, limit, wait, func(c *Call) (any, error) {
 		// The server closes ordinary requests much earlier. Tests have no connection.
 		if err := errors.Join(c.wire.SetReadDeadline(time.Now().Add(wait)), c.wire.SetWriteDeadline(time.Now().Add(wait+time.Minute))); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return nil, err
@@ -86,14 +107,15 @@ func (s *Server) route(m *http.ServeMux, method, path, access string, limit int6
 	m.HandleFunc(method+" /api/v1/"+path, func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), wait)
 		defer cancel()
-		c := &Call{Context: ctx, Server: s, Req: r.WithContext(ctx), Status: 200, wire: http.NewResponseController(w)}
+		c := &Call{Context: ctx, Server: s, Req: r.WithContext(ctx), Status: 200, access: access, wire: http.NewResponseController(w)}
 		c.Req.Body = http.MaxBytesReader(w, r.Body, limit)
-		body, err := c.execute(access, fn)
+		body, err := c.execute(fn)
 		if s.loadTiming && c.acquire > 0 {
 			w.Header().Set("Server-Timing", fmt.Sprintf("pool;dur=%.3f", float64(c.acquire)/float64(time.Millisecond)))
 		}
 		if err != nil {
 			p := classify(err)
+			platform.Fault(w, err)
 			platform.Error(w, p.Status, p.Code, p.Message)
 			return
 		}
@@ -120,14 +142,18 @@ func (s *Server) Register(m *http.ServeMux) {
 	route("POST", "sessions", "login", login)
 	route("POST", "sessions/mfa", "login", mfa)
 	route("DELETE", "sessions/current", "member", logout)
-	route("GET", "oidc/start", "public", oidcStart)
-	route("GET", "oidc/callback", "public", oidcCallback)
+	s.slow(m, "GET", "oidc/start", "public", bodyLimit, 12*time.Second, oidcStart)
+	s.slow(m, "GET", "oidc/callback", "public", bodyLimit, 12*time.Second, oidcCallback)
 	route("GET", "me", "member", me)
+	route("PUT", "me/password", "member", changePassword)
+	route("PUT", "me/totp", "member", changeTOTP)
 	route("GET", "public/references", "member", references)
 	route("GET", "admin/accounts", "system", accounts)
 	route("POST", "admin/accounts", "system", createAccount)
 	route("PUT", "admin/accounts/{id}", "system", updateAccount)
 	route("DELETE", "admin/accounts/{id}/sessions", "system", forceLogout)
+	route("PUT", "admin/accounts/{id}/credentials", "system", resetAccount)
+	route("DELETE", "admin/accounts/{id}/lock", "system", unlock)
 	route("GET", "admin/audit", "system", auditLog)
 	route("GET", "teams", "member", teams)
 	route("POST", "teams", "system", createTeam)
@@ -147,24 +173,29 @@ func (s *Server) Register(m *http.ServeMux) {
 	route("GET", "jobs/{id}", "member", job)
 }
 
-// A returned error rolls back. Returning a Problem as the response commits
-// an intentional denial, e.g. a failed login attempt or a CD audit event.
-func (c *Call) execute(access string, fn Action) (any, error) {
-	if c.Req.Method != http.MethodGet && c.Req.Method != http.MethodHead && access != "cd" {
+func (c *Call) execute(fn Action) (any, error) {
+	if c.Req.Method != http.MethodGet && c.Req.Method != http.MethodHead && c.access != "cd" {
 		if c.Req.Header.Get("Origin") != c.origin {
 			return nil, Forbidden
 		}
-		if access == "login" && !c.validCSRF(c.cookie(formCookie)) {
+		if c.access == "login" && !c.validCSRF(c.cookie(formCookie)) {
 			return nil, Forbidden
 		}
 	}
 	if c.Req.PathValue("id") != "" && c.ID() < 1 {
 		return nil, Missing
 	}
+	return fn(c)
+}
+
+// Transact checks the caller and runs fn in one transaction. A returned error
+// rolls back. Returning a Problem as the response commits an intentional
+// denial, e.g. a failed login attempt or a CD audit event.
+func (c *Call) Transact(fn Action) (any, error) {
 	// Measure acquisition separately from BEGIN and the transaction itself.
 	start := time.Now()
 	conn, err := c.db.Acquire(c)
-	c.acquire = time.Since(start)
+	c.acquire += time.Since(start)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +206,8 @@ func (c *Call) execute(access string, fn Action) (any, error) {
 	}
 	defer tx.Rollback(c)
 	c.Tx = tx
-	switch access {
+	defer func() { c.Tx = nil }()
+	switch access := c.access; access {
 	case "public", "login", "cd":
 	case "member", "system", "security", "admin":
 		if err := c.authenticate(); err != nil {
@@ -214,12 +246,7 @@ func classify(err error) Problem {
 			return Invalid
 		}
 	}
-	// The caller learns nothing about the cause. The log keeps a value-free hint.
-	code := "none"
-	if dbErr != nil {
-		code = dbErr.Code
-	}
-	log.Printf("request failed type=%T sqlstate=%s", errors.Unwrap(err), code)
+	// The caller learns nothing about the cause.
 	return unavailable
 }
 

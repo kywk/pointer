@@ -115,8 +115,9 @@ assert.equal(detail.evidence[0].document.trust, 'A')
 assert.equal(detail.sbomId, imports['1.4'].sbomId)
 assert.deepEqual(detail.paths.map(p => p.at(-1).name).sort(), ['org.example/report-kit', 'org.example/web-kit'])
 const [quoted] = (await known(second)).filter(a => spell(a).startsWith('03 1.4'))
-const quotes = (await reader('assessments/' + quoted.id)).evidence.filter(e => e.role === 'affected')
-assert.deepEqual(quotes.map(e => [e.document.trust, e.document.origins]), [['A', [vendor[0].url]], ['B', [vendor[0].url]]])
+// The relay of the same advisory is listed, but it is no second piece of evidence.
+const quotes = (await reader('assessments/' + quoted.id)).evidence.filter(e => ['affected', 'relay'].includes(e.role))
+assert.deepEqual(quotes.map(e => [e.role, e.document.trust, e.document.origins]), [['affected', 'A', [vendor[0].url]], ['relay', 'B', [vendor[0].url]]])
 console.log('Advisory first and inventory first agree, score boundaries, KEV, missing version, dispute and same name OK')
 
 const ids = async id => Object.fromEntries((await known(id)).map(a => [a.id, spell(a)]))

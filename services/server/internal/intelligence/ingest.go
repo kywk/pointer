@@ -137,11 +137,7 @@ func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, chan
 	batch = &pgx.Batch{}
 	for i, r := range changed {
 		batch.Queue("UPDATE document SET revision_id=$2 WHERE id=$1", documents[i], revisions[i])
-		if len(r.Affected) > 0 {
-			batch.Queue(`INSERT INTO affected_package(revision_id,package_key,name,release,otherwise,conditional,spans)
-   SELECT $1,key,name,release,otherwise,conditional,coalesce(spans,'[]')
-   FROM jsonb_to_recordset($2) AS a(key text,name text,release text,otherwise text,conditional boolean,spans jsonb)`, revisions[i], r.Affected)
-		}
+		queueAffected(batch, revisions[i], r.Affected)
 		if len(r.Scores) > 0 {
 			batch.Queue(`INSERT INTO score_revision(revision_id,package_key,origin,cvss,vector,base)
    SELECT $1,nullif(key,''),origin,cvss,vector,base
@@ -149,6 +145,14 @@ func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, chan
 		}
 	}
 	return documents, tx.SendBatch(ctx, batch).Close()
+}
+
+func queueAffected(batch *pgx.Batch, revision int64, list []affected) {
+	if len(list) > 0 {
+		batch.Queue(`INSERT INTO affected_package(revision_id,package_key,name,release,otherwise,conditional,spans)
+  SELECT $1,key,name,release,otherwise,conditional,coalesce(nullif(spans,'null'),'[]')
+  FROM jsonb_to_recordset($2) AS a(key text,name text,release text,otherwise text,conditional boolean,spans jsonb)`, revision, list)
+	}
 }
 
 func (r record) document() bundle.Document {
@@ -265,7 +269,7 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
   SELECT document_id,$2 FROM document_vulnerability WHERE vulnerability_id=$1 ON CONFLICT DO NOTHING`, old, target)
 		links.Queue("DELETE FROM document_vulnerability WHERE vulnerability_id=$1", old)
 		links.Queue("UPDATE vulnerability_alias SET vulnerability_id=$2 WHERE vulnerability_id=$1", old, target)
-		links.Queue("UPDATE vulnerability SET merged_into=$2 WHERE id=$1", old, target)
+		links.Queue("UPDATE vulnerability SET merged_into=$2 WHERE id=$1 OR merged_into=$1", old, target)
 	}
 	for name := range aliases {
 		links.Queue(`INSERT INTO vulnerability_alias(alias,vulnerability_id) VALUES($1,$2)
@@ -291,8 +295,9 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 		delete(news, id)
 	}
 	evidence, mentioned = slices.Sorted(maps.Keys(touched)), slices.Collect(maps.Keys(news))
-	// Lock in id order before changing anything, as matching does.
-	if _, err = tx.Exec(ctx, "SELECT FROM vulnerability WHERE id=ANY($1) OR id=ANY($2) ORDER BY id FOR NO KEY UPDATE", evidence, mentioned); err != nil {
+	// Lock in id order before changing anything, as matching does. Names merged
+	// earlier may have to follow to a new target.
+	if _, err = tx.Exec(ctx, "SELECT FROM vulnerability WHERE id=ANY($1) OR id=ANY($2) OR merged_into=ANY($1) ORDER BY id FOR NO KEY UPDATE", evidence, mentioned); err != nil {
 		return nil, nil, err
 	}
 	if _, err = tx.Exec(ctx, "UPDATE vulnerability SET version=version+1 WHERE id=ANY($1)", evidence); err != nil {

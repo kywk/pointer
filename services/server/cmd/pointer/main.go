@@ -41,12 +41,17 @@ func main() {
 }
 
 func run() error {
-	const usage = "usage: pointer all|api|worker|bootstrap|recover [--stopped-at TIME]"
+	const usage = "usage: pointer all|api|worker|bootstrap|reset-account|health|recover [--stopped-at TIME]"
 	if len(os.Args) < 2 {
 		return errors.New(usage)
 	}
 	mode := os.Args[1]
-	if !slices.Contains([]string{"all", "api", "worker", "bootstrap", "recover"}, mode) || mode != "recover" && len(os.Args) != 2 {
+	// The image has no shell, so the program probes itself. A worker serves
+	// no HTTP and must not be given this check.
+	if mode == "health" && len(os.Args) == 2 {
+		return alive("http://127.0.0.1:8080/health/live")
+	}
+	if !slices.Contains([]string{"all", "api", "worker", "bootstrap", "reset-account", "recover"}, mode) || mode != "recover" && len(os.Args) != 2 {
 		return errors.New(usage)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -72,6 +77,16 @@ func run() error {
 	if mode == "bootstrap" {
 		if err := auth.Bootstrap(ctx, os.Stdin); err != nil {
 			return errors.New("bootstrap failed: check enrollment, migration and existing accounts")
+		}
+		return nil
+	}
+	if mode == "reset-account" {
+		// The cause may carry input, so only a known code is shown.
+		if err := auth.Rescue(ctx, os.Stdin); err != nil {
+			if p, ok := errors.AsType[identity.Problem](err); ok {
+				return errors.New("reset-account failed: " + p.Code)
+			}
+			return errors.New("reset-account failed: check database and migration")
 		}
 		return nil
 	}
@@ -106,6 +121,7 @@ func run() error {
 		}
 		wg.Go(func() { collector.Schedule(ctx) })
 		wg.Go(func() { alerts.Schedule(ctx, db) })
+		wg.Go(func() { matching.Schedule(ctx, db) })
 		wg.Go(func() { notification.Schedule(ctx, db) })
 		wg.Go(func() { notification.FollowAll(ctx, db) })
 		wg.Go(func() { sender.Consume(ctx) })
@@ -122,7 +138,10 @@ func run() error {
 		wg.Go(func() { platform.Consume(ctx, db, write, write) })
 		wg.Go(func() { assistant.Schedule(ctx) })
 		wg.Go(func() { retention.Schedule(ctx, db) })
-		wg.Go(func() { platform.Consume(ctx, db, platform.Lane{"retention.clean": retention.Clean}) })
+		// Neither of these is urgent, so they share a lane.
+		wg.Go(func() {
+			platform.Consume(ctx, db, platform.Lane{"retention.clean": retention.Clean, "source.reparse": intelligence.Reparse})
+		})
 	}
 	if mode != "api" {
 		wg.Go(func() { platform.Work(ctx, db, version) })
@@ -132,6 +151,7 @@ func run() error {
 	if mode != "worker" {
 		mux := platform.Routes(db, version)
 		auth.Register(mux)
+		identity.RegisterOrganization(mux, auth)
 		intelligence.Register(mux, auth)
 		intelligence.RegisterImports(mux, auth, bundles)
 		inventory.Register(mux, auth, limit)
@@ -146,7 +166,7 @@ func run() error {
 		retention.Register(mux, auth)
 		recovery.Register(mux, auth)
 		notification.RegisterRecovery(mux, auth)
-		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		srv := &http.Server{Addr: ":8080", Handler: platform.Observe(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)
 			if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
@@ -164,6 +184,18 @@ func run() error {
 	}
 	wg.Wait()
 	return serveErr
+}
+
+func alive(url string) error {
+	res, err := (&http.Client{Timeout: 3 * time.Second}).Get(url)
+	if err != nil {
+		return errors.New("not live")
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return errors.New("not live")
+	}
+	return nil
 }
 
 // restored prepares a restored copy for service and prints what became of its

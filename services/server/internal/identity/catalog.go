@@ -16,8 +16,8 @@ func references(c *Call) (any, error) {
 }
 
 func teams(c *Call) (any, error) {
-	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name) FROM team t
- WHERE $2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=t.id)`, c.AccountID, c.Has("system_admin") || c.Has("security_admin"))
+	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name,'version',version) FROM team t
+ WHERE disabled_at IS NULL AND ($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=t.id))`, c.AccountID, c.Has("system_admin") || c.Has("security_admin"))
 }
 func createTeam(c *Call) (any, error) {
 	var in struct{ Name string }
@@ -45,14 +45,15 @@ func project(c *Call) (any, error) {
 	return data, err
 }
 
-// A team that helps with one service sees its project too, but only that
+// A team that owns or helps with one service sees its project too, but only that
 // service in it. The figures follow the same rule.
-const visibleProject = `($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=p.team_id)
- OR EXISTS(SELECT FROM service s JOIN service_grant g ON g.service_id=s.id JOIN membership m ON m.team_id=g.team_id WHERE s.project_id=p.id AND m.account_id=$1))`
+const visibleProject = `p.disabled_at IS NULL AND ($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=p.team_id)
+ OR p.id IN (SELECT project_id FROM visible_services($1)))`
 
-const projectItem = `jsonb_build_object('id',p.id,'name',p.name,'teamId',p.team_id,'team',jsonb_build_object('id',t.id,'name',t.name),
+const projectItem = `jsonb_build_object('id',p.id,'name',p.name,'version',p.version,'teamId',p.team_id,'team',jsonb_build_object('id',t.id,'name',t.name),
  'services',(SELECT count(*) FROM visible_services($1) s WHERE s.project_id=p.id),
- 'alerts',(SELECT ` + alertCounts + ` FROM alert a JOIN visible_services($1) s ON s.id=a.service_id WHERE s.project_id=p.id AND a.closed_at IS NULL))`
+ 'alerts',(SELECT ` + alertCounts + ` FROM alert a JOIN visible_services($1) s ON s.id=a.service_id WHERE s.project_id=p.id AND a.closed_at IS NULL),
+ 'comparison',comparison_state(ARRAY(SELECT s.id FROM visible_services($1) s WHERE s.project_id=p.id)))`
 
 const alertCounts = `jsonb_build_object('immediate',count(*) FILTER (WHERE a.urgency='immediate'),'other',count(*) FILTER (WHERE a.urgency<>'immediate'))`
 
@@ -68,7 +69,7 @@ func (c *Call) owner(team int64) error {
 	if role != "team_owner" {
 		return Forbidden
 	}
-	return nil
+	return c.active("team", team)
 }
 func createProject(c *Call) (any, error) {
 	var in struct {
@@ -108,6 +109,9 @@ func createService(c *Call) (any, error) {
 	if err := c.owner(teamID); err != nil {
 		return nil, err
 	}
+	if err := c.active("project", in.ProjectID); err != nil {
+		return nil, err
+	}
 	if err := c.Row("INSERT INTO service(name,project_id,owner_id) VALUES($1,$2,$3) RETURNING id", in.Name, in.ProjectID, teamID).Scan(&id); err != nil {
 		return nil, err
 	}
@@ -115,15 +119,16 @@ func createService(c *Call) (any, error) {
 }
 
 // Running lists what production may still execute. Null means that nobody ever
-// reported a production environment. Without an inventory, no alert is no proof.
+// reported a production environment. Without a comparison, no alert is no proof.
 const serviceItem = `jsonb_build_object('id',s.id,'name',s.name,'projectId',s.project_id,
  'ownerId',s.owner_id,'version',s.version,'canManage',s.can_manage,'canDeploy',s.can_deploy,'canWork',s.can_work,
  'project',jsonb_build_object('id',p.id,'name',p.name),'team',CASE WHEN t.id IS NOT NULL THEN jsonb_build_object('id',t.id,'name',t.name) END,
  'alerts',(SELECT ` + alertCounts + ` FROM alert a WHERE a.service_id=s.id AND a.closed_at IS NULL),
- 'assessed',EXISTS(SELECT FROM build WHERE service_id=s.id AND revision_id IS NOT NULL),
+ 'assessed',c.comparison='done','comparison',c.comparison,
  'running',(SELECT coalesce(jsonb_agg(DISTINCT coalesce(b.version,d.build_name)) FILTER (WHERE d.build_name IS NOT NULL),'[]') FROM environment e LEFT JOIN deployed_version d ON d.environment_id=e.id
    LEFT JOIN build b ON b.service_id=s.id AND b.name=d.build_name WHERE e.service_id=s.id AND e.production HAVING count(*)>0))`
-const serviceTables = ` FROM visible_services($1) s JOIN project p ON p.id=s.project_id LEFT JOIN team t ON t.id=s.owner_id `
+const serviceTables = ` FROM visible_services($1) s JOIN project p ON p.id=s.project_id LEFT JOIN team t ON t.id=s.owner_id
+ CROSS JOIN LATERAL (SELECT comparison_state(ARRAY[s.id]) AS comparison) c `
 
 func services(c *Call) (any, error) {
 	q := c.Req.URL.Query()
@@ -164,6 +169,13 @@ func setGrants(c *Call) (any, error) {
 		return nil, err
 	}
 	if in.TeamIDs == nil || in.Version <= 0 {
+		return nil, Invalid
+	}
+	var known int
+	if err := c.Row("SELECT count(*) FROM (SELECT FROM team WHERE id=ANY($1) AND disabled_at IS NULL ORDER BY id FOR KEY SHARE) t", in.TeamIDs).Scan(&known); err != nil {
+		return nil, err
+	}
+	if known != len(in.TeamIDs) {
 		return nil, Invalid
 	}
 	var owner int64

@@ -52,13 +52,13 @@ func vulnerabilities(c *identity.Call) (any, error) {
 	query, args := "SELECT v.id,v.noted_at FROM vulnerability v WHERE v.noted_at IS NOT NULL", []any{}
 	switch {
 	case isCVE(text):
-		args = append(args, strings.ToUpper(text))
-		query += " AND v.id IN (SELECT id FROM vulnerability WHERE key=$1 UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$1)"
+		args = append(args, Names(text))
+		query += " AND v.id IN (SELECT id FROM vulnerability WHERE key=ANY($1) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($1))"
 	case text != "":
 		// Many advisories name the product only among the affected packages.
 		key, _ := coordinate.Typed(text)
-		args = append(args, text, searchTerms(text), key, coordinate.Spellings(text))
-		query += ` AND v.id IN (SELECT id FROM vulnerability WHERE key=$1 UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$1
+		args = append(args, Names(text), searchTerms(text), key, coordinate.Spellings(text))
+		query += ` AND v.id IN (SELECT id FROM vulnerability WHERE key=ANY($1) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($1)
   UNION SELECT l.vulnerability_id FROM document d JOIN document_vulnerability l ON l.document_id=d.id WHERE d.kind<>'article' AND d.search @@ websearch_to_tsquery('english',$2)
   UNION SELECT l.vulnerability_id FROM affected_package a JOIN document d ON d.revision_id=a.revision_id JOIN document_vulnerability l ON l.document_id=d.id
    WHERE a.package_key=$3 OR lower(substring(a.package_key FROM '[^/]+$'))=ANY($4))`
@@ -133,11 +133,28 @@ func vulnerability(c *identity.Call) (any, error) {
 	return data, err
 }
 
+// Names are the spellings under which a number or another name of a
+// vulnerability is looked up, so that the letter case of the input does not
+// matter and the index of the exact spelling still serves.
+func Names(name string) []string { return []string{name, Canonical(name)} }
+
+// Canonical writes a name as its database does.
+func Canonical(name string) string {
+	upper := strings.ToUpper(name)
+	for _, prefix := range []string{"GHSA-", "CGA-", "BIT-"} {
+		if rest, ok := strings.CutPrefix(upper, prefix); ok {
+			return prefix + strings.ToLower(rest)
+		}
+	}
+	if rest, ok := strings.CutPrefix(upper, "OPENSUSE-"); ok {
+		return "openSUSE-" + rest
+	}
+	return upper
+}
+
 // Find resolves the number of a vulnerability or another name of it.
 func Find(c *identity.Call, key string) (id int64, err error) {
-	if isCVE(key) {
-		key = strings.ToUpper(key)
-	}
-	return id, c.Row(`SELECT id FROM vulnerability WHERE merged_into IS NULL AND (key=$1 OR id=(SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$1))
- ORDER BY key<>$1 LIMIT 1`, key).Scan(&id)
+	return id, c.Row(`SELECT id FROM vulnerability WHERE merged_into IS NULL
+ AND (key=ANY($1) OR id=ANY(ARRAY(SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($1))))
+ ORDER BY key=ANY($1) DESC LIMIT 1`, Names(key)).Scan(&id)
 }

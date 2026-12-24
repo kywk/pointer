@@ -46,6 +46,11 @@ func TestNewsBeforeAdvisory(t *testing.T) {
 	is("vulnerabilities", "total", "2")
 	is("vulnerabilities?q=cve-2026-0001", "items.0.confirmed", "false")
 	is("vulnerabilities?q=cve-2026-0001", "items.0.articles", "2")
+	testdb.Exec(t, c.db, `INSERT INTO vulnerability_alias(alias,vulnerability_id) SELECT 'GHSA-aaaa-bbbb-cccc',id FROM vulnerability WHERE key='CVE-2026-0001'`)
+	for _, typed := range []string{"ghsa-AAAA-bbbb-cccc", "GHSA-aaaa-bbbb-cccc"} {
+		is("vulnerabilities?q="+typed, "items.0.key", "CVE-2026-0001")
+		is("vulnerabilities/"+typed, "key", "CVE-2026-0001")
+	}
 	is("vulnerabilities/CVE-2026-0001", "description", "<nil>")
 	is("vulnerabilities/CVE-2026-0001", "news.1.title", "Second look")
 	if n := testdb.Value[int](t, c.db, "SELECT count(*) FROM job WHERE kind='match'"); n != 0 {

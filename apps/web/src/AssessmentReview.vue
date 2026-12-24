@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
+import { shallowRef, watch } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import { time } from './labels'
-import { verdicts, type AssessmentDetail } from './assessment'
+import { rematchFailed, verdicts, type AssessmentDetail } from './assessment'
 
 const { assessment, allowed } = defineProps<{ assessment: AssessmentDetail; allowed: boolean }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -12,11 +12,13 @@ const { run, busy, error } = useTask()
 const conclusion = shallowRef('')
 const rationale = shallowRef('')
 // A repeated click after a lost answer must not record a second review.
-const key = crypto.randomUUID()
+// Another answer is another request.
+let key = crypto.randomUUID()
+watch([conclusion, rationale], () => { key = crypto.randomUUID() })
 function save() {
   run(async () => {
     const { jobId } = await session.start('assessments/' + assessment.id + '/reviews', key, { conclusion: conclusion.value, rationale: rationale.value })
-    await session.finished(jobId)
+    if ((await session.finished(jobId)).state === 'failed') throw Error(rematchFailed)
     emit('saved')
   })
 }

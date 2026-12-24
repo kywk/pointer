@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
     # The defaults of PostgreSQL suit a very small host. See the manual for the
     # values of a server with 32 GiB.
     command: [postgres, -c, "shared_buffers=${PG_SHARED_BUFFERS:-1GB}", -c, "effective_cache_size=${PG_CACHE_SIZE:-3GB}", -c, work_mem=16MB, -c, maintenance_work_mem=256MB, -c, random_page_cost=1.1, -c, max_wal_size=4GB]
@@ -16,7 +17,28 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-  migrate:
+  roles:
+    image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    entrypoint: [/bin/sh, /roles.sh]
+    environment:
+      PGHOST: ${PGHOST:-db}
+      PGPORT: ${PGPORT:-5432}
+      PGDATABASE: ${PGDATABASE:-pointer}
+      PGUSER: ${PGUSER:-pointer}
+      PGPASSWORD: ${PGPASSWORD}
+      PGSSLMODE: ${PGSSLMODE:-disable}
+      APP_PGUSER: ${APP_PGUSER:-}
+      APP_PGPASSWORD: ${APP_PGPASSWORD:-}
+      BACKUP_PGUSER: ${BACKUP_PGUSER:-}
+      BACKUP_PGPASSWORD: ${BACKUP_PGPASSWORD:-}
+    volumes:
+      - ./roles.sh:/roles.sh:ro
+    # The image declares a volume here, which this service does not use.
+    tmpfs: [/var/lib/postgresql/data]
     depends_on:
       db:
         condition: service_healthy
+  migrate:
+    depends_on:
+      roles:
+        condition: service_completed_successfully

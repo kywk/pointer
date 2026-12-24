@@ -21,7 +21,7 @@ export type NoticeDetail = Notice & { readAt: string | null; recipient: boolean;
   news: { vulnerabilities: Vulnerability[]; articles: Article[] } | null }
 
 export const noticeKinds: Record<string, string> = {
-  alert: '立即通報', reminder: '未接手提醒', daily: '每日摘要', weekly: '每週摘要', watch: '關注清單', warning: '情資預警', channel: '派送失敗', source: '來源逾期', backup: '備份逾期', recovery: '備份還原', test: '測試通知',
+  alert: '立即通報', reminder: '未接手提醒', daily: '每日摘要', weekly: '每週摘要', watch: '關注清單', warning: '情資預警', channel: '派送失敗', source: '來源逾期', matching: '比對失敗', backup: '備份逾期', recovery: '備份還原', test: '測試通知',
 }
 export const channels: Record<string, string> = { mail: '電子郵件', slack: 'Slack' }
 // A popup shows this title too, so it holds nothing about services.
@@ -33,6 +33,7 @@ export function titleOf(n: Notice) {
   if (n.kind === 'watch') return '關注清單「' + n.watchlist?.name + '」有 ' + n.items + ' 筆新情資'
   if (n.kind === 'warning') return '待確認情資預警（' + n.items + ' 則報導）'
   if (n.kind === 'recovery') return '系統已從備份還原，' + n.held + ' 筆通知待確認'
+  if (n.kind === 'matching') return '風險比對失敗'
   if (n.kind === 'backup') return '資料庫備份逾期'
   if (n.source) return n.source.name + ' 逾期未更新'
   if (n.channel) return channels[n.channel] + ' 有通知未能送達'
@@ -40,7 +41,7 @@ export function titleOf(n: Notice) {
 }
 
 export const events: Record<string, string> = {
-  opened: '新發現', raised: '風險升級', scope_changed: '超出核准範圍', expired: '接受風險到期', waiting: '尚未接手',
+  opened: '新發現', raised: '風險升級', scope_changed: '超出核准範圍', expired: '接受風險到期', waiting: '尚未接手', transferred: '由新的主要團隊接手',
 }
 export const audiences: Record<string, string> = { owners: '團隊負責人', team: '服務的一般收件人', security: '資安管理者', management: '管理階層群組' }
 export const scopes: Record<string, string> = { team: '團隊', service: '服務', security: '資安團隊', management: '管理階層群組', system: '系統管理者' }

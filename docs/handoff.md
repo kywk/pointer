@@ -2,6 +2,8 @@
 
 **M6「發布驗證」進行中，尚不可發布。** 候選版 `47abbd7`（`pointer-20261224-gw2a3w`）在開發主機通過四種部署及 50 人負載驗收。14 個來源的直連證據來自前版 `78a64e3`，本候選版待重驗。使用者授權更新官方映像設定，未接受剩餘弱點。見[任務紀錄](tasks.md)。
 
+**T15 審查修正**　候選版 `cf02702` 通過四種部署的功能驗收，參考負載因主機受干擾未通過，須在閒置主機重測。詳見[任務紀錄](tasks.md)。以下 T14 數據屬於前版。
+
 **接續點**　先取得官方修補映像或由使用者／資安團隊裁決。企業環境就緒後，重測長延遲並補齊下列實機項目。判定搜尋與風險元件清單造成的排隊已改善，後送簡單請求的連線取得時間從 4.66～4.88 秒降至 43～142 毫秒。完整負載無 4 秒以上請求。下一項可追蹤[漏洞搜尋](tasks.md#r10-完整重驗)，最長 3.115 秒，連線取得僅 0.001 毫秒。升級前注意 [V15 回填空間](../deploy/README.md)。
 
 **本機證據**　`~/workspace/tests/pointer/T14/20261224.Gw2a3W/evidence/` 保存功能與負載，`~/workspace/tests/pointer/T14/perf/evidence/` 保存 V14／V15 對照、映像掃描與核對資料。
@@ -49,7 +51,7 @@ codex -C "$HOME/kywk/project/pointer" '你是 Pointer 的 PM Agent。請先讀 d
 | [保存與復原](../services/server/internal/recovery/) | `Guard` 在背景工作啟動前辨識還原的資料庫。新的背景派送須放在它之後。清理規則在 `retention/clean.go`，新增資料表時需檢查是否引用清冊、告警或通知 |
 | [工作佇列](../services/server/internal/platform/queue.go) | 以 `platform.Enqueue` 在同一交易排入，在 `platform.Lane` 登記處理函式。寫入一律經 `job.Write`。新工作種類需擴充 `job.kind` 的檢查條件 |
 | [路由與授權](../services/server/internal/identity/http.go) | 用 `Server.Route`、`visible_services`、`Call.Once`（冪等）。可選的篩選條件用 `Call.Filter`。分頁依排序選用 `Page`、`Newest`、`Latest`（時間）或 `Ordered`（自訂順序） |
-| [遷移](../db/migrations/) | 目前到 V15，下一份為 V16。同步更新 `platform/http.go` 的 `schema` |
+| [遷移](../db/migrations/) | 目前到 V22，下一份為 V23。V19 未使用，不可補用。同步更新 `platform/http.go` 的 `schema` |
 | 測試 | Go 測試用 `testdb`、`testapi`。單獨執行時需設定 `TEST_TEMPLATE`，否則資料庫測試會略過而顯示通過。部署驗收在 [deploy/tests](../deploy/tests/) 新增情境檔，再於 `verify.py` 登記。郵件與 Slack 使用 `receiver.mjs`，AI 使用 `model.mjs`。各情境使用自己的套件名稱與 CVE 編號，避免互相命中 |
 
 ## 每批交付與收尾

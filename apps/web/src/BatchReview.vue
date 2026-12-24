@@ -2,6 +2,7 @@
 import { shallowRef, watch } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
+import { rematchFailed } from './assessment'
 
 const { ids } = defineProps<{ ids: number[] }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -15,7 +16,7 @@ watch([() => ids, conclusion, rationale], () => { key = crypto.randomUUID() })
 function save() {
   run(async () => {
     const { jobId } = await session.start('assessments/reviews', key, { assessmentIds: ids, conclusion: conclusion.value, rationale: rationale.value })
-    await session.finished(jobId)
+    if ((await session.finished(jobId)).state === 'failed') throw Error(rematchFailed)
     rationale.value = ''
     emit('saved')
   })

@@ -37,7 +37,8 @@ func Follow(ctx context.Context, db *pgxpool.Pool) (due bool, err error) {
 		// last minutes are read again, and what was announced is left out.
 		err := tx.QueryRow(ctx, `SELECT w.id,w.account_id,coalesce((SELECT id FROM audience WHERE team_id=w.team_id),0),now(),greatest(w.starts_at,w.checked_at-interval '10 minutes')
  FROM watchlist w WHERE w.deleted_at IS NULL AND w.notify AND w.next_check<=now()
-  AND (w.account_id IS NULL OR EXISTS(SELECT FROM account WHERE id=w.account_id AND enabled)) ORDER BY w.next_check LIMIT 1 FOR UPDATE SKIP LOCKED`).
+  AND (w.account_id IS NULL OR EXISTS(SELECT FROM account WHERE id=w.account_id AND enabled))
+  AND NOT EXISTS(SELECT FROM team WHERE id=w.team_id AND disabled_at IS NOT NULL) ORDER BY w.next_check LIMIT 1 FOR UPDATE SKIP LOCKED`).
 			Scan(&id, &account, &audience, &now, &since)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

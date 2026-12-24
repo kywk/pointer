@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | identity | account、external_identity、session、team、membership、service_grant、integration_credential | OIDC 依簽發者與主體識別。角色、團隊、個別服務授權及憑證環境共同限定範圍 |
 | inventory | project → service → build → sbom_revision → component_occurrence → software，dependency_edge | 每次有效匯入保留來源、內容摘要與修訂。元件出現紀錄屬於某份清冊，相依邊兩端必須在同一份清冊內。software 代表跨版本與清冊的同一套件，供比較與搜尋對應 |
-| deployment | environment → deployment_report → deployment_member，deployed_version | 以服務、環境、來源及來源事件識別碼去重。區分發生與接收時間，原始事件及快照可追溯 |
+| deployment | environment → deployment_report → deployment_member，deployed_version，deployment_fact | 以服務、環境、來源及來源事件識別碼去重。區分發生與接收時間，原始事件及快照可追溯。deployment_fact 由資料庫觸發器維護，指出仍會影響現況的時間點。日後若清理部署回報，須保留它指向的回報 |
 | intelligence | source → fetch_run → document_revision，advisory ↔ article，vulnerability ↔ alias | 保存來源原始識別碼、修訂、發布與取得時間。轉載保留引用，原始證據只計一次。無 CVE 的報導仍可閱讀 |
 | intelligence | affected_range、score_revision、kev_entry、watchlist、bundle_signer → bundle_import | 評分與版本範圍各自關聯原始出處。KEV 紀錄與版本適用性分開。清單條件有個人或團隊歸屬 |
 | matching | assessment → evidence_ref | 保留清冊修訂、元件出現紀錄、漏洞、適用性、原因、公告修訂及規則版本。同一輸入重算得相同結果 |
@@ -73,5 +73,7 @@
 6. 依[安全與維運規格](../requirements/security-operations.md)檢查保存例外後才清理資料。有效部署、未結案及稽核保留所需的證據不可被例行清理移除。清除清冊前先鎖定服務，再查一次保留條件，避免與同時到達的部署回報或告警衝突。
 
 ## 6　觀測與失敗邊界
+
+服務、備份與遷移使用不同的資料庫帳號。服務帳號不能刪除稽核紀錄，逾期清理只能透過資料庫函式 `remove_audit_events`。
 
 所有入口可關聯請求、匯入批次、判定、告警及派送識別碼。分別量測來源成功時間、待辦年齡、比對批次完成時間、首次派送、重試耗盡與待人工核對數。避免在日誌輸出原始 SBOM、個人資料、密鑰或完整外部請求。AI 或個別通知服務失效時，保留可查閱的原始情資與站內判定。

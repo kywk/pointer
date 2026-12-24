@@ -15,7 +15,7 @@ import (
 
 // ruleVersion changes with the judgement rules, which makes later runs record
 // new judgements instead of silently keeping those of older rules.
-const ruleVersion = 1
+const ruleVersion = 2
 
 const (
 	confirmed    = "confirmed"
@@ -121,7 +121,8 @@ func judge(c component, statements []statement, scores []score, kev []int64, rev
 	default:
 		j.Verdict, j.Reason = notAffected, has["unaffected"].reason
 	}
-	j.Basis = basis(c, j, opinions)
+	// A person saw the relays too, so a change in one of them asks again.
+	j.Basis = basis(c, j, all)
 	if id, conclusion := review(j.Basis); id != 0 {
 		j.Verdict, j.Reason, j.Disputed = conclusion, "reviewed", false
 		j.Evidence = append(j.Evidence, evidence{Role: "review", Review: id})
@@ -222,22 +223,66 @@ func stronger(a, b opinion) bool {
 	return order < 0
 }
 
-// withoutRelays drops an opinion whose document cites another document that
-// speaks for itself here. Both rest on one original advisory, so the relay
-// adds no evidence and cannot dispute it.
+// withoutRelays keeps one opinion for each original advisory. Among documents
+// that share one, the most cautious role speaks, so that dropping the others
+// never hides an effect. Equal roles prefer the original itself, then an entry
+// for the exact release, then the more trusted source. Two documents without a
+// common advisory stay independent even if a third one cites both.
 func withoutRelays(opinions []opinion) []opinion {
-	own := func(url string) string { return strings.TrimRight(url, "/") }
-	kept := opinions[:0:0]
-	for _, o := range opinions {
-		relayed := slices.ContainsFunc(opinions, func(original opinion) bool {
-			return original.Document != o.Document && own(original.URL) != "" && slices.Contains(o.Origins, own(original.URL)) &&
-				!slices.Contains(original.Origins, own(o.URL))
+	original := func(o opinion) bool {
+		own, _ := advisories(o.statement)
+		return own != "" && slices.ContainsFunc(opinions, func(other opinion) bool {
+			_, cited := advisories(other.statement)
+			return other.Document != o.Document && slices.Contains(cited, own)
 		})
-		if !relayed {
+	}
+	first := func(yes bool) int {
+		if yes {
+			return 0
+		}
+		return 1
+	}
+	sorted := slices.Clone(opinions)
+	slices.SortFunc(sorted, func(a, b opinion) int {
+		return cmp.Or(cmp.Compare(slices.Index(ranks, a.role), slices.Index(ranks, b.role)),
+			cmp.Compare(first(original(a)), first(original(b))),
+			cmp.Compare(first(a.Release != ""), first(b.Release != "")),
+			strings.Compare(a.Trust, b.Trust), cmp.Compare(a.Document, b.Document))
+	})
+	kept := opinions[:0:0]
+	for _, o := range sorted {
+		if !slices.ContainsFunc(kept, func(k opinion) bool { return shareAdvisory(k.statement, o.statement) }) {
 			kept = append(kept, o)
 		}
 	}
+	slices.SortFunc(kept, func(a, b opinion) int { return cmp.Compare(a.Document, b.Document) })
 	return kept
+}
+
+// advisories names the document itself and the original advisories it cites.
+// GitHub shows one advisory at several addresses and OSV repeats it, all under
+// the same GHSA number, which therefore stands for each of them.
+func advisories(s statement) (own string, cited []string) {
+	name := func(url string) string {
+		url = strings.TrimRight(url, "/")
+		if id := strings.ToLower(url[strings.LastIndex(url, "/")+1:]); strings.HasPrefix(id, "ghsa-") {
+			return id
+		}
+		return url
+	}
+	for _, url := range s.Origins {
+		cited = append(cited, name(url))
+	}
+	return name(s.URL), cited
+}
+
+func shareAdvisory(a, b statement) bool {
+	own, all := advisories(a)
+	other, cited := advisories(b)
+	if own != "" {
+		all = append(all, own)
+	}
+	return other != "" && slices.Contains(all, other) || slices.ContainsFunc(cited, func(url string) bool { return slices.Contains(all, url) })
 }
 
 // highest returns the top valid base score that applies to the component. A

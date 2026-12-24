@@ -12,8 +12,10 @@ import (
 // Package is a normalized package position. Key omits the version, for example
 // maven/org.example/ledger, deb/debian/openssl or cpe/nodejs/node.js. Release
 // is the distribution release whose packages use their own fixed versions.
+// Sourced means that Key names a stated source package.
 type Package struct {
 	Key, Name, Release, Version string
+	Sourced                     bool
 }
 
 // OSV ecosystem names with the purl type and namespace that inventories use.
@@ -58,23 +60,38 @@ func FromPURL(raw string) (Package, error) {
 	if err != nil {
 		return Package{}, err
 	}
-	version, qualifiers := u.Version, u.Qualifiers.Map()
-	if u.Type == "deb" || u.Type == "apk" {
-		if upstream := qualifiers["upstream"]; upstream != "" {
-			name, sourceVersion, found := strings.Cut(upstream, "@")
-			u.Name = name
-			if found {
-				version = sourceVersion
-			}
-		}
-	}
+	qualifiers := u.Qualifiers.Map()
 	p, err := normalize(&u)
-	p.Version = strings.TrimSpace(version)
+	p.Version = strings.TrimSpace(u.Version)
+	if epoch := qualifiers["epoch"]; (u.Type == "rpm" || u.Type == "deb") && p.Version != "" && !strings.Contains(p.Version, ":") && digits.MatchString(epoch) {
+		p.Version = epoch + ":" + p.Version
+	}
+	if u.Type == "deb" || u.Type == "apk" {
+		// A source version carries its own epoch, which may differ from the binary's.
+		name, version, _ := strings.Cut(qualifiers["upstream"], "@")
+		p = p.From(name, version)
+	}
 	if p.Key == "golang/stdlib" {
 		p.Version = strings.TrimPrefix(p.Version, "go")
 	}
 	p.Release = releaseOf(u.Namespace, qualifiers["distro"])
 	return p, err
+}
+
+// From replaces a binary package with the source package it was built from.
+// Without a source version the binary version stands in.
+func (p Package) From(name, version string) Package {
+	name, version = strings.ToLower(strings.TrimSpace(name)), strings.TrimSpace(version)
+	if name == "" || p.Key == "" {
+		return p
+	}
+	p.Key = strings.TrimSuffix(p.Key, p.Name[strings.LastIndex(p.Name, "/")+1:]) + name
+	p.Name = p.Name[:strings.LastIndex(p.Name, "/")+1] + name
+	if version != "" {
+		p.Version = version
+	}
+	p.Sourced = true
+	return p
 }
 
 func normalize(u *packageurl.PackageURL) (Package, error) {
@@ -147,6 +164,7 @@ func concrete(v string) string {
 }
 
 var concreteVersion = regexp.MustCompile(`^[vV]?[0-9][^\s<>|,^*]*$`)
+var digits = regexp.MustCompile(`^[0-9]+$`)
 var dotted = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
 // scheme selects the ecosystem ordering rule, empty when none is known.

@@ -212,6 +212,22 @@ func TestBundlesBringTheSameAsAConnection(t *testing.T) {
 	compare()
 }
 
+func TestBundleClosesTheGapThatItCovers(t *testing.T) {
+	w := isolated(t)
+	w.sources = []bundle.Source{{Name: "合成 cve", Kind: "cve", URL: w.site.Address() + "/cves/deltaLog.json"}}
+	testdb.Exec(t, w.db(), "INSERT INTO source(name,kind,url,interval_minutes) VALUES($1,'cve',$2,60)", w.sources[0].Name, w.sources[0].URL)
+	w.site.Set("/cves/2026/0xxx/CVE-2026-0001.json", `{"cveMetadata":{"cveId":"CVE-2026-0001","state":"PUBLISHED"},"containers":{"cna":{"title":"t"}}}`)
+	// The collection begins seven days before its first run.
+	for _, c := range []struct{ days, counts, state string }{{"30", "1/0/0 false", "true false"}, {"5", "0/0/1 false", "false true"}} {
+		w.site.Set("/cves/deltaLog.json", fmt.Sprintf(`[{"fetchTime":%q,"new":[{"cveId":"CVE-2026-0001"}]},{"fetchTime":"2026-01-01T00:00:00Z"}]`, time.Now().UTC().Format(time.RFC3339)))
+		testdb.Exec(t, w.db(), `UPDATE source SET position=jsonb_build_object('gap',jsonb_build_object('from',now()-$1::text::int*interval '1 day','to',now())) WHERE url=$2`, c.days, w.sources[0].URL)
+		w.expect(w.must(0), c.counts)
+		if got := testdb.Value[string](t, w.db(), "SELECT concat_ws(' ',(position ? 'gap')::text,(last_success IS NOT NULL)::text) FROM source WHERE url=$1", w.sources[0].URL); got != c.state {
+			t.Errorf("a gap of %s days: got %q, want %q", c.days, got, c.state)
+		}
+	}
+}
+
 func TestRefusedBundlesChangeNothing(t *testing.T) {
 	w := isolated(t)
 	w.osv("2026-12-20T00:00:00Z", intelligence.OSVRecord("T-1", "2026-12-20T00:00:00Z", intelligence.High, `"CVE-2026-0001"`))
@@ -282,6 +298,29 @@ func TestRefusedBundlesChangeNothing(t *testing.T) {
 	testdb.Exec(t, w.db(), "UPDATE source SET url=rtrim(url,'x') WHERE name='合成 kev'")
 	testdb.Exec(t, w.db(), "UPDATE bundle_signer SET revoked_at=now(),revoked_by=added_by")
 	refused("revoked", good, "untrusted_signer")
+}
+
+func TestSlowUploadHoldsNothing(t *testing.T) {
+	s := testapi.New(t, testdb.New(t), func(m *http.ServeMux, auth *identity.Server) { intelligence.RegisterImports(m, auth, 1<<20) })
+	slow := s.Account("slow", map[string]any{"roles": []string{"system_admin"}})
+	id := testapi.Value[int64](s, "SELECT id FROM account WHERE name='slow'")
+	key := rand.Text()
+	send := func(status int, during func()) map[string]any {
+		return slow.Do("POST", "intelligence/imports?name=x", testapi.Upload{Type: "application/zip", Body: []byte("x"), During: during}, status, "Idempotency-Key", key)
+	}
+	first := send(202, func() {
+		if n := s.DB.Stat().AcquiredConns(); n != 0 {
+			t.Errorf("%d connections held", n)
+		}
+	})
+	if again := send(202, nil); again["importId"] != first["importId"] {
+		t.Error("the repeated upload was stored again")
+	}
+	key = rand.Text()
+	send(401, func() { s.Root.Do("DELETE", fmt.Sprintf("admin/accounts/%d/sessions", id), nil, 200) })
+	if n := testapi.Value[int](s, "SELECT count(*) FROM bundle_import"); n != 1 {
+		t.Errorf("%d imports", n)
+	}
 }
 
 // edit changes the text of the manifest and signs it again on request.

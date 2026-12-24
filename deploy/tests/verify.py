@@ -21,7 +21,7 @@ assert Path(os.environ['TMPDIR']).resolve() == WORK / 'tmp'
 os.chdir(DEPLOY)
 os.umask(0o077)
 VERSION = 'pointer-' + WORK.name.lower().replace('.', '-')
-MIGRATIONS = len(list((DEPLOY.parent / 'db/migrations').glob('V*.sql')))
+MIGRATIONS = sorted(int(path.name[1:].split('__')[0]) for path in (DEPLOY.parent / 'db/migrations').glob('V*.sql'))
 TLS = WORK / 'docker/tls'
 TLS.mkdir(exist_ok=True, parents=True)
 assert TLS.resolve() == TLS
@@ -68,6 +68,10 @@ def verify(external, split, subnet):
 
     db = 'independent' if external else 'db'
     user = 'fixture' if external else 'pointer'
+    # An external database has an owner without further rights, and somebody else
+    # creates the accounts. One deployment keeps a single account, and another
+    # one starts as V15 with a single account.
+    owner, single, upgraded = 'keeper' if external else user, external and split, split and not external
     project = VERSION + '-' + name + '-' + secrets.token_hex(3)
     data = WORK / 'docker' / project
     feeds, inbox, bundles, backups = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox', '-bundles', '-backups'))
@@ -86,6 +90,8 @@ def verify(external, split, subnet):
     # The other run on an external database has no way out and lives on bundles.
     isolated = external and not split
     master, password, secret = base64.b64encode(secrets.token_bytes(32)).decode(), secrets.token_hex(24), ''
+    accounts = {} if single else dict(APP_PGUSER='pointer-app', APP_PGPASSWORD=secrets.token_hex(24), BACKUP_PGUSER='pointer-backup', BACKUP_PGPASSWORD=secrets.token_hex(24))
+    hidden = [password, *(value for key, value in accounts.items() if key.endswith('PASSWORD'))]
     args = ['docker', 'compose', '-p', project, '-f', 'compose.yaml',
             '-f', 'tests/external.yaml' if external else 'postgres.yaml', '-f', 'tests/networks.yaml']
     if mode == 'full':
@@ -99,17 +105,24 @@ def verify(external, split, subnet):
         args.extend(['-f', 'split.yaml'])
     env = os.environ | dict(
         VERSION=VERSION, TLS_DIR=str(TLS), BIND_ADDRESS='127.0.0.1', HTTPS_PORT=port, PUBLIC_ORIGIN=url, MASTER_KEY=master,
-        PGHOST=db, PGPORT='5432', PGUSER=user, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data), BACKUP_DIR=str(backups),
+        PGHOST=db, PGPORT='5432', PGUSER=owner, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data), BACKUP_DIR=str(backups),
         OIDC_ISSUER='https://issuer:9443' if secret else '', OIDC_CLIENT_ID='pointer' if secret else '', OIDC_CLIENT_SECRET=secret,
         LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m', REQUIRE_MFA='true' if mode == 'timeout' else 'false',
         FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), BUNDLES_DIR=str(bundles), TEST_USER=f'{os.getuid()}:{os.getgid()}', TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
         SOURCE_INTERNAL_HOSTS='feeds,ai' if synthetic and not proxied else '',
-        SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '')
+        SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '') | dict.fromkeys(('APP_PGUSER', 'APP_PGPASSWORD', 'BACKUP_PGUSER', 'BACKUP_PGPASSWORD'), '')
+    if not upgraded:
+        env |= accounts
+
+    def redacted(text):
+        for item in hidden:
+            text = text.replace(item, '[redacted]')
+        return text
 
     def run(*command, **options):
         result = subprocess.run(command, capture_output=True, text=True, env=env, **{'timeout': 180} | options)
         if result.returncode:
-            text = (result.stdout + result.stderr).replace(password, '[redacted]')
+            text = redacted(result.stdout + result.stderr)
             raise RuntimeError(f'{name} {" ".join(map(str, command[-3:]))}\n{text[-3000:]}')
         return result.stdout.strip()
 
@@ -129,6 +142,28 @@ def verify(external, split, subnet):
                 return False
             error = json.load(exc)
             return set(error) == {'code', 'requestId', 'message'} and error['code'] == 'not_ready'
+
+    def direct(text, **options):
+        return run(*args, 'exec', '-T', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', user, '-qAt', input=text, **options)
+
+    def check_accounts():
+        used = set(direct('SELECT DISTINCT usename FROM pg_stat_activity WHERE datname=current_database() AND client_addr IS NOT NULL').split())
+        assert used - {accounts.get('BACKUP_PGUSER')} == {accounts.get('APP_PGUSER', owner)}, used
+        if single:
+            assert 'APP_PGUSER is not set' in compose('logs', 'migrate')
+            say('Single account works and is reported OK')
+            return
+        for role, statement in (('app', 'UPDATE audit_event SET actor=actor'), ('app', 'DELETE FROM audit_event'), ('app', 'CREATE TABLE x(id int)'),
+                                ('app', 'DELETE FROM flyway_schema_history'), ('backup', 'DELETE FROM audit_event'), ('backup', 'UPDATE account SET name=name')):
+            try:
+                direct(f'SET ROLE "pointer-{role}"; {statement}')
+            except RuntimeError as error:
+                assert 'permission denied' in str(error), error
+            else:
+                raise RuntimeError(f'{role} may {statement}')
+        # A table of a later migration is covered by its run.
+        assert direct("SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind IN ('r','v') AND NOT (has_table_privilege('pointer-app',oid,'SELECT') AND has_table_privilege('pointer-backup',oid,'SELECT'))") == '0'
+        say('Separate accounts for owner, service and backup OK')
 
     def check_status(up):
         wait(lambda: get('/health/live', 200, {'status': 'live'}))
@@ -160,13 +195,14 @@ def verify(external, split, subnet):
         env['PGDATA_DIR'] = str(moved)
         compose('up', '-d', 'db')
         wait(lambda: 'accepting connections' in compose('exec', '-T', 'db', 'pg_isready', '-h', '127.0.0.1', '-U', user))
-        restore = ('run', '--rm', '--no-deps', '-T', 'backup', 'restore', file)
+        restore = ('run', '--rm', '--no-deps', '-T', 'restore', file)
         copy.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
         fails(*restore)
         copy.write_bytes(content)
         said = compose(*restore)
         fails(*restore)
-        compose('run', '--rm', '--no-deps', '-T', 'migrate')
+        # This also creates the accounts, which a copy does not contain.
+        compose('run', '--rm', '-T', 'migrate')
         env['MASTER_KEY'] = base64.b64encode(secrets.token_bytes(32)).decode()
         recover = ('run', '--rm', '--no-deps', '-T', 'api', 'recover', '--stopped-at', interrupted.isoformat())
         assert 'MASTER_KEY does not open' in fails(*recover)
@@ -176,6 +212,7 @@ def verify(external, split, subnet):
         say('Damaged copy, filled database and wrong master key refused OK')
         compose('up', '-d', '--no-build')
         check_status(True)
+        check_accounts()
         scenario('recovery', stage='restored', **given | dict(sql=[*args, *sql[len(args):]]))
         restored = datetime.now(timezone.utc)
         point = datetime.fromisoformat(result['dataAt'].replace('Z', '+00:00'))
@@ -195,7 +232,15 @@ def verify(external, split, subnet):
         compose('up', '-d', db)
         mount = json.loads(run('docker', 'inspect', '--format', '{{json .Mounts}}', compose('ps', '-q', db)))
         assert len(mount) == 1 and mount[0]['Type'] == 'bind' and mount[0]['Source'] == str(data)
-        wait(lambda: 'accepting connections' in compose('exec', '-T', db, 'pg_isready', '-U', user))
+        wait(lambda: 'accepting connections' in compose('exec', '-T', db, 'pg_isready', '-h', '127.0.0.1', '-U', user))
+        if external:
+            direct(f"CREATE ROLE {owner} LOGIN PASSWORD '{password}'; ALTER DATABASE {user} OWNER TO {owner};" + ''.join(
+                f'''CREATE ROLE "{accounts[role + '_PGUSER']}" LOGIN PASSWORD '{accounts[role + '_PGPASSWORD']}';''' for role in ('APP', 'BACKUP') if not single))
+        if upgraded:
+            # The callback belongs to later versions.
+            compose('run', '--rm', '-T', '-e', 'FLYWAY_TARGET=15', '-e', 'FLYWAY_SKIP_DEFAULT_CALLBACKS=true', 'migrate')
+            direct("INSERT INTO audit_event(actor,action,target,result) VALUES('before','upgrade','1','success')")
+            env.update(accounts)
         if not split:
             compose('up', '--no-build', '--no-deps', '-d', 'api', 'web')
             check_status(False)
@@ -205,10 +250,15 @@ def verify(external, split, subnet):
             for entry in mounts or []:
                 source = Path(entry['Source']).resolve()
                 assert entry['Type'] == 'bind' and WORK in source.parents
-        assert f'successfully applied {MIGRATIONS} migration' in compose('logs', 'migrate').lower()
-        say(f'Flyway V1 to V{MIGRATIONS} applied')
+        applied = [version for version in MIGRATIONS if not upgraded or version > 15]
+        assert f'successfully applied {len(applied)} migration' in compose('logs', 'migrate').lower()
+        say(f'Flyway V{applied[0]} to V{applied[-1]} applied')
         check_status(True)
+        if upgraded:
+            assert direct("SELECT count(*) FROM audit_event WHERE actor='before'") == '1'
+            say('Upgrade from V15 with a single account OK')
         wait(lambda: 'worker heartbeat completed' in compose('logs', worker))
+        check_accounts()
         say('Migration, probes, heartbeat and database mount OK')
         # No copy exists yet, so the schedule takes the last planned one now.
         wait(lambda: ' completed' in compose('logs', 'backup'))
@@ -251,7 +301,7 @@ def verify(external, split, subnet):
                 say('Sources, Slack and AI reached through the proxy only OK')
         logs = ''.join((*former, compose('logs')))
         # Every synthetic Slack token starts with the same letters, and every AI key too.
-        for item in (*keys, admin['totp'], admin['password'], master, secret, 'xoxb-', 'aikey-'):
+        for item in (*keys, *hidden, admin['totp'], admin['password'], master, secret, 'xoxb-', 'aikey-'):
             if item and item in logs:
                 raise RuntimeError('Sensitive log output')
         if mode == 'full':
@@ -267,8 +317,9 @@ def verify(external, split, subnet):
             check_status(True)
             compose('start', 'worker')
             compose('stop', 'api')
-            before = compose('logs', 'worker').count('heartbeat completed')
-            wait(lambda: compose('logs', 'worker').count('heartbeat completed') > before)
+            runs = 'SELECT sum(runs) FROM worker_heartbeat'
+            before = int(direct(runs))
+            wait(lambda: int(direct(runs)) > before)
             compose('start', 'api')
             check_status(True)
         else:
@@ -281,7 +332,7 @@ def verify(external, split, subnet):
         say('PASS')
         return f'## {name}\n' + '\n'.join(report)
     except BaseException:
-        (WORK / f'evidence/{name}-failure.log').write_text(compose('logs', '--no-color').replace(password, '[redacted]'))
+        (WORK / f'evidence/{name}-failure.log').write_text(redacted(compose('logs', '--no-color')))
         raise
     finally:
         compose('down', '--timeout', '8')
