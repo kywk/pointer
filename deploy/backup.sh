@@ -42,12 +42,17 @@ restore() {
   file=$(basename "$1")
   test -f "$file" && test -f "$file.sha256" || { echo "$file or its .sha256 is missing" >&2; exit 1; }
   sha256sum -c "$file.sha256"
+  if [ "$(sql -c "SELECT has_schema_privilege('public','CREATE')")" != t ]; then
+    echo "This account cannot create tables. Use the restore service, which connects as the owner" >&2
+    exit 1
+  fi
   if [ "$(sql -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'")" != 0 ]; then
     echo "The database is not empty. Restore into a new one" >&2
     exit 1
   fi
   pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname="$PGDATABASE" "$file"
-  sql -c ANALYZE
+  # An owner who is no superuser would get a warning for each shared catalog.
+  sql -c "SET client_min_messages=error" -c ANALYZE
   echo "restored data of $(sql -c "SELECT to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM backup_run ORDER BY id DESC LIMIT 1")"
   echo "Now run migrate and pointer recover before the service starts"
 }
