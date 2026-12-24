@@ -35,6 +35,10 @@ var (
 	Missing      = Problem{404, "not_found", "找不到項目。"}
 	Conflict     = Problem{409, "conflict", "資料重複或已異動，請重新載入。"}
 	limited      = Problem{429, "limited", "嘗試次數過多，請稍後再試。"}
+	expired      = Problem{401, "challenge_expired", "驗證已逾時，請重新輸入帳號與密碼。"}
+	mismatch     = Problem{422, "credentials", "目前的密碼或驗證碼不正確。"}
+	newCode      = Problem{422, "new_code", "新驗證器的驗證碼不正確，請核對金鑰與時間。"}
+	external     = Problem{422, "external_identity", "企業帳號的密碼與驗證器由身分服務管理。"}
 	unavailable  = Problem{503, "unavailable", "服務暫時無法使用。"}
 )
 
@@ -141,11 +145,15 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.slow(m, "GET", "oidc/start", "public", bodyLimit, 12*time.Second, oidcStart)
 	s.slow(m, "GET", "oidc/callback", "public", bodyLimit, 12*time.Second, oidcCallback)
 	route("GET", "me", "member", me)
+	route("PUT", "me/password", "member", changePassword)
+	route("PUT", "me/totp", "member", changeTOTP)
 	route("GET", "public/references", "member", references)
 	route("GET", "admin/accounts", "system", accounts)
 	route("POST", "admin/accounts", "system", createAccount)
 	route("PUT", "admin/accounts/{id}", "system", updateAccount)
 	route("DELETE", "admin/accounts/{id}/sessions", "system", forceLogout)
+	route("PUT", "admin/accounts/{id}/credentials", "system", resetAccount)
+	route("DELETE", "admin/accounts/{id}/lock", "system", unlock)
 	route("GET", "admin/audit", "system", auditLog)
 	route("GET", "teams", "member", teams)
 	route("POST", "teams", "system", createTeam)

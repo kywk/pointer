@@ -2,12 +2,9 @@ package identity
 
 import (
 	"context"
-	"encoding/base32"
 	"encoding/json"
 	"io"
 	"slices"
-
-	"github.com/alexedwards/argon2id"
 )
 
 type membership struct {
@@ -59,9 +56,10 @@ func (s *Server) Bootstrap(ctx context.Context, in io.Reader) error {
 
 func accounts(c *Call) (any, error) {
 	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name,'roles',roles,'enabled',enabled,
- 'email',email,'version',version,'oidc',password_hash IS NULL,'totpEnrolled',totp IS NOT NULL,
+ 'email',email,'version',version,'locked',EXISTS(SELECT FROM login_attempt
+  WHERE handle=sha256(convert_to(a.name,'UTF8')) AND expires_at>now() AND failures>=$1),'oidc',password_hash IS NULL,'totpEnrolled',totp IS NOT NULL,
  'memberships',coalesce((SELECT jsonb_agg(jsonb_build_object('teamId',team_id,'role',role) ORDER BY team_id)
- FROM membership WHERE account_id=a.id),'[]')) FROM account a`)
+ FROM membership WHERE account_id=a.id),'[]')) FROM account a`, c.limit)
 }
 
 func createAccount(c *Call) (any, error) {
@@ -86,25 +84,15 @@ func (c *Call) insertAccount(in accountInput) (any, error) {
 	var hash *string
 	var seed []byte
 	if in.Subject == "" {
-		if len(in.Password) < 12 || len(in.Password) > 1024 {
-			return nil, Invalid
-		}
 		if in.TOTP != "" {
-			decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(in.TOTP)
-			if err != nil || len(decoded) < 20 || len(decoded) > 64 {
+			if decodeSeed(in.TOTP) == nil {
 				return nil, Invalid
 			}
 			seed = c.seal(in.TOTP, "totp:"+in.Name)
 		} else if len(in.Roles) > 0 || c.mfaAll {
 			return nil, Invalid
 		}
-		select {
-		case c.hashSlots <- struct{}{}:
-			defer func() { <-c.hashSlots }()
-		default:
-			return nil, limited
-		}
-		h, err := argon2id.CreateHash(in.Password, hashParams)
+		h, err := c.hashPassword(in.Password)
 		if err != nil {
 			return nil, err
 		}
