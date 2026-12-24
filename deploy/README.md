@@ -105,7 +105,7 @@ Pointer 無法連到公開來源時，另找一台連網主機，用 `pointer-cl
    pointer_cli bundle create --state state --key signer.key --out full.zip
    ```
 
-4. 將 `full.zip` 移入內網，由系統管理者在「離線匯入」上傳。頁面會分別顯示匯入時間與資料涵蓋日期。
+4. 將 `full.zip` 移入內網，由系統管理者在「離線匯入」上傳。首次匯入約需 10 分鐘，實際時間依主機而定。頁面會分別顯示匯入時間與資料涵蓋日期。
 
 **之後定期更新**
 
