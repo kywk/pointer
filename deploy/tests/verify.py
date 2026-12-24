@@ -178,7 +178,7 @@ def verify(external, split, subnet):
         check_status(True)
         scenario('recovery', stage='restored', **given | dict(sql=[*args, *sql[len(args):]]))
         restored = datetime.now(timezone.utc)
-        point = datetime.fromisoformat(result['dataAt'])
+        point = datetime.fromisoformat(result['dataAt'].replace('Z', '+00:00'))
         assert point.strftime('%Y-%m-%dT%H:%M:%S') in said
         rpo, rto = (interrupted - point).total_seconds(), (restored - interrupted).total_seconds()
         assert rpo <= 24 * 3600 and rto <= 4 * 3600
