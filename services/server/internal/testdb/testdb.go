@@ -41,6 +41,8 @@ func New(t *testing.T) *pgxpool.Pool {
 		}
 		admin.Close(ctx)
 	})
+	// A clone of the template would count as a restored copy.
+	Exec(t, db, "UPDATE installation SET database=present_database()")
 	return db
 }
 

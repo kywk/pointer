@@ -199,6 +199,6 @@ func forceLogout(c *Call) (any, error) {
 }
 
 func auditLog(c *Call) (any, error) {
-	return c.Page(`SELECT id,jsonb_build_object('id',id,'actor',actor,'action',action,'target',target,
- 'result',result,'at',happened_at) FROM audit_event`)
+	return c.Newest("SELECT id FROM audit_event", `SELECT jsonb_build_object('id',e.id,'actor',e.actor,'action',e.action,'target',e.target,
+ 'result',e.result,'at',e.happened_at) FROM audit_event e WHERE e.id=batch.id`)
 }

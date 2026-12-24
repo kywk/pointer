@@ -151,16 +151,15 @@ func (s *Sender) abandoned(ctx context.Context, tx pgx.Tx) error {
 
 func (s *Sender) claim(ctx context.Context, tx pgx.Tx) (*parcel, bool, error) {
 	p := parcel{}
-	var audience, slackCredential *int64
-	var owners, wanted, relevant bool
+	var slackCredential *int64
+	var reason *string
 	err := tx.QueryRow(ctx, `SELECT d.id,d.version,d.notification_id,d.channel,d.target,d.tries,(SELECT count(*) FROM delivery_attempt WHERE delivery_id=d.id),
- n.audience_id,n.owners,n.kind,coalesce(v.key,''),coalesce(n.score::float8,0),n.kev,s.mail,s.slack_credential_id,
- CASE n.kind WHEN 'alert' THEN EXISTS(SELECT FROM notification_alert x JOIN alert a ON a.id=x.alert_id WHERE x.notification_id=n.id AND a.closed_at IS NULL)
-  WHEN 'reminder' THEN EXISTS(SELECT FROM notification_alert x JOIN alert a ON a.id=x.alert_id WHERE x.notification_id=n.id AND a.state='open') ELSE true END
+ n.kind,coalesce(v.key,''),coalesce(n.score::float8,0),n.kev,s.mail,s.slack_credential_id,
+ delivery_obstacle(d.id)
  FROM delivery d JOIN notification n ON n.id=d.notification_id LEFT JOIN vulnerability v ON v.id=n.vulnerability_id CROSS JOIN notification_setting s
  WHERE d.state='pending' AND d.next_at<=now() ORDER BY d.next_at,d.id LIMIT 1 FOR UPDATE OF d SKIP LOCKED`).
-		Scan(&p.id, &p.version, &p.notification, &p.channel, &p.target, &p.tries, &p.number, &audience, &owners, &p.text.kind, &p.text.key, &p.text.score, &p.text.kev,
-			&p.mail, &slackCredential, &relevant)
+		Scan(&p.id, &p.version, &p.notification, &p.channel, &p.target, &p.tries, &p.number, &p.text.kind, &p.text.key, &p.text.score, &p.text.kev,
+			&p.mail, &slackCredential, &reason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -168,21 +167,8 @@ func (s *Sender) claim(ctx context.Context, tx pgx.Tx) (*parcel, bool, error) {
 		return nil, false, err
 	}
 	p.text.link = fmt.Sprintf("%s/notifications/%d", s.Auth.Origin(), p.notification)
-	// The settings and the alert may have changed since the first try.
-	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM audience_targets($1,$2) WHERE channel=$3 AND target=$4)", audience, owners, p.channel, p.target).Scan(&wanted); err != nil {
-		return nil, false, err
-	}
-	reason := ""
-	switch {
-	case p.channel == "mail" && p.mail == nil || p.channel == "slack" && slackCredential == nil:
-		reason = "channel_off"
-	case !relevant:
-		reason = "no_longer_needed"
-	case !wanted && p.text.kind != "test":
-		reason = "not_a_recipient"
-	}
-	if reason != "" {
-		_, err = tx.Exec(ctx, "UPDATE delivery SET state='skipped',version=version+1,next_at=NULL,error=$2,finished_at=now() WHERE id=$1", p.id, reason)
+	if reason != nil {
+		_, err = tx.Exec(ctx, "UPDATE delivery SET state='skipped',version=version+1,next_at=NULL,error=$2,finished_at=now() WHERE id=$1", p.id, *reason)
 		return nil, true, err
 	}
 	switch {

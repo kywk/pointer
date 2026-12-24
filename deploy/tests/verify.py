@@ -1,6 +1,8 @@
 """Run only in an isolated source copy below ~/workspace/tests/pointer/<task>/<run>/src."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -68,8 +70,8 @@ def verify(external, split, subnet):
     user = 'fixture' if external else 'pointer'
     project = VERSION + '-' + name + '-' + secrets.token_hex(3)
     data = WORK / 'docker' / project
-    feeds, inbox, bundles = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox', '-bundles'))
-    for folder in (data, feeds, inbox, bundles):
+    feeds, inbox, bundles, backups = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox', '-bundles', '-backups'))
+    for folder in (data, feeds, inbox, bundles, backups):
         assert folder.resolve() == folder
         folder.mkdir()
     for folder in (feeds, inbox):
@@ -97,7 +99,7 @@ def verify(external, split, subnet):
         args.extend(['-f', 'split.yaml'])
     env = os.environ | dict(
         VERSION=VERSION, TLS_DIR=str(TLS), BIND_ADDRESS='127.0.0.1', HTTPS_PORT=port, PUBLIC_ORIGIN=url, MASTER_KEY=master,
-        PGHOST=db, PGPORT='5432', PGUSER=user, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data),
+        PGHOST=db, PGPORT='5432', PGUSER=user, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data), BACKUP_DIR=str(backups),
         OIDC_ISSUER='https://issuer:9443' if secret else '', OIDC_CLIENT_ID='pointer' if secret else '', OIDC_CLIENT_SECRET=secret,
         LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m', REQUIRE_MFA='true' if mode == 'timeout' else 'false',
         FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), BUNDLES_DIR=str(bundles), TEST_USER=f'{os.getuid()}:{os.getgid()}', TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
@@ -135,6 +137,58 @@ def verify(external, split, subnet):
         wait(lambda: get('/api/v1/status', status, {'status': 'ready', 'version': VERSION}))
         say(run('node', 'tests/status.mjs', url, VERSION, 'up' if up else 'down'))
 
+    former = []
+
+    def drill(shared, sql):
+        """Lose the database, restore the newest copy elsewhere and measure both goals."""
+        nonlocal project
+        notes = str(WORK / 'docker' / (name + '-notes.json'))
+        given = dict(feeds=str(feeds), inbox=str(inbox), sql=sql, notes=notes, **shared)
+        scenario('recovery', stage='prepare', **given)
+        file = compose('exec', '-T', 'backup', '/bin/sh', '/backup.sh', 'now').split()[1]
+        scenario('recovery', stage='later', **given)
+        interrupted = datetime.now(timezone.utc)
+        former.append(compose('logs'))
+        compose('kill')
+        compose('down')
+        copy = backups / file
+        content = copy.read_bytes()
+        project += '-restored'
+        args[args.index('-p') + 1] = project
+        moved = WORK / 'docker' / project
+        moved.mkdir()
+        env['PGDATA_DIR'] = str(moved)
+        compose('up', '-d', 'db')
+        wait(lambda: 'accepting connections' in compose('exec', '-T', 'db', 'pg_isready', '-h', '127.0.0.1', '-U', user))
+        restore = ('run', '--rm', '--no-deps', '-T', 'backup', 'restore', file)
+        copy.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
+        fails(*restore)
+        copy.write_bytes(content)
+        said = compose(*restore)
+        fails(*restore)
+        compose('run', '--rm', '--no-deps', '-T', 'migrate')
+        env['MASTER_KEY'] = base64.b64encode(secrets.token_bytes(32)).decode()
+        recover = ('run', '--rm', '--no-deps', '-T', 'api', 'recover', '--stopped-at', interrupted.isoformat())
+        assert 'MASTER_KEY does not open' in fails(*recover)
+        env['MASTER_KEY'] = master
+        result = json.loads(compose(*recover))
+        assert result['resumed'] >= 1 and result['outdated'] >= 1 and result['held'] >= 1, result
+        say('Damaged copy, filled database and wrong master key refused OK')
+        compose('up', '-d', '--no-build')
+        check_status(True)
+        scenario('recovery', stage='restored', **given | dict(sql=[*args, *sql[len(args):]]))
+        restored = datetime.now(timezone.utc)
+        point = datetime.fromisoformat(result['dataAt'])
+        assert point.strftime('%Y-%m-%dT%H:%M:%S') in said
+        rpo, rto = (interrupted - point).total_seconds(), (restored - interrupted).total_seconds()
+        assert rpo <= 24 * 3600 and rto <= 4 * 3600
+        say(f'Restoration drill: data of {point:%H:%M:%S}, interrupted {interrupted:%H:%M:%S}, restored and checked {restored:%H:%M:%S} UTC, RPO {rpo:.0f} s, RTO {rto:.0f} s, copy {len(content) / 1048576:.1f} MiB OK')
+
+    def fails(*command):
+        result = subprocess.run([*args, *command], capture_output=True, text=True, env=env, timeout=120)
+        assert result.returncode, f'{command} must fail'
+        return result.stdout + result.stderr
+
     worker = 'worker' if split else 'api'
     try:
         assert ('db' in compose('config', '--services').splitlines()) != external
@@ -156,6 +210,12 @@ def verify(external, split, subnet):
         check_status(True)
         wait(lambda: 'worker heartbeat completed' in compose('logs', worker))
         say('Migration, probes, heartbeat and database mount OK')
+        # No copy exists yet, so the schedule takes the last planned one now.
+        wait(lambda: ' completed' in compose('logs', 'backup'))
+        first = next(backups.glob('pointer-*.dump'))
+        assert first.with_name(first.name + '.sha256').read_text().split() == [hashlib.sha256(first.read_bytes()).hexdigest(), first.name]
+        assert not list(backups.glob('*.partial')) and first.stat().st_mode & 0o077 == 0
+        say('First scheduled backup with checksum OK')
         seed = secrets.token_bytes(20)
         admin = dict(name='first', password=secrets.token_hex(24), totp=base64.b32encode(seed).decode())
         for attempt in (0, 1):
@@ -184,10 +244,12 @@ def verify(external, split, subnet):
             scenario('impact', feeds=str(feeds), sql=sql, **shared)
             scenario('assistant', feeds=str(feeds), inbox=str(inbox), sql=sql, **shared)
             scenario('offline', **judged)
+            if mode == 'full':
+                drill(shared, sql)
             if proxied:
                 assert {'CONNECT feeds:443', 'CONNECT slack:443', 'CONNECT ai:443'} <= {line.split('| ')[-1] for line in compose('logs', 'proxy').splitlines()}
                 say('Sources, Slack and AI reached through the proxy only OK')
-        logs = compose('logs')
+        logs = ''.join((*former, compose('logs')))
         # Every synthetic Slack token starts with the same letters, and every AI key too.
         for item in (*keys, admin['totp'], admin['password'], master, secret, 'xoxb-', 'aikey-'):
             if item and item in logs:

@@ -42,6 +42,10 @@ func (t text) subject() string {
 		return "每週摘要"
 	case "warning":
 		return "待確認情資預警"
+	case "backup":
+		return "資料庫備份逾期"
+	case "recovery":
+		return "系統已從備份還原"
 	case "test":
 		return "測試通知"
 	}

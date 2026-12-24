@@ -58,6 +58,9 @@
 | T11 | `GET /digests`、`GET /digests/{id}` | 每日公開情資彙整 |
 | T12 | `/intelligence/imports`、`GET /intelligence/imports/{id}` | 系統管理者匯入帶清單及簽章的離線情資包。所有成員可查詢結果、拒收原因及資料涵蓋時間 |
 | T12 | `/intelligence/signers` | 資安管理者登錄或撤銷受信任的簽署者 |
+| T13 | `/admin/retention`、`POST /admin/retention/runs` | 兩種管理者查閱保存天數與清理結果，系統管理者調整或立即清理 |
+| T13 | `/retention-holds`、`DELETE /retention-holds/{id}` | 資安管理者新增或解除服務、建置的稽核保留 |
+| T13 | `GET /recovery`、`GET /recovery/backups` | 系統管理者查閱備份狀態與最近一次還原 |
 | T13 | `GET /recovery/deliveries`、`POST /recovery/deliveries/{id}/decisions` | 管理者核對還原後待確認的舊通知，附理由與證據決定略過或補送 |
 
 ## 高風險的資料交換邊界
@@ -202,3 +205,11 @@
 | `bundle_conflict`、`source_online`、`source_name_taken` | 識別碼重複但內容不同、來源正在連網更新，或名稱已被其他來源使用 |
 
 `detail` 附上目前版本 `present`、所需的 `base` 或相關來源，網頁據此說明補正方法。
+
+### 還原後的派送核對
+
+`pointer recover [--stopped-at <時間>]` 先確認主金鑰能解開所有密文，再核對待送通知，最後輸出 JSON 結果。資料庫識別由叢集識別碼與資料庫編號組成，與紀錄不同即視為還原的副本。Worker 啟動時也會檢查，未執行指令時同樣會隔離待送通知。
+
+- **判定順序**　已失效的列為 `skipped`。原定時間晚於 `--stopped-at` 的回到 `pending`。其他列為 `held`，等候人工決定。
+- **還原後才產生的通知**　事件發生在還原之前，且無法證明原系統尚未送出時，同樣列為 `held`。站內通知照常建立。
+- **人工決定**　請求須帶 `version`、`reason` 與 `evidence`。選擇補送後，派送前仍會重查告警與收件設定。

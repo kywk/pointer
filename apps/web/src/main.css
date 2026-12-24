@@ -30,6 +30,7 @@ button:hover, .quiet:hover { filter: brightness(.93); }
 button:disabled { cursor: wait; opacity: .65; }
 .quiet { background: #edf3fb; color: #155599; }
 .spread { justify-content: space-between; }
+fieldset.plain { display: grid; gap: 1.1rem; margin: 0; padding: 0; border: 0; min-width: 0; }
 .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem,100%),1fr)); }
 .record, td, th { border-top: 1px solid var(--rule); text-align: left; padding: .9rem .4rem; overflow-wrap: anywhere; }
 .record:first-of-type { margin-top: 1rem; }

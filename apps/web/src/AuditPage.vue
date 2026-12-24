@@ -18,7 +18,7 @@ onMounted(() => load())
 </script>
 
 <template>
-  <div class="row spread"><h1>稽核紀錄</h1><button @click="load()">從頭載入</button></div>
+  <div class="row spread"><h1>稽核紀錄</h1><button @click="load()">載入最新紀錄</button></div>
   <p v-if="error" role="alert">{{ error }}</p>
   <section v-if="page">
     <DataTable :value="page.items" data-key="id">

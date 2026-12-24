@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.11.0
+  version: 1.12.0
 paths:
   /health/live:
     get:
@@ -224,7 +224,7 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/admin/audit:
     get:
-      summary: 系統管理者查閱稽核紀錄
+      summary: 系統管理者查閱稽核紀錄，由新到舊
       security: [{Session: []}]
       parameters:
         - {$ref: '#/components/parameters/Cursor'}
@@ -1049,7 +1049,7 @@ paths:
       security: [{Session: []}]
       parameters:
         - {in: query, name: unread, schema: {type: string, description: 有值時只列未讀}}
-        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}}
+        - {in: query, name: kind, schema: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
       responses:
@@ -1257,7 +1257,7 @@ paths:
       summary: 系統管理者查閱站外派送，由新到舊
       security: [{Session: []}]
       parameters:
-        - {in: query, name: state, schema: {type: string, enum: [problem, pending, sending, sent, failed, unknown, skipped], description: problem 為失敗與結果未知}}
+        - {in: query, name: state, schema: {type: string, enum: [problem, pending, sending, sent, failed, unknown, skipped, held], description: problem 為失敗與結果未知}}
         - {in: query, name: channel, schema: {type: string, enum: [mail, slack]}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
@@ -1780,6 +1780,159 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/retention:
+    get:
+      summary: 兩種管理者可查閱保存天數與上次清理結果
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Retention'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 系統管理者調整保存天數，下次清理時生效
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RetentionInput'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/retention/runs:
+    post:
+      summary: 系統管理者立即清理。已有清理進行中時回傳該工作
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '202':
+          description: 已接受，依 Location 查詢工作
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Accepted'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/retention-holds:
+    get:
+      summary: 資安管理者查閱稽核保留，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RetentionHoldPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 資安管理者保留一個服務或其中一個建置的資料
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRetentionHold'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/retention-holds/{id}:
+    delete:
+      summary: 資安管理者解除保留
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/recovery:
+    get:
+      summary: 系統管理者查閱備份狀態與最近一次還原
+      security: [{Session: []}]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Recovery'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/recovery/backups:
+    get:
+      summary: 系統管理者查閱備份紀錄，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BackupRunPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/recovery/deliveries:
+    get:
+      summary: 系統管理者查閱還原後待確認的派送，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: state, schema: {type: string, enum: [decided]}, description: 改列已核對的派送}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HeldDeliveryPage'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/recovery/deliveries/{id}/decisions:
+    post:
+      summary: 系統管理者附理由與依據決定補送或略過，留稽核紀錄。版本或狀態已變更時回 409
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecoveryDecision'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -2116,7 +2269,7 @@ components:
       required: [id, kind, state, sourceId, serviceId, attempts, createdAt, startedAt, finishedAt, result, errorCode]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [source.sync, sbom.import, match, ai.digest, bundle.import]}
+        kind: {type: string, enum: [source.sync, sbom.import, match, ai.digest, bundle.import, retention.clean]}
         state: {type: string, enum: [queued, running, succeeded, partial, failed]}
         sourceId: {type: integer, nullable: true}
         serviceId: {type: integer, nullable: true}
@@ -2837,10 +2990,10 @@ components:
     Notification:
       type: object
       additionalProperties: false
-      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, createdAt, readAt, alerts]
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt, readAt, alerts]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -2852,6 +3005,7 @@ components:
         channel: {type: string, nullable: true, enum: [mail, slack, null]}
         watchlist: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         items: {type: integer, minimum: 1, nullable: true, description: 關注清單或預警所列的情資數}
+        held: {type: integer, minimum: 0, nullable: true, description: 還原後留給管理者核對的派送數}
         createdAt: {type: string, format: date-time}
         readAt: {type: string, format: date-time, nullable: true}
         alerts: {type: integer, minimum: 0}
@@ -2892,10 +3046,10 @@ components:
     Popup:
       type: object
       additionalProperties: false
-      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, createdAt]
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -2907,6 +3061,7 @@ components:
         channel: {type: string, nullable: true, enum: [mail, slack, null]}
         watchlist: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         items: {type: integer, minimum: 1, nullable: true, description: 關注清單或預警所列的情資數}
+        held: {type: integer, minimum: 0, nullable: true, description: 還原後留給管理者核對的派送數}
         createdAt: {type: string, format: date-time}
     Popups:
       type: object
@@ -2950,10 +3105,10 @@ components:
     NotificationDetail:
       type: object
       additionalProperties: false
-      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, createdAt, readAt, recipient, alerts, news, digest]
+      required: [id, kind, vulnerability, urgency, score, kev, hours, since, until, source, channel, watchlist, items, held, createdAt, readAt, recipient, alerts, news, digest]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
         vulnerability: {type: object, nullable: true, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         urgency: {type: string, nullable: true, enum: [immediate, daily, watch, null]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -2965,6 +3120,7 @@ components:
         channel: {type: string, nullable: true, enum: [mail, slack, null]}
         watchlist: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
         items: {type: integer, minimum: 1, nullable: true, description: 關注清單或預警所列的情資數}
+        held: {type: integer, minimum: 0, nullable: true, description: 還原後留給管理者核對的派送數}
         createdAt: {type: string, format: date-time}
         readAt: {type: string, format: date-time, nullable: true}
         recipient: {type: boolean}
@@ -3065,11 +3221,11 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
-        state: {type: string, enum: [pending, sending, sent, failed, unknown, skipped]}
+        state: {type: string, enum: [pending, sending, sent, failed, unknown, skipped, held]}
         attempts: {type: integer, minimum: 0}
         nextAt: {type: string, format: date-time, nullable: true}
         error: {type: string, nullable: true}
@@ -3092,11 +3248,11 @@ components:
         id: {type: integer, format: int64, minimum: 1}
         version: {type: integer, format: int64, minimum: 1}
         notificationId: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期與測試}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
         vulnerability: {type: string, nullable: true}
         channel: {type: string, enum: [mail, slack]}
         target: {type: string}
-        state: {type: string, enum: [pending, sending, sent, failed, unknown, skipped]}
+        state: {type: string, enum: [pending, sending, sent, failed, unknown, skipped, held]}
         attempts: {type: integer, minimum: 0}
         nextAt: {type: string, format: date-time, nullable: true}
         error: {type: string, nullable: true}
@@ -3670,3 +3826,132 @@ components:
         items: {type: array, items: {$ref: '#/components/schemas/Signer'}}
         total: {type: integer}
         nextCursor: {type: string, nullable: true}
+    RetentionInput:
+      type: object
+      additionalProperties: false
+      required: [version, inventories, articles, digests, alerts, audit, notifications, runs, sources]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        inventories: {type: integer, minimum: 30, maximum: 36500, description: 歷史清冊天數}
+        articles: {type: integer, minimum: 1, maximum: 36500, description: 新聞原文天數，不得長於 digests}
+        digests: {type: integer, minimum: 30, maximum: 36500, description: 新聞標題、連結與 AI 摘要天數}
+        alerts: {type: integer, minimum: 90, maximum: 36500, description: 告警結案後天數}
+        audit: {type: integer, minimum: 90, maximum: 36500, description: 稽核紀錄天數}
+        notifications: {type: integer, minimum: 30, maximum: 36500, description: 通知與派送紀錄天數}
+        runs: {type: integer, minimum: 7, maximum: 36500, description: 執行紀錄天數}
+        sources: {type: array, items: {type: object, additionalProperties: false, required: [id, articles], properties: {id: {type: integer, format: int64, minimum: 1}, articles: {type: integer, minimum: 1, nullable: true}}}}
+    Retention:
+      type: object
+      additionalProperties: false
+      required: [version, inventories, articles, digests, alerts, audit, notifications, runs, nextRun, sources, last]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        inventories: {type: integer, minimum: 30, maximum: 36500, description: 歷史清冊天數}
+        articles: {type: integer, minimum: 1, maximum: 36500, description: 新聞原文天數，不得長於 digests}
+        digests: {type: integer, minimum: 30, maximum: 36500, description: 新聞標題、連結與 AI 摘要天數}
+        alerts: {type: integer, minimum: 90, maximum: 36500, description: 告警結案後天數}
+        audit: {type: integer, minimum: 90, maximum: 36500, description: 稽核紀錄天數}
+        notifications: {type: integer, minimum: 30, maximum: 36500, description: 通知與派送紀錄天數}
+        runs: {type: integer, minimum: 7, maximum: 36500, description: 執行紀錄天數}
+        nextRun: {type: string, format: date-time}
+        sources: {type: array, items: {type: object, additionalProperties: false, required: [id, name, articles], properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, articles: {type: integer, minimum: 1, nullable: true}}}}
+        last: {type: object, nullable: true, additionalProperties: false, required: [jobId, state, finishedAt, result], properties: {jobId: {type: integer, format: int64, minimum: 1}, state: {type: string}, finishedAt: {type: string, format: date-time, nullable: true}, result: {type: object, nullable: true, additionalProperties: false, required: [inventories, texts, articles, digests, alerts, notifications, audit, runs, kept], properties: {inventories: {type: integer}, texts: {type: integer}, articles: {type: integer}, digests: {type: integer}, alerts: {type: integer}, notifications: {type: integer}, audit: {type: integer}, runs: {type: integer}, kept: {type: object, additionalProperties: {type: integer}, description: 逾期但仍需保留的清冊數，依原因 hold、deployed、alert、latest 分列}}}}}
+    CreateRetentionHold:
+      type: object
+      additionalProperties: false
+      required: [serviceId, reason]
+      properties:
+        serviceId: {type: integer, format: int64, minimum: 1}
+        build: {type: string, description: 建置識別碼。留空則保留整個服務}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+        expiresAt: {type: string, format: date-time, nullable: true}
+    RetentionHold:
+      type: object
+      additionalProperties: false
+      required: [id, service, build, reason, createdBy, createdAt, expiresAt, releasedAt, releasedBy]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        service: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        build: {type: object, nullable: true, additionalProperties: false, required: [id, name, version], properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string, nullable: true}}}
+        reason: {type: string}
+        createdBy: {type: string}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, nullable: true}
+        releasedAt: {type: string, format: date-time, nullable: true}
+        releasedBy: {type: string, nullable: true}
+    RetentionHoldPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/RetentionHold'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    BackupRun:
+      type: object
+      additionalProperties: false
+      required: [id, file, state, startedAt, finishedAt, size, digest]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        file: {type: string}
+        state: {type: string, enum: [running, succeeded, failed, restored]}
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time, nullable: true}
+        size: {type: integer, format: int64, nullable: true}
+        digest: {type: string, nullable: true, description: 檔案的 SHA-256}
+    BackupRunPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/BackupRun'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    Recovery:
+      type: object
+      additionalProperties: false
+      required: [backup, overdue, held, recovery]
+      properties:
+        backup: {type: object, nullable: true, additionalProperties: false, required: [id, file, state, startedAt, finishedAt, size, digest], properties: {id: {type: integer, format: int64, minimum: 1}, file: {type: string}, state: {type: string, enum: [running, succeeded, failed, restored]}, startedAt: {type: string, format: date-time}, finishedAt: {type: string, format: date-time, nullable: true}, size: {type: integer, format: int64, nullable: true}, digest: {type: string, nullable: true, description: 檔案的 SHA-256}}}
+        overdue: {type: boolean, description: 超過 26 小時沒有成功的備份}
+        held: {type: integer, minimum: 0}
+        recovery: {type: object, nullable: true, additionalProperties: false, required: [dataAt, stoppedAt, startedAt, resumed, outdated], properties: {dataAt: {type: string, format: date-time}, stoppedAt: {type: string, format: date-time, nullable: true}, startedAt: {type: string, format: date-time}, resumed: {type: integer, minimum: 0}, outdated: {type: integer, minimum: 0}}}
+    HeldDelivery:
+      type: object
+      additionalProperties: false
+      required: [id, version, notificationId, kind, vulnerability, channel, target, state, attempts, nextAt, error, receipt, createdAt, finishedAt, dueAt, obstacle, decision]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        version: {type: integer, format: int64, minimum: 1}
+        notificationId: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [alert, reminder, daily, weekly, watch, warning, channel, source, backup, recovery, test], description: 立即通報、未接手提醒、每日摘要、每週摘要、關注清單、待確認情資預警、管道派送失敗、來源逾期、備份逾期、備份還原與測試}
+        vulnerability: {type: string, nullable: true}
+        channel: {type: string, enum: [mail, slack]}
+        target: {type: string}
+        state: {type: string, enum: [pending, sending, sent, failed, unknown, skipped, held]}
+        attempts: {type: integer, minimum: 0}
+        nextAt: {type: string, format: date-time, nullable: true}
+        error: {type: string, nullable: true}
+        receipt: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time, nullable: true}
+        dueAt: {type: string, format: date-time, nullable: true, description: 原定送出時間。備份時正在派送者為 null}
+        obstacle: {type: string, nullable: true, description: 目前已不需送出的原因}
+        decision: {type: object, nullable: true, additionalProperties: false, required: [decision, reason, evidence, decidedBy, decidedAt], properties: {decision: {type: string, enum: [resend, skip]}, reason: {type: string}, evidence: {type: string}, decidedBy: {type: string}, decidedAt: {type: string, format: date-time}}}
+    HeldDeliveryPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/HeldDelivery'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    RecoveryDecision:
+      type: object
+      additionalProperties: false
+      required: [version, decision, reason, evidence]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        decision: {type: string, enum: [resend, skip]}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+        evidence: {type: string, minLength: 1, maxLength: 1000}

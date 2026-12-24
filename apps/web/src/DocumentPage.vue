@@ -42,7 +42,7 @@ watch(() => route.params.id, id => run(async () => {
     <AiDigest v-if="item.kind === 'article'" :subject="'articles/' + item.id" />
     <section>
       <h2 v-if="item.kind === 'article'">原文</h2>
-      <p class="body">{{ item.body || '來源未提供內文，請開啟原文。' }}</p>
+      <p class="body">{{ item.body || '沒有保存內文。來源未提供，或已超過保存期限。請開啟原文。' }}</p>
       <p v-if="item.vulnerabilities.length">相關漏洞
         <RouterLink v-for="v in item.vulnerabilities" :key="v.id" class="inline" :to="vulnerabilityPath(v.key)"
           :title="v.aliases.join('、')">{{ v.key }}</RouterLink>

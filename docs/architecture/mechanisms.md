@@ -17,7 +17,7 @@
 | alerts | alert → alert_version、alert_activity、risk_request、notice，前案以 predecessor_id 關聯 | 同一服務、正式環境、漏洞至多一筆進行中告警。已結案件保留原始證據與結案時間 |
 | notification | notice → notification ↔ alert，audience，notification_recipient，delivery → delivery_attempt，alert_reminder | 通報可涵蓋多案。`occasion` 確保同一事件只通報一次。閱讀狀態按帳號保存，派送狀態按管道及收件地址保存，接手狀態按告警保存 |
 | ai | public_digest → digest_source → document_revision，ai_setting | 只保存公開輸入的來源關聯、生成方式與結果，狀態取自 job。查詢只能使用公開情資與本模組的資料表，由測試檢查。修補版本依公告規則整理，沒有時顯示未知 |
-| 共用維運 | job、audit_event、retention_hold | 工作記錄重試時間及租約，稽核保留操作者、時間、動作、目標與結果，排除密鑰及敏感內容 |
+| 共用維運 | job、audit_event、retention_setting、retention_hold、backup_run、installation、recovery → recovery_decision | 工作記錄重試時間及租約，稽核保留操作者、時間、動作、目標與結果，排除密鑰及敏感內容 |
 
 ### 授權先於查詢與彙整
 
@@ -70,7 +70,7 @@
 3. 各管道獨立記錄嘗試、回覆、時間及可追溯識別。外部已接受請求但本機缺少成功紀錄時，保留「結果未知」，以管道可用的回執或冪等能力核對。不可承諾跨外部服務絕不重複送達。
 4. 可確認失敗按 1、5、15、30、60 分鐘依序重試。耗盡後向系統管理者報告並可人工補送。已讀不停止 4、24、48 小時提醒。每次提醒前重查該案是否仍需接手。
 5. 還原後先隔離備份內待送項目，重查告警、收件範圍、可用回執及目前有效性。可證明未送且仍有效才補送。已送或失效者略過，無法確認者列入站內人工核對。核對決定留稽核紀錄。
-6. 依[安全與維運規格](../requirements/security-operations.md)檢查保存例外後才清理資料。有效部署、未結案及稽核保留所需的證據不可被例行清理移除。
+6. 依[安全與維運規格](../requirements/security-operations.md)檢查保存例外後才清理資料。有效部署、未結案及稽核保留所需的證據不可被例行清理移除。清除清冊前先鎖定服務，再查一次保留條件，避免與同時到達的部署回報或告警衝突。
 
 ## 6　觀測與失敗邊界
 

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
+import type { Admin } from './navigation'
 
 export type Membership = { teamId: number; role: string }
 export type Account = {
@@ -17,6 +18,7 @@ export const useSession = defineStore('session', () => {
   const user = shallowRef<Account & { csrf: string }>()
   const admin = computed(() => user.value?.roles.includes('system_admin'))
   const security = computed(() => user.value?.roles.includes('security_admin'))
+  const admits = (page?: Admin) => !page || admin.value || page === 'any' && security.value
   const owners = computed(() => user.value?.memberships.filter(m => m.role === 'team_owner').map(m => m.teamId) ?? [])
 
   async function api<T>(path: string, method = 'GET', data?: unknown, token = user.value?.csrf, key?: string): Promise<T> {
@@ -72,5 +74,5 @@ export const useSession = defineStore('session', () => {
     await api('sessions/current', 'DELETE')
     user.value = undefined
   }
-  return { user, admin, security, owners, refresh, logout, api, list, start, finished }
+  return { user, admin, security, admits, owners, refresh, logout, api, list, start, finished }
 })

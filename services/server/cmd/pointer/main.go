@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"flag"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -23,6 +26,8 @@ import (
 	"pointer/server/internal/notification"
 	"pointer/server/internal/overview"
 	"pointer/server/internal/platform"
+	"pointer/server/internal/recovery"
+	"pointer/server/internal/retention"
 	"pointer/server/internal/watch"
 )
 
@@ -35,12 +40,13 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) != 2 {
-		return errors.New("usage: pointer all|api|worker|bootstrap")
+	const usage = "usage: pointer all|api|worker|bootstrap|recover [--stopped-at TIME]"
+	if len(os.Args) < 2 {
+		return errors.New(usage)
 	}
 	mode := os.Args[1]
-	if mode != "all" && mode != "api" && mode != "worker" && mode != "bootstrap" {
-		return errors.New("invalid mode")
+	if !slices.Contains([]string{"all", "api", "worker", "bootstrap", "recover"}, mode) || mode != "recover" && len(os.Args) != 2 {
+		return errors.New(usage)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -58,6 +64,9 @@ func run() error {
 			return errors.New("bootstrap failed: check enrollment, migration and existing accounts")
 		}
 		return nil
+	}
+	if mode == "recover" {
+		return restored(ctx, db, auth, os.Args[2:])
 	}
 	collector, err := intelligence.New(db)
 	if err != nil {
@@ -80,8 +89,11 @@ func run() error {
 		return err
 	}
 	var wg sync.WaitGroup
-	if mode != "api" {
-		wg.Go(func() { platform.Work(ctx, db, version) })
+	work := func() {
+		// Nothing is sent before a restored copy was recognized.
+		if recovery.Guard(ctx, db) != nil {
+			return
+		}
 		wg.Go(func() { collector.Schedule(ctx) })
 		wg.Go(func() { alerts.Schedule(ctx, db) })
 		wg.Go(func() { notification.Schedule(ctx, db) })
@@ -99,6 +111,12 @@ func run() error {
 		write := platform.Lane{"ai.digest": assistant.Digest}
 		wg.Go(func() { platform.Consume(ctx, db, write, write) })
 		wg.Go(func() { assistant.Schedule(ctx) })
+		wg.Go(func() { retention.Schedule(ctx, db) })
+		wg.Go(func() { platform.Consume(ctx, db, platform.Lane{"retention.clean": retention.Clean}) })
+	}
+	if mode != "api" {
+		wg.Go(func() { platform.Work(ctx, db, version) })
+		wg.Go(work)
 	}
 	var serveErr error
 	if mode != "worker" {
@@ -115,6 +133,9 @@ func run() error {
 		overview.Register(mux, auth)
 		exposure.Register(mux, auth)
 		assistant.Register(mux)
+		retention.Register(mux, auth)
+		recovery.Register(mux, auth)
+		notification.RegisterRecovery(mux, auth)
 		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)
@@ -133,4 +154,27 @@ func run() error {
 	}
 	wg.Wait()
 	return serveErr
+}
+
+// restored prepares a restored copy for service and prints what became of its
+// deliveries.
+func restored(ctx context.Context, db *pgxpool.Pool, auth *identity.Server, args []string) error {
+	f := flag.NewFlagSet("recover", flag.ContinueOnError)
+	at := f.String("stopped-at", "", "when the former service stopped, such as 2026-12-24T09:30:00+08:00")
+	if err := f.Parse(args); err != nil || f.NArg() > 0 {
+		return errors.New("invalid options")
+	}
+	var stopped *time.Time
+	if *at != "" {
+		t, err := time.Parse(time.RFC3339, *at)
+		if err != nil {
+			return errors.New("--stopped-at needs a time such as 2026-12-24T09:30:00+08:00")
+		}
+		stopped = &t
+	}
+	report, err := recovery.Recover(ctx, db, auth, stopped)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(report)
 }

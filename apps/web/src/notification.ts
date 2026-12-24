@@ -4,7 +4,7 @@ import type { Article, Vulnerability } from './reading'
 export type Notice = {
   id: number; kind: string; vulnerability: { id: number; key: string } | null; urgency: string | null; score: number | null; kev: boolean
   hours: number | null; since: string | null; until: string | null; source: Named | null; channel: string | null
-  watchlist: Named | null; items: number | null; createdAt: string
+  watchlist: Named | null; items: number | null; held: number | null; createdAt: string
 }
 export type Received = Notice & { readAt: string | null; alerts: number }
 export type AlertLine = {
@@ -21,7 +21,7 @@ export type NoticeDetail = Notice & { readAt: string | null; recipient: boolean;
   news: { vulnerabilities: Vulnerability[]; articles: Article[] } | null }
 
 export const noticeKinds: Record<string, string> = {
-  alert: '立即通報', reminder: '未接手提醒', daily: '每日摘要', weekly: '每週摘要', watch: '關注清單', warning: '情資預警', channel: '派送失敗', source: '來源逾期', test: '測試通知',
+  alert: '立即通報', reminder: '未接手提醒', daily: '每日摘要', weekly: '每週摘要', watch: '關注清單', warning: '情資預警', channel: '派送失敗', source: '來源逾期', backup: '備份逾期', recovery: '備份還原', test: '測試通知',
 }
 export const channels: Record<string, string> = { mail: '電子郵件', slack: 'Slack' }
 // A popup shows this title too, so it holds nothing about services.
@@ -32,6 +32,8 @@ export function titleOf(n: Notice) {
   }
   if (n.kind === 'watch') return '關注清單「' + n.watchlist?.name + '」有 ' + n.items + ' 筆新情資'
   if (n.kind === 'warning') return '待確認情資預警（' + n.items + ' 則報導）'
+  if (n.kind === 'recovery') return '系統已從備份還原，' + n.held + ' 筆通知待確認'
+  if (n.kind === 'backup') return '資料庫備份逾期'
   if (n.source) return n.source.name + ' 逾期未更新'
   if (n.channel) return channels[n.channel] + ' 有通知未能送達'
   return noticeKinds[n.kind] ?? n.kind
@@ -62,12 +64,12 @@ export type DeliveryDetail = Delivery & {
   tries: { number: number; startedAt: string; finishedAt: string | null; result: string | null; error: string | null; startedBy: string | null }[]
 }
 export const deliveryStates: Record<string, string> = {
-  pending: '等待派送', sending: '派送中', sent: '已送出', failed: '派送失敗', unknown: '結果未知', skipped: '已略過',
+  pending: '等待派送', sending: '派送中', sent: '已送出', failed: '派送失敗', unknown: '結果未知', skipped: '已略過', held: '還原待確認',
 }
 const problems: Record<string, string> = {
   connect_failed: '無法連線', tls_failed: '無法建立加密連線', sign_in_failed: '帳號或密鑰遭拒', credential_missing: '憑證已撤銷或不存在', timeout: '連線逾時',
   connection_lost: '連線中斷', answer_lost: '已送出要求，但沒有收到回覆', interrupted: '派送程序中斷', channel_off: '管道已停用', no_longer_needed: '告警已結束或已有人接手',
-  not_a_recipient: '收件設定已變更', channel_not_found: '找不到 Slack 頻道', not_in_channel: 'Slack 應用程式未加入頻道', invalid_auth: 'Slack 權杖無效', ratelimited: 'Slack 限制傳送頻率',
+  not_a_recipient: '收件設定已變更', channel_not_found: '找不到 Slack 頻道', not_in_channel: 'Slack 應用程式未加入頻道', invalid_auth: 'Slack 權杖無效', ratelimited: 'Slack 限制傳送頻率', restored: '從備份還原，無法確認是否已送出', recovery_skipped: '還原核對後決定不送',
 }
 export const problemOf = (code: string | null) =>
   !code ? '' : problems[code] ?? (code.startsWith('smtp_') ? '郵件伺服器回應 ' + code.slice(5) : code.startsWith('http_') ? '服務回應 HTTP ' + code.slice(5) : code)

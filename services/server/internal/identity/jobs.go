@@ -65,7 +65,7 @@ func job(c *Call) (any, error) {
  'attempts',attempts,'createdAt',created_at,'startedAt',started_at,'finishedAt',finished_at,'result',result,'errorCode',error_code)
  FROM job WHERE id=$1 AND CASE
   WHEN service_id IS NOT NULL THEN service_id IN (SELECT id FROM visible_services($2))
-  WHEN source_id IS NOT NULL OR kind='bundle.import' THEN $3 ELSE $4 END`,
+  WHEN source_id IS NOT NULL OR kind IN ('bundle.import','retention.clean') THEN $3 ELSE $4 END`,
 		c.ID(), c.AccountID, len(c.roles) > 0, c.Has("security_admin")).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, Missing

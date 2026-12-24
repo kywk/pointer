@@ -53,6 +53,28 @@ services:
     volumes:
       - ${TLS_DIR:?set TLS_DIR}:/tls:ro
     depends_on: [api]
+  # Keep the target outside this host, for example on a mounted share.
+  backup:
+    image: postgres:17-alpine
+    entrypoint: [/bin/sh, /backup.sh]
+    command: [schedule]
+    environment:
+      PGHOST: ${PGHOST:-db}
+      PGPORT: ${PGPORT:-5432}
+      PGDATABASE: ${PGDATABASE:-pointer}
+      PGUSER: ${PGUSER:-pointer}
+      PGPASSWORD: ${PGPASSWORD}
+      PGSSLMODE: ${PGSSLMODE:-disable}
+      BACKUP_AT: ${BACKUP_AT:-02:30,14:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ${BACKUP_DIR:?set BACKUP_DIR}:/backups
+      - ./backup.sh:/backup.sh:ro
+    # The image declares a volume here, which this service does not use.
+    tmpfs: [/var/lib/postgresql/data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
   worker:
     <<: *server
     profiles: [split]

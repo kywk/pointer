@@ -23,7 +23,7 @@ export TMPDIR="$w/tmp" npm_config_cache="$w/cache/npm" XDG_CACHE_HOME="$w/cache"
 export GOTELEMETRY=off GOENV=off
 export GOCACHE="$w/cache/build" GOPATH="$w/cache/go" GOMODCACHE="$w/cache/go/pkg/mod" GOTOOLCHAIN=local
 export VERSION="pointer-$(basename "$w" | tr '.' '-' | tr '[:upper:]' '[:lower:]')"
-export TLS_DIR="$w/docker/tls" PGPASSWORD="$(openssl rand -hex 24)"
+export TLS_DIR="$w/docker/tls" BACKUP_DIR="$w/docker" PGPASSWORD="$(openssl rand -hex 24)"
 export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8443
 mkdir "$TLS_DIR"
 rsync -rlt --exclude=.git --exclude=node_modules --exclude=dist --exclude=.env ./ "$w/src/"

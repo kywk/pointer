@@ -602,3 +602,35 @@ func TestLateSource(t *testing.T) {
 	c.run(Watch)
 	c.wants(sent, "source system 0 root, source system 0 root")
 }
+
+// What became due before a restoration may have been sent by the former
+// service, even if the copy had not planned it yet.
+func TestDueBeforeRestoration(t *testing.T) {
+	c := start(t)
+	c.channels()
+	testdb.Exec(t, c.api.DB, "UPDATE audience SET slack_channel='C1' WHERE kind='security'")
+	pay := c.service("付款", c.pay)
+	c.alert(pay, "CVE-2026-1", "immediate")
+	testdb.Exec(t, c.api.DB, "UPDATE notice SET created_at=now()-interval '2 hours'")
+	testdb.Exec(t, c.api.DB, "INSERT INTO recovery(data_at) VALUES(now()-interval '3 hours')")
+	c.run(Announce)
+	c.wants("SELECT string_agg(DISTINCT state||' '||error||' '||(next_at IS NULL),',') FROM delivery", "held restored true")
+	c.alert(pay, "CVE-2026-2", "immediate")
+	testdb.Exec(t, c.api.DB, "UPDATE notice SET created_at=now()-interval '10 minutes' WHERE handled_at IS NULL")
+	testdb.Exec(t, c.api.DB, "UPDATE recovery SET stopped_at=now()-interval '1 hour'")
+	c.run(Announce)
+	c.wants("SELECT string_agg(DISTINCT state,',' ORDER BY state) FROM delivery", "held,pending")
+}
+
+func TestLateBackup(t *testing.T) {
+	c := start(t)
+	count := "SELECT count(*)::text FROM notification WHERE kind='backup'"
+	testdb.Exec(t, c.api.DB, "INSERT INTO backup_run(file,state,started_at,finished_at,size,digest) VALUES('a','succeeded',now()-interval '25 hours',now(),1,'x')")
+	c.run(Backup)
+	c.wants(count, "0")
+	testdb.Exec(t, c.api.DB, "UPDATE backup_run SET started_at=now()-interval '27 hours'")
+	testdb.Exec(t, c.api.DB, "INSERT INTO backup_run(file,state,finished_at) VALUES('b','failed',now())")
+	c.run(Backup, Backup)
+	c.wants(count, "1")
+	c.wants("SELECT string_agg(p.name,',') FROM notification n JOIN notification_recipient r ON r.notification_id=n.id JOIN account p ON p.id=r.account_id WHERE n.kind='backup'", "root")
+}

@@ -7,7 +7,7 @@ import InboxCount from './InboxCount.vue'
 
 const session = useSession()
 const route = useRoute()
-const visible = computed(() => sections.map(s => ({ ...s, pages: s.pages.filter(p => !p.admin || session.admin) })).filter(s => s.pages.length))
+const visible = computed(() => sections.map(s => ({ ...s, pages: s.pages.filter(p => session.admits(p.admin)) })).filter(s => s.pages.length))
 const current = computed(() => visible.value.find(s => s.id === route.meta.section))
 // A record keeps the mark of the list that it belongs to.
 const mark = (to: string) => route.path === to ? 'page' : route.path.startsWith(to + '/') || route.meta.list === to ? 'true' : undefined

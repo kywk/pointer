@@ -31,7 +31,11 @@ type message struct {
 	alerts         []int64
 	events         []string
 	inside         bool // Never leaves Pointer.
-	quiet          bool // Shows no popup.
+	system         bool // For the system administrators, instead of an audience.
+	// When it became due. A copy that was restored later cannot tell whether the
+	// former service has sent it, so its deliveries wait for a person.
+	at    time.Time
+	quiet bool // Shows no popup.
 	// News for a watchlist goes to one account or to the audience of a team.
 	account, watchlist *int64
 	items              []item
@@ -43,6 +47,15 @@ func publish(ctx context.Context, tx pgx.Tx, m message) (id *int64, err error) {
 	if m.detail == nil {
 		m.detail = map[string]any{}
 	}
+	if m.system {
+		if err = tx.QueryRow(ctx, "SELECT id FROM audience WHERE kind='system'").Scan(&m.audience); err != nil {
+			return nil, err
+		}
+	}
+	due := &m.at
+	if m.at.IsZero() {
+		due = nil
+	}
 	err = tx.QueryRow(ctx, `WITH n AS (INSERT INTO notification(kind,occasion,audience_id,owners,vulnerability_id,urgency,score,kev,hours,since,until,detail,watchlist_id)
   VALUES($1,$2,nullif($3,0),$4,$5,$6,$7,$8,$9,$10,$11,$12,$18) ON CONFLICT (occasion) DO NOTHING RETURNING id),
  a AS (INSERT INTO notification_alert(notification_id,alert_id,event) SELECT n.id,x.alert,x.event FROM n,unnest($13::bigint[],$14::text[]) x(alert,event)),
@@ -50,9 +63,11 @@ func publish(ctx context.Context, tx pgx.Tx, m message) (id *int64, err error) {
   UNION ALL SELECT $17,n.id,NOT $16 FROM n WHERE $17::bigint IS NOT NULL),
  i AS (INSERT INTO notification_item(notification_id,vulnerability_id,document_id,score,kev) SELECT n.id,x.vulnerability,x.document,x.score,x.kev
   FROM n,jsonb_to_recordset(coalesce($19::jsonb,'[]')) x(vulnerability bigint,document bigint,score numeric,kev boolean)),
- d AS (INSERT INTO delivery(notification_id,channel,target) SELECT n.id,t.channel,t.target FROM n,audience_targets($3,$4) t WHERE NOT $15)
+ d AS (INSERT INTO delivery(notification_id,channel,target,state,next_at,held_due,error) SELECT n.id,t.channel,t.target,CASE WHEN h.held THEN 'held' ELSE 'pending' END,CASE WHEN NOT h.held THEN now() END,
+   CASE WHEN h.held THEN $20::timestamptz END,CASE WHEN h.held THEN 'restored' END
+  FROM n,audience_targets($3,$4) t,(SELECT EXISTS(SELECT FROM recovery WHERE started_at>=$20 AND (stopped_at IS NULL OR stopped_at>=$20)) AS held) h WHERE NOT $15)
  SELECT (SELECT id FROM n)`, m.kind, m.occasion, m.audience, m.owners, m.vulnerability, m.urgency, m.score, m.kev, m.hours, m.since, m.until, m.detail,
-		m.alerts, m.events, m.inside, m.quiet, m.account, m.watchlist, m.items).Scan(&id)
+		m.alerts, m.events, m.inside, m.quiet, m.account, m.watchlist, m.items, due).Scan(&id)
 	return id, err
 }
 
@@ -62,7 +77,7 @@ func Schedule(ctx context.Context, db *pgxpool.Pool) {
 		if platform.Ready(ctx, db) {
 			steps := []step{Announce}
 			if turn%15 == 0 {
-				steps = append(steps, Remind, Digest, Watch, Warn)
+				steps = append(steps, Remind, Digest, Watch, Warn, Backup)
 			}
 			for _, s := range steps {
 				if err := Alone(ctx, db, s); err != nil && ctx.Err() == nil {
@@ -144,7 +159,7 @@ func (m *message) add(alert int64, event string, score *float64, kev bool) {
 // many services in several steps, so a vulnerability may settle for a moment,
 // at most ten seconds. What is not urgent appears in the next digest.
 func Announce(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, `SELECT n.id,n.alert_id,n.event,n.score::float8,n.kev,a.vulnerability_id,service_audience(a.service_id),
+	rows, err := tx.Query(ctx, `SELECT n.id,n.created_at,n.alert_id,n.event,n.score::float8,n.kev,a.vulnerability_id,service_audience(a.service_id),
   n.urgency='immediate' AND a.closed_at IS NULL,(SELECT id FROM audience WHERE kind='security')
  FROM notice n JOIN alert a ON a.id=n.alert_id WHERE n.handled_at IS NULL AND a.vulnerability_id IN (
   SELECT b.vulnerability_id FROM notice w JOIN alert b ON b.id=w.alert_id WHERE w.handled_at IS NULL GROUP BY 1
@@ -159,9 +174,10 @@ func Announce(ctx context.Context, tx pgx.Tx) error {
 	immediate := "immediate"
 	var id, alert, vulnerability, audience, security int64
 	var event string
+	var created time.Time
 	var score *float64
 	var kev, urgent bool
-	_, err = pgx.ForEachRow(rows, []any{&id, &alert, &event, &score, &kev, &vulnerability, &audience, &urgent, &security}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &created, &alert, &event, &score, &kev, &vulnerability, &audience, &urgent, &security}, func() error {
 		handled = append(handled, id)
 		if !urgent {
 			return nil
@@ -175,7 +191,7 @@ func Announce(ctx context.Context, tx pgx.Tx) error {
 			m := groups[key]
 			if m == nil {
 				about := vulnerability
-				m = &message{kind: "alert", occasion: fmt.Sprintf("alert:%d:%d", id, target), audience: target, vulnerability: &about, urgency: &immediate}
+				m = &message{kind: "alert", occasion: fmt.Sprintf("alert:%d:%d", id, target), audience: target, vulnerability: &about, urgency: &immediate, at: created}
 				groups[key], order = m, append(order, key)
 			}
 			m.add(alert, event, score, kev)
@@ -209,7 +225,7 @@ func Remind(ctx context.Context, tx pgx.Tx) error {
    WHEN 'management' THEN (SELECT id FROM audience g WHERE g.kind='management' AND (EXISTS(SELECT FROM audience_members(g.id,false)) OR EXISTS(SELECT FROM audience_targets(g.id,false)))) END,
   security) AS audience FROM due WHERE at<=now()+interval '1 minute' AND NOT EXISTS(SELECT FROM alert_reminder d WHERE d.alert_id=due.id AND d.since=due.since AND d.hours=due.hours)),
  ripe AS (SELECT aimed.*,min(at) OVER (PARTITION BY vulnerability_id,hours,audience,owners) AS first FROM aimed)
- SELECT id,vulnerability_id,score,kev,since,hours,audience,owners FROM ripe WHERE first<=now() ORDER BY hours,id`)
+ SELECT id,vulnerability_id,score,kev,since,hours,audience,owners,first FROM ripe WHERE first<=now() ORDER BY hours,id`)
 	if err != nil {
 		return err
 	}
@@ -224,13 +240,13 @@ func Remind(ctx context.Context, tx pgx.Tx) error {
 	var key group
 	var score *float64
 	var kev bool
-	var since time.Time
-	_, err = pgx.ForEachRow(rows, []any{&alert, &key.vulnerability, &score, &kev, &since, &key.hours, &key.audience, &key.owners}, func() error {
+	var since, first time.Time
+	_, err = pgx.ForEachRow(rows, []any{&alert, &key.vulnerability, &score, &kev, &since, &key.hours, &key.audience, &key.owners, &first}, func() error {
 		m := groups[key]
 		if m == nil {
 			about, hours := key.vulnerability, key.hours
 			m = &message{kind: "reminder", occasion: fmt.Sprintf("reminder:%d:%d:%d:%d", alert, since.Unix(), hours, key.audience), audience: key.audience, owners: key.owners,
-				vulnerability: &about, urgency: &immediate, hours: &hours}
+				vulnerability: &about, urgency: &immediate, hours: &hours, at: first}
 			groups[key], order = m, append(order, key)
 		}
 		m.add(alert, "waiting", score, kev)
@@ -279,6 +295,19 @@ func Watch(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 	return nil
+}
+
+// Backup tells the system administrators once per outage that the daily copy of
+// the database is late.
+func Backup(ctx context.Context, tx pgx.Tx) error {
+	var last int64
+	var late bool
+	if err := tx.QueryRow(ctx, `SELECT extract(epoch FROM at)::bigint,at<now()-interval '26 hours' FROM (SELECT coalesce(max(started_at) FILTER (WHERE state='succeeded'),
+  (SELECT min(installed_on) AT TIME ZONE 'UTC' FROM flyway_schema_history),now()) AS at FROM backup_run) b`).Scan(&last, &late); err != nil || !late {
+		return err
+	}
+	_, err := publish(ctx, tx, message{kind: "backup", occasion: fmt.Sprintf("backup:%d", last), system: true})
+	return err
 }
 
 // alarm tells the system administrators, once an hour, that a channel fails.
@@ -378,7 +407,7 @@ func digest(ctx context.Context, tx pgx.Tx, kind string, due, since, until time.
 		return err
 	}
 	for _, audience := range audiences {
-		if _, err = publish(ctx, tx, message{kind: kind, occasion: fmt.Sprintf("%s:%d:%d", kind, due.Unix(), audience), audience: audience, since: &since, until: &until}); err != nil {
+		if _, err = publish(ctx, tx, message{kind: kind, occasion: fmt.Sprintf("%s:%d:%d", kind, due.Unix(), audience), audience: audience, since: &since, until: &until, at: due}); err != nil {
 			return err
 		}
 	}

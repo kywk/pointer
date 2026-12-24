@@ -43,6 +43,8 @@ const router = createRouter({
     { path: '/deliveries', meta: { section: 'administration', admin: true }, component: () => import('./DeliveryPage.vue') },
     { path: '/accounts', meta: { section: 'administration', admin: true }, component: () => import('./AccountPage.vue') },
     { path: '/integrations', meta: { section: 'administration', admin: true }, component: () => import('./IntegrationPage.vue') },
+    { path: '/recovery', meta: { section: 'administration', admin: true }, component: () => import('./RecoveryPage.vue') },
+    { path: '/retention', meta: { section: 'administration', admin: 'any' }, component: () => import('./RetentionPage.vue') },
     { path: '/audit', meta: { section: 'administration', admin: true }, component: () => import('./AuditPage.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

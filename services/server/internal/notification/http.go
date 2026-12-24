@@ -34,7 +34,7 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 // or belong to the system, so popups use nothing else.
 const public = `jsonb_build_object('id',n.id,'kind',n.kind,'vulnerability',CASE WHEN v.id IS NOT NULL THEN jsonb_build_object('id',v.id,'key',v.key) END,
  'urgency',n.urgency,'score',n.score,'kev',n.kev,'hours',n.hours,'since',n.since,'until',n.until,
- 'source',CASE WHEN n.kind='source' THEN jsonb_build_object('id',n.detail->'sourceId','name',n.detail->'name') END,'channel',n.detail->'channel',
+ 'source',CASE WHEN n.kind='source' THEN jsonb_build_object('id',n.detail->'sourceId','name',n.detail->'name') END,'channel',n.detail->'channel','held',n.detail->'held',
  'watchlist',CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('id',w.id,'name',w.name) END,'items',CASE WHEN n.kind IN ('watch','warning') THEN n.detail->'total' END,'createdAt',n.created_at)`
 
 const source = ` FROM notification n LEFT JOIN vulnerability v ON v.id=n.vulnerability_id LEFT JOIN watchlist w ON w.id=n.watchlist_id `

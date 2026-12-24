@@ -14,8 +14,8 @@ mkdir -p "$base"
 test "$(realpath "$base")" = "$base"
 run=$(mktemp -d "$base/demo.XXXXXX")
 export TMPDIR="$run"
-mkdir -p "$run"/docker/{tls,db}
-export TLS_DIR="$run/docker/tls" PGDATA_DIR="$run/docker/db"
+mkdir -p "$run"/docker/{tls,db,backups}
+export TLS_DIR="$run/docker/tls" PGDATA_DIR="$run/docker/db" BACKUP_DIR="$run/docker/backups"
 export VERSION="$(git rev-parse --short HEAD)" PGPASSWORD="$(openssl rand -hex 24)"
 export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8443
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
@@ -228,6 +228,85 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
 - **送出的資料**　僅限公開文件的文字與編號，不含服務、清冊、部署、告警及來源名稱。詳見[介面契約](../docs/architecture/interfaces.md#ai-助理)。
 - **每日彙整**　涵蓋截至「通知設定」每日摘要時間的前 24 小時。當天沒有公開情資時不產生。
 
+## 調整資料保存期限
+
+系統每天清理一次。首次安裝或升級後延後一天才開始，請先到「系統管理」的「資料保存」確認天數。
+
+| 資料 | 預設 |
+| --- | --- |
+| 歷史清冊 | 2 年 |
+| 新聞原文 | 180 天，可為個別來源另設較短或較長的天數 |
+| 新聞標題、連結與 AI 摘要 | 3 年 |
+| 已結案告警 | 結案後 5 年 |
+| 稽核紀錄 | 3 年 |
+| 通知與派送紀錄 | 1 年 |
+| 來源與比對的執行紀錄 | 90 天 |
+
+- **不會清除的資料**　漏洞紀錄、各服務最新的清冊與部署紀錄不設期限。仍在部署、告警未結案或列入稽核保留的清冊，逾期後仍會保留，頁面會列出保留的份數與原因。
+- **稽核保留**　資安管理者在同一頁指定服務或單一建置，填寫理由與期限。解除後，逾期資料在下次清理時清除。
+- **容器日誌**　由 Docker 主機管理，不在上述設定內。需保留 90 天時，請將 Docker 的日誌驅動設為 `journald`，並在主機設定 `MaxRetentionSec=90day` 與足夠的空間。
+
+## 備份資料庫
+
+`backup` 服務隨系統啟動，預設每天 02:30 與 14:30 備份到 `BACKUP_DIR`，保留 30 天。時間依「通知設定」的時區，可用 `BACKUP_AT` 與 `BACKUP_KEEP_DAYS` 調整。一天兩次，是為了讓備份途中中斷時，仍有 24 小時內的資料可用。錯過的時間會在服務恢復後補做。
+
+- **存放位置**　`BACKUP_DIR` 請掛載到另一台主機的儲存空間，並限制存取。備份含公司清冊與告警，其中的整合密鑰已加密。
+- **主金鑰**　`MASTER_KEY` 不在備份內。請存放在密鑰管理工具，由不同人員保管。遺失後，整合憑證需重新登錄，本機帳號的驗證器也需重新綁定。
+- **其他設定**　環境變數與 TLS 憑證也需另行保管，還原時會用到。
+- **查看狀態**　系統管理者在「備份與復原」查看紀錄。超過 26 小時沒有成功時，系統另以通知提醒。
+- **立即備份**　升級前執行 `pointer_compose exec backup /bin/sh /backup.sh now`。
+
+## 從備份還原
+
+還原到全新的資料目錄，保留原目錄供查核。以下沿用原來的 `pointer_compose` 與環境變數，從 `BACKUP_DIR` 選擇最新的 `.dump` 檔。
+
+1. 停止原系統，記下中斷時間。原主機已無法使用時，填能確認的最後運作時間。無法確認時省略步驟 4 的 `--stopped-at`。
+
+   ```bash
+   pointer_compose down
+   export PGDATA_DIR=/srv/pointer/db-restored
+   mkdir -m 700 "$PGDATA_DIR"
+   ```
+
+2. 啟動空的資料庫並還原。程式先核對檔案的 SHA-256，資料庫不是空的時會拒絕執行。
+
+   ```bash
+   pointer_compose up -d --wait db
+   pointer_compose run --rm --no-deps backup restore pointer-20261224T063000Z.dump
+   ```
+
+3. 執行遷移。備份來自較舊的版本時，會在此升級。
+
+   ```bash
+   pointer_compose run --rm --no-deps migrate
+   ```
+
+4. 從密鑰管理工具取回主金鑰，設為 `MASTER_KEY`，再核對待送通知。金鑰不符時指令會失敗，資料不變。
+
+   ```bash
+   pointer_compose run --rm --no-deps api recover --stopped-at 2026-12-24T17:20:00+08:00
+   ```
+
+5. 啟動服務，由系統管理者開啟「備份與復原」。
+
+   ```bash
+   pointer_compose up -d
+   ```
+
+6. 逐筆核對「還原後待確認的通知」，再到「通知設定」寄送測試，並確認情資來源恢復更新。
+
+| 備份中的待送通知 | 處理方式 |
+| --- | --- |
+| 原定在中斷之後才送出 | 未曾送出，自動補送 |
+| 告警已結案，或收件人已變更 | 略過 |
+| 其他 | 可能已送出，保留給管理者決定補送或略過，並記錄理由與依據 |
+
+- **需要重新登入**　所有工作階段都會失效，因為備份後可能有人被停用或登出。
+- **備份之後的異動**　團隊、清冊、部署與處理紀錄需重新登錄或由 CI/CD 重送。重新發現的漏洞會再次通報，即使原系統已通報過。
+- **漏掉步驟 4**　服務首次啟動時仍會認出還原的資料庫，並暫停既有的待送通知。之後可再執行步驟 4 補上中斷時間。
+- **不支援的情況**　直接複製資料目錄或使用磁碟快照時，系統認不出這是副本，舊通知可能重送。請改用本頁的備份檔。
+- **使用既有 PostgreSQL**　先建立空的資料庫，再從步驟 2 的 `restore` 開始。隨附的備份工具為 17 版，伺服器版本更新時請改用該版的 `pg_dump` 與 `pg_restore`。
+
 ## 重跑驗收
 
-在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
+在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。另一個部署會刪除資料庫容器，從備份還原到新的資料目錄，並記錄 RPO 與 RTO。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。

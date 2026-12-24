@@ -188,5 +188,31 @@ func (s *Server) OpenIntegration(ctx context.Context, tx pgx.Tx, id int64, kind 
 	return s.open(encrypted, label(id, version))
 }
 
+// VerifyKey fails unless the master key opens everything that was stored with
+// it. It names no account and no credential.
+func (s *Server) VerifyKey(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT totp,'totp:'||name FROM account WHERE totp IS NOT NULL
+ UNION ALL SELECT ciphertext,'integration:'||id||':'||version FROM integration_credential WHERE ciphertext IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	var stored []byte
+	var purpose string
+	failed, total := 0, 0
+	if _, err = pgx.ForEachRow(rows, []any{&stored, &purpose}, func() error {
+		total++
+		if _, err := s.open(stored, purpose); err != nil {
+			failed++
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if failed > 0 {
+		return fmt.Errorf("MASTER_KEY does not open %d of %d stored secrets", failed, total)
+	}
+	return nil
+}
+
 // Origin is the address under which people open Pointer.
 func (s *Server) Origin() string { return s.origin }
