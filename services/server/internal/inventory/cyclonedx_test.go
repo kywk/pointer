@@ -75,6 +75,35 @@ func TestCoverageNamesTheGaps(t *testing.T) {
 	}
 }
 
+func TestSourcePackageComesFromPURLOrTool(t *testing.T) {
+	const listed, missing = "os=listed", "os=partial/missing_source_package"
+	property := func(name, value string) string { return fmt.Sprintf(`{"name":%q,"value":%q}`, name, value) }
+	for name, c := range map[string]struct{ purl, properties, key, version, os string }{
+		"upstream": {"pkg:deb/debian/libssl3@3.0.15-1?distro=debian-12&upstream=openssl", "", "deb/debian/openssl", "3.0.15-1", listed},
+		"Trivy": {"pkg:deb/debian/libssl3@3.0.15-1%2Bb1?distro=debian-12", property("aquasecurity:trivy:SrcName", "openssl") + "," +
+			property("aquasecurity:trivy:SrcVersion", "3.0.15") + "," + property("aquasecurity:trivy:SrcRelease", "1") + "," +
+			property("aquasecurity:trivy:SrcEpoch", "1"), "deb/debian/openssl", "1:3.0.15-1", listed},
+		"Syft deb": {"pkg:deb/debian/libssl3@3.0.15-1%2Bb1?distro=debian-12", property("syft:metadata:source", "openssl") + "," +
+			property("syft:metadata:sourceVersion", "3.0.15-1"), "deb/debian/openssl", "3.0.15-1", listed},
+		"Syft apk": {"pkg:apk/alpine/libssl3@3.3.2-r1?distro=alpine-3.20", property("syft:metadata:originPackage", "openssl"),
+			"apk/alpine/openssl", "3.3.2-r1", listed},
+		"none": {"pkg:deb/debian/libssl3@3.0.15-1?distro=debian-12", "", "deb/debian/libssl3", "3.0.15-1", missing},
+		"rpm":  {"pkg:rpm/redhat/openssl-libs@3.0.7-1?distro=rhel-9&epoch=1", "", "rpm/redhat/openssl-libs", "1:3.0.7-1", "os=partial/missing_release"},
+	} {
+		d, err := parse([]byte(fmt.Sprintf(`{"bomFormat":"CycloneDX","specVersion":"1.6","components":[{"type":"library","name":"libssl3","purl":%q,"properties":[%s]}]}`,
+			c.purl, c.properties)))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if got := d.components[0]; got.packageKey != c.key || got.matchVersion != c.version {
+			t.Errorf("%s: %s %s", name, got.packageKey, got.matchVersion)
+		}
+		if s := strings.Fields(states(d))[1]; s != c.os {
+			t.Errorf("%s: %s, want %s", name, s, c.os)
+		}
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	good := sample("1.6", "1.4")
 	for name, test := range map[string]struct {

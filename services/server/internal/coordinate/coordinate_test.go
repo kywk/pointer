@@ -17,6 +17,9 @@ func TestAdvisoryAndInventoryShareKeys(t *testing.T) {
 		{"Debian:12", "openssl", "pkg:deb/debian/libssl3@3.0.11-1?arch=amd64&upstream=openssl&distro=debian-12.5", "deb/debian/openssl", "12", "3.0.11-1"},
 		{"Debian:12", "glibc", "pkg:deb/debian/glibc@2.36-9?distro=bookworm", "deb/debian/glibc", "12", "2.36-9"},
 		{"Alpine:v3.19", "openssl", "pkg:apk/alpine/libcrypto3@3.1.4-r1?upstream=openssl&distro=alpine-3.19.1", "apk/alpine/openssl", "3.19", "3.1.4-r1"},
+		{"Debian:12", "openssl", "pkg:deb/debian/libssl3@3.0.11-1+b1?epoch=2&upstream=openssl%401:3.0.11-1&distro=debian-12", "deb/debian/openssl", "12", "1:3.0.11-1"},
+		{"Debian:12", "shadow", "pkg:deb/debian/shadow@4.13-1?epoch=1&distro=debian-12", "deb/debian/shadow", "12", "1:4.13-1"},
+		{"Red Hat", "openssl", "pkg:rpm/redhat/openssl@1:3.0.7-1?epoch=1", "rpm/redhat/openssl", "", "1:3.0.7-1"},
 		{"Ubuntu:22.04:LTS", "openssl", "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1?distro=ubuntu-22.04", "deb/ubuntu/openssl", "22.04", "3.0.2-0ubuntu1"},
 	} {
 		advisory, ok := FromOSV(c.ecosystem, c.name)
@@ -35,6 +38,19 @@ func TestAdvisoryAndInventoryShareKeys(t *testing.T) {
 	}
 	if p, _ := FromPURL("pkg:deb/debian/openssl@3.0?distro=sid"); p.Release != "" {
 		t.Errorf("unknown release guessed as %q", p.Release)
+	}
+}
+
+func TestEpochDecidesRPMComparison(t *testing.T) {
+	fixed := []Span{{From: "0", Before: "1:3.0.7-5.el9", Status: Affected}}
+	for _, c := range [][2]string{{"", Affected}, {"?epoch=1", Unaffected}, {"?epoch=0", Affected}} {
+		p, err := FromPURL("pkg:rpm/redhat/openssl@3.0.7-9.el9" + c[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _, err := Check(p.Key, p.Version, fixed, Unaffected); err != nil || got != c[1] {
+			t.Errorf("%q: %s %v, want %s", c[0], got, err, c[1])
+		}
 	}
 }
 

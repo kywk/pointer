@@ -2501,7 +2501,7 @@ components:
         category: {type: string, enum: [base_image, os, runtime, direct, indirect]}
         state: {type: string, enum: [listed, partial, unknown], description: unknown 不可視為安全}
         count: {type: integer}
-        gaps: {type: array, items: {type: object, required: [code], additionalProperties: false, properties: {code: {type: string, enum: [not_listed, no_dependency_graph, missing_version, missing_identity, missing_release, unlinked_components, declared_incomplete, undeclared_dependencies]}, count: {type: integer}}}}
+        gaps: {type: array, items: {type: object, required: [code], additionalProperties: false, properties: {code: {type: string, enum: [not_listed, no_dependency_graph, missing_version, missing_identity, missing_release, missing_source_package, unlinked_components, declared_incomplete, undeclared_dependencies]}, count: {type: integer}}}}
     Build:
       type: object
       additionalProperties: false
