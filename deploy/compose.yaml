@@ -32,7 +32,7 @@ x-server: &server
       condition: service_completed_successfully
 services:
   migrate:
-    image: flyway/flyway:13.15.0-alpine@sha256:56ecd1448d433845255ef64c7f467bc549c6ede036dcdd25761e8b1f6598662d
+    image: flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824
     command: migrate
     environment:
       FLYWAY_URL: jdbc:postgresql://${PGHOST:-db}:${PGPORT:-5432}/${PGDATABASE:-pointer}?sslmode=${PGSSLMODE:-disable}

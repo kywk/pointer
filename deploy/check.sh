@@ -37,7 +37,7 @@ server_tests() {
     -v "$w/docker/unit:/var/lib/postgresql/data" postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
   docker run --rm --network "container:$db" -v "$PWD/db/migrations:/flyway/sql:ro" \
     -e FLYWAY_URL=jdbc:postgresql://127.0.0.1:5432/unit -e FLYWAY_USER=unit -e FLYWAY_PASSWORD="$PGPASSWORD" \
-    -e FLYWAY_CONNECT_RETRIES=20 flyway/flyway:13.15.0-alpine@sha256:56ecd1448d433845255ef64c7f467bc549c6ede036dcdd25761e8b1f6598662d -q migrate
+    -e FLYWAY_CONNECT_RETRIES=20 flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824 -q migrate
   (cd services/server && go vet ./... &&
     PGHOST=127.0.0.1 PGPORT="$(docker port "$db" 5432/tcp | cut -d: -f2)" PGUSER=unit PGDATABASE=unit PGSSLMODE=disable \
       TEST_TEMPLATE=unit go test -count=1 ./...)
