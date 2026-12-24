@@ -41,7 +41,7 @@ func main() {
 }
 
 func run() error {
-	const usage = "usage: pointer all|api|worker|bootstrap|health|recover [--stopped-at TIME]"
+	const usage = "usage: pointer all|api|worker|bootstrap|reset-account|health|recover [--stopped-at TIME]"
 	if len(os.Args) < 2 {
 		return errors.New(usage)
 	}
@@ -51,7 +51,7 @@ func run() error {
 	if mode == "health" && len(os.Args) == 2 {
 		return alive("http://127.0.0.1:8080/health/live")
 	}
-	if !slices.Contains([]string{"all", "api", "worker", "bootstrap", "recover"}, mode) || mode != "recover" && len(os.Args) != 2 {
+	if !slices.Contains([]string{"all", "api", "worker", "bootstrap", "reset-account", "recover"}, mode) || mode != "recover" && len(os.Args) != 2 {
 		return errors.New(usage)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -77,6 +77,16 @@ func run() error {
 	if mode == "bootstrap" {
 		if err := auth.Bootstrap(ctx, os.Stdin); err != nil {
 			return errors.New("bootstrap failed: check enrollment, migration and existing accounts")
+		}
+		return nil
+	}
+	if mode == "reset-account" {
+		// The cause may carry input, so only a known code is shown.
+		if err := auth.Rescue(ctx, os.Stdin); err != nil {
+			if p, ok := errors.AsType[identity.Problem](err); ok {
+				return errors.New("reset-account failed: " + p.Code)
+			}
+			return errors.New("reset-account failed: check database and migration")
 		}
 		return nil
 	}

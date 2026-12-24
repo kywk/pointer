@@ -14,8 +14,20 @@ export const roleNames: Record<string, string> = {
   developer: '開發人員', viewer: '檢視者',
 }
 
+export class Refusal extends Error {
+  constructor(message: string, readonly code: string) { super(message) }
+}
+
+// An authenticator accepts 20 random bytes as 32 letters without padding.
+export function newTotpKey() {
+  const bits = Array.from(crypto.getRandomValues(new Uint8Array(20)), byte => byte.toString(2).padStart(8, '0')).join('')
+  return bits.replace(/.{5}/g, chunk => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[parseInt(chunk, 2)]!)
+}
+
 export const useSession = defineStore('session', () => {
-  const user = shallowRef<Account & { csrf: string }>()
+  const user = shallowRef<Account & { csrf: string; oidc: boolean; totpEnrolled: boolean }>()
+  // Why the person has to sign in again, shown above the form.
+  const notice = shallowRef('')
   const admin = computed(() => user.value?.roles.includes('system_admin'))
   const security = computed(() => user.value?.roles.includes('security_admin'))
   const admits = (page?: Admin) => !page || admin.value || page === 'any' && security.value
@@ -38,7 +50,7 @@ export const useSession = defineStore('session', () => {
     if (res.status === 401) user.value = undefined
     if (!res.headers.get('content-type')?.includes('application/json')) throw Error('暫時無法連線。')
     const result = await res.json()
-    if (!res.ok) throw Error(result.message)
+    if (!res.ok) throw new Refusal(result.message, result.code)
     return result
   }
 
@@ -69,10 +81,11 @@ export const useSession = defineStore('session', () => {
 
   async function refresh() {
     user.value = await api('me')
+    notice.value = ''
   }
   async function logout() {
     await api('sessions/current', 'DELETE')
     user.value = undefined
   }
-  return { user, admin, security, admits, owners, refresh, logout, api, list, start, finished }
+  return { user, notice, admin, security, admits, owners, refresh, logout, api, list, start, finished }
 })

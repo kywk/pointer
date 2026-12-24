@@ -84,7 +84,7 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/sessions/mfa:
     post:
-      summary: 提交 TOTP 並建立工作階段
+      summary: 提交 TOTP 並建立工作階段。401 的 code 為 challenge_expired 時須重新輸入帳密
       security: [{Form: []}]
       parameters:
         - {$ref: '#/components/parameters/Origin'}
@@ -140,6 +140,44 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Me'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/me/password:
+    put:
+      summary: 以現有要素變更本人密碼，成功後所有工作階段失效
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePassword'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/me/totp:
+    put:
+      summary: 以現有要素綁定新驗證器，成功後所有工作階段失效
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeTotp'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/public/references:
     get:
@@ -210,6 +248,41 @@ paths:
   /api/v1/admin/accounts/{id}/sessions:
     delete:
       summary: 系統管理者撤銷此人的所有工作階段與待驗證登入
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/accounts/{id}/credentials:
+    put:
+      summary: 系統管理者重設他人的密碼或驗證器，並撤銷其工作階段
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResetAccount'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/admin/accounts/{id}/lock:
+    delete:
+      summary: 系統管理者解除登入失敗造成的鎖定
       security: [{Session: []}]
       parameters:
         - {$ref: '#/components/parameters/ID'}
@@ -2017,17 +2090,19 @@ components:
     Me:
       type: object
       additionalProperties: false
-      required: [id, name, roles, memberships, csrf]
+      required: [id, name, roles, memberships, csrf, oidc, totpEnrolled]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
         roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
         memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
         csrf: {type: string}
+        oidc: {type: boolean}
+        totpEnrolled: {type: boolean}
     Account:
       type: object
       additionalProperties: false
-      required: [id, name, email, roles, memberships, enabled, oidc, totpEnrolled, version]
+      required: [id, name, email, roles, memberships, enabled, locked, oidc, totpEnrolled, version]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2035,9 +2110,36 @@ components:
         roles: {type: array, items: {type: string, enum: [system_admin, security_admin]}}
         memberships: {type: array, items: {$ref: '#/components/schemas/Membership'}}
         enabled: {type: boolean}
+        locked: {type: boolean, description: 登入失敗過多，暫停登入中}
         oidc: {type: boolean}
         totpEnrolled: {type: boolean}
         version: {type: integer, format: int64, minimum: 1}
+    ChangePassword:
+      type: object
+      description: 已綁定驗證器者另需 code。失敗與登入共用次數限制。
+      additionalProperties: false
+      required: [password, newPassword]
+      properties:
+        password: {type: string, writeOnly: true}
+        code: {type: string, writeOnly: true}
+        newPassword: {type: string, writeOnly: true, minLength: 12}
+    ChangeTotp:
+      type: object
+      description: 已綁定驗證器者另需現有的 code。newCode 由新金鑰產生，證明新驗證器可用。
+      additionalProperties: false
+      required: [password, totp, newCode]
+      properties:
+        password: {type: string, writeOnly: true}
+        code: {type: string, writeOnly: true}
+        totp: {type: string, writeOnly: true, description: 新的 Base32 設定金鑰}
+        newCode: {type: string, writeOnly: true, pattern: '^[0-9]{6}$'}
+    ResetAccount:
+      type: object
+      description: 至少提供一項，未提供者不變。不適用本人與 OIDC 帳號。須有 MFA 的帳號若尚未綁定，必須提供 totp。
+      additionalProperties: false
+      properties:
+        password: {type: string, writeOnly: true, minLength: 12}
+        totp: {type: string, writeOnly: true, description: 新的 Base32 設定金鑰}
     CreateAccount:
       type: object
       description: 本機需密碼，管理者或公司強制 MFA 時另需 Base32 TOTP 設定金鑰。OIDC 僅提供 subject 作為身分對應。

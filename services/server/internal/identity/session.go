@@ -78,7 +78,13 @@ func me(c *Call) (any, error) {
 	var memberships []map[string]any
 	err := c.Row(`SELECT coalesce(jsonb_agg(jsonb_build_object('teamId',team_id,'role',role) ORDER BY team_id),'[]')
  FROM membership WHERE account_id=$1`, c.AccountID).Scan(&memberships)
-	return map[string]any{"id": c.AccountID, "name": c.name, "roles": c.roles, "memberships": memberships, "csrf": c.csrf}, err
+	if err != nil {
+		return nil, err
+	}
+	var oidc, enrolled bool
+	err = c.Row("SELECT password_hash IS NULL,totp IS NOT NULL FROM account WHERE id=$1", c.AccountID).Scan(&oidc, &enrolled)
+	return map[string]any{"id": c.AccountID, "name": c.name, "roles": c.roles, "memberships": memberships, "csrf": c.csrf,
+		"oidc": oidc, "totpEnrolled": enrolled}, err
 }
 
 func logout(c *Call) (any, error) {
@@ -106,9 +112,42 @@ func (c *Call) attempts(name string) error {
 	return nil
 }
 
-func (c *Call) failed(name string) (any, error) {
-	_, err := c.Tx.Exec(c, "UPDATE login_attempt SET failures=failures+1 WHERE handle=$1", digest(name))
-	return unauthorized, err
+// failed counts one failure and answers with the given denial. Only the failure
+// that locks the name is recorded. A name without an account may be a password
+// typed into the wrong field, so it stays out of the record.
+func (c *Call) failed(name string, denial Problem) (any, error) {
+	var failures int
+	if err := c.Row("UPDATE login_attempt SET failures=failures+1 WHERE handle=$1 RETURNING failures", digest(name)).Scan(&failures); err != nil {
+		return nil, err
+	}
+	if failures != c.limit {
+		return denial, nil
+	}
+	_, err := c.Tx.Exec(c, `INSERT INTO audit_event(actor,action,target,result)
+ VALUES('system','login.lock',coalesce((SELECT id::text FROM account WHERE name=$1),'unknown'),'denied')`, name)
+	return denial, err
+}
+
+// acceptCode checks a TOTP code and returns its step. Clocks may differ by one
+// step either way. A step at or before last was used already.
+func acceptCode(code, seed string, now time.Time, last int64) (int64, bool) {
+	current := now.Unix() / 30
+	for step := max(current-1, last+1); step <= current+1; step++ {
+		if ok, err := totp.ValidateCustom(code, seed, time.Unix(step*30, 0), totp.ValidateOpts{Period: 30, Digits: 6}); ok && err == nil {
+			return step, true
+		}
+	}
+	return 0, false
+}
+
+// hashSlot bounds the memory that password hashing may take at once.
+func (s *Server) hashSlot() (release func(), err error) {
+	select {
+	case s.hashSlots <- struct{}{}:
+		return func() { <-s.hashSlots }, nil
+	default:
+		return nil, limited
+	}
 }
 func (c *Call) success(name string, id int64, verified bool) (any, error) {
 	if _, err := c.Tx.Exec(c, "DELETE FROM login_attempt WHERE handle=$1", digest(name)); err != nil {
@@ -125,19 +164,18 @@ func login(c *Call) (any, error) {
 	if !ValidName(in.Name) || len(in.Password) > 1024 {
 		return nil, Invalid
 	}
-	select {
-	case c.hashSlots <- struct{}{}:
-		defer func() { <-c.hashSlots }()
-	default:
-		return nil, limited
+	release, err := c.hashSlot()
+	if err != nil {
+		return nil, err
 	}
+	defer release()
 	if err := c.attempts(in.Name); err != nil {
 		return nil, err
 	}
 	var id int64
 	var hash string
 	var enrolled, admin bool
-	err := c.Row(`SELECT id,password_hash,totp IS NOT NULL,cardinality(roles)>0 FROM account
+	err = c.Row(`SELECT id,password_hash,totp IS NOT NULL,cardinality(roles)>0 FROM account
   WHERE name=$1 AND enabled AND password_hash IS NOT NULL FOR SHARE`, in.Name).Scan(&id, &hash, &enrolled, &admin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		hash = c.dummyHash
@@ -146,7 +184,7 @@ func login(c *Call) (any, error) {
 	}
 	valid, err := argon2id.ComparePasswordAndHash(in.Password, hash)
 	if err != nil || id == 0 || !valid {
-		return c.failed(in.Name)
+		return c.failed(in.Name, unauthorized)
 	}
 	if !enrolled {
 		if admin || c.mfaAll {
@@ -175,7 +213,7 @@ func mfa(c *Call) (any, error) {
 	err := c.Row(`SELECT a.id,a.name FROM login_challenge l JOIN account a ON a.id=l.account_id
  WHERE l.digest=$1 AND l.expires_at>now() AND a.enabled`, digest(c.cookie(challengeCookie))).Scan(&id, &name)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, unauthorized
+		return nil, expired
 	}
 	if err != nil {
 		return nil, err
@@ -186,7 +224,7 @@ func mfa(c *Call) (any, error) {
 	err = c.Row(`SELECT totp,last_step FROM account WHERE id=$1 AND enabled AND EXISTS(
  SELECT FROM login_challenge WHERE digest=$2 AND expires_at>now() AND account_id=$1) FOR UPDATE`, id, digest(c.cookie(challengeCookie))).Scan(&encrypted, &last)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, unauthorized
+		return nil, expired
 	}
 	if err != nil {
 		return nil, err
@@ -195,11 +233,17 @@ func mfa(c *Call) (any, error) {
 	if err != nil {
 		return nil, unavailable
 	}
-	now := time.Now()
-	step := now.Unix() / 30
-	ok, err := totp.ValidateCustom(in.Code, seed, now, totp.ValidateOpts{Period: 30, Digits: 6})
-	if !ok || err != nil || step <= last {
-		return c.failed(name)
+	step, ok := acceptCode(in.Code, seed, time.Now(), last)
+	if !ok {
+		return c.failed(name, unauthorized)
+	}
+	// The wait for the account may have outlasted a reset that removed the challenge.
+	tag, err := c.Tx.Exec(c, "DELETE FROM login_challenge WHERE digest=$1", digest(c.cookie(challengeCookie)))
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, expired
 	}
 	if _, err = c.Tx.Exec(c, "UPDATE account SET last_step=$1 WHERE id=$2", step, id); err != nil {
 		return nil, err

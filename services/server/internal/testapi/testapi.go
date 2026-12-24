@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,6 +55,15 @@ func New(t *testing.T, db *pgxpool.Pool, register ...func(*http.ServeMux, *ident
 	return s
 }
 
+// With serves the same database by another instance, such as one that was
+// restarted with other settings.
+func (s *Server) With(auth *identity.Server) *Server {
+	other := *s
+	other.mux = http.NewServeMux()
+	auth.Register(other.mux)
+	return &other
+}
+
 func newAccount(name string) map[string]any {
 	seed := make([]byte, 20)
 	rand.Read(seed)
@@ -78,10 +88,17 @@ func (s *Server) Member(name string, team int64, role string) *Client {
 	return s.Account(name, map[string]any{"memberships": []any{map[string]any{"teamId": team, "role": role}}})
 }
 
-func (s *Server) login(account map[string]any) *Client {
+// Visitor has not signed in yet.
+func (s *Server) Visitor() *Client {
 	s.t.Helper()
 	c := &Client{Server: s, cookies: map[string]string{}}
-	c.csrf = c.Do("GET", "sessions/options", nil, 200)["csrf"].(string)
+	c.Do("GET", "sessions/options", nil, 200)
+	return c
+}
+
+func (s *Server) login(account map[string]any) *Client {
+	s.t.Helper()
+	c := s.Visitor()
 	c.Do("POST", "sessions", map[string]any{"name": account["name"], "password": account["password"]}, 202)
 	// A code of the ending step could arrive too late on a busy host.
 	if left := 30*time.Second - time.Duration(time.Now().UnixNano()%int64(30*time.Second)); left < 2*time.Second {
@@ -92,7 +109,7 @@ func (s *Server) login(account map[string]any) *Client {
 		s.t.Fatal(err)
 	}
 	c.Do("POST", "sessions/mfa", map[string]any{"code": code}, 200)
-	c.csrf = c.Do("GET", "me", nil, 200)["csrf"].(string)
+	c.Do("GET", "me", nil, 200)
 	return c
 }
 
@@ -102,24 +119,40 @@ type Client struct {
 	csrf    string
 }
 
-// Upload is a request body that is not JSON.
+// Upload is a request body that is not JSON. During runs when the server starts
+// to read it.
 type Upload struct {
-	Type string
-	Body []byte
+	Type   string
+	Body   []byte
+	During func()
+}
+
+type body struct {
+	io.Reader
+	during func()
+}
+
+func (b *body) Read(p []byte) (int, error) {
+	if b.during != nil {
+		b.during()
+		b.during = nil
+	}
+	return b.Reader.Read(p)
 }
 
 // Do sends one request and requires the given status. Extra headers follow as
 // name and value pairs.
-func (c *Client) Do(method, path string, body any, status int, headers ...string) map[string]any {
+func (c *Client) Do(method, path string, data any, status int, headers ...string) map[string]any {
 	c.t.Helper()
-	kind, data := "application/json", []byte(nil)
-	if upload, ok := body.(Upload); ok {
-		kind, data = upload.Type, upload.Body
-	} else if body != nil {
-		data, _ = json.Marshal(body)
+	upload, ok := data.(Upload)
+	if !ok {
+		upload.Type = "application/json"
+		if data != nil {
+			upload.Body, _ = json.Marshal(data)
+		}
 	}
-	req := httptest.NewRequestWithContext(c.t.Context(), method, "/api/v1/"+path, bytes.NewReader(data))
-	req.Header.Set("Content-Type", kind)
+	req := httptest.NewRequestWithContext(c.t.Context(), method, "/api/v1/"+path, &body{bytes.NewReader(upload.Body), upload.During})
+	req.Header.Set("Content-Type", upload.Type)
 	req.Header.Set("Origin", origin)
 	req.Header.Set("X-CSRF-Token", c.csrf)
 	for name, value := range c.cookies {
@@ -139,6 +172,9 @@ func (c *Client) Do(method, path string, body any, status int, headers ...string
 	var out map[string]any
 	if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil {
 		c.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	if csrf, ok := out["csrf"].(string); ok {
+		c.csrf = csrf
 	}
 	return out
 }

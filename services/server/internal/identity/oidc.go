@@ -85,14 +85,20 @@ func oidcCallback(c *Call) (any, error) {
 	if idToken.Claims(&claims) != nil || ((len(idToken.Audience) > 1 || claims.AZP != "") && claims.AZP != c.clientID) {
 		return unauthorized, nil
 	}
+	return c.Transact(func(c *Call) (any, error) {
+		return c.enter(idToken.Subject, slices.Contains(claims.AMR, "mfa"))
+	})
+}
+
+// enter signs in the account that was linked to a verified subject.
+func (c *Call) enter(subject string, verified bool) (any, error) {
 	var id int64
 	var admin bool
-	err = c.Row(`SELECT a.id,cardinality(a.roles)>0 FROM account a JOIN external_identity e ON e.account_id=a.id
- WHERE e.issuer=$1 AND e.subject=$2 AND a.enabled FOR SHARE OF a`, c.issuer, idToken.Subject).Scan(&id, &admin)
+	err := c.Row(`SELECT a.id,cardinality(a.roles)>0 FROM account a JOIN external_identity e ON e.account_id=a.id
+ WHERE e.issuer=$1 AND e.subject=$2 AND a.enabled FOR SHARE OF a`, c.issuer, subject).Scan(&id, &admin)
 	if err != nil {
 		return unauthorized, nil
 	}
-	verified := slices.Contains(claims.AMR, "mfa")
 	if (admin || c.mfaAll) && !verified {
 		c.actor = fmt.Sprintf("account:%d", id)
 		return Forbidden, c.Audit("oidc.mfa", fmt.Sprint(id), "denied")

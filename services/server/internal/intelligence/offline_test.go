@@ -300,6 +300,29 @@ func TestRefusedBundlesChangeNothing(t *testing.T) {
 	refused("revoked", good, "untrusted_signer")
 }
 
+func TestSlowUploadHoldsNothing(t *testing.T) {
+	s := testapi.New(t, testdb.New(t), func(m *http.ServeMux, auth *identity.Server) { intelligence.RegisterImports(m, auth, 1<<20) })
+	slow := s.Account("slow", map[string]any{"roles": []string{"system_admin"}})
+	id := testapi.Value[int64](s, "SELECT id FROM account WHERE name='slow'")
+	key := rand.Text()
+	send := func(status int, during func()) map[string]any {
+		return slow.Do("POST", "intelligence/imports?name=x", testapi.Upload{Type: "application/zip", Body: []byte("x"), During: during}, status, "Idempotency-Key", key)
+	}
+	first := send(202, func() {
+		if n := s.DB.Stat().AcquiredConns(); n != 0 {
+			t.Errorf("%d connections held", n)
+		}
+	})
+	if again := send(202, nil); again["importId"] != first["importId"] {
+		t.Error("the repeated upload was stored again")
+	}
+	key = rand.Text()
+	send(401, func() { s.Root.Do("DELETE", fmt.Sprintf("admin/accounts/%d/sessions", id), nil, 200) })
+	if n := testapi.Value[int](s, "SELECT count(*) FROM bundle_import"); n != 1 {
+		t.Errorf("%d imports", n)
+	}
+}
+
 // edit changes the text of the manifest and signs it again on request.
 func (w *world) edit(body []byte, old, new string, sign bool) []byte {
 	w.t.Helper()
