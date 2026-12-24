@@ -87,6 +87,8 @@ type run struct {
 	from, to time.Time
 	// again asks for another run without waiting for the interval.
 	again bool
+	// usable tells that a feed brought entries, whatever else it rejected.
+	usable bool
 }
 
 // Collector owns the connection settings of all sources.
@@ -191,8 +193,8 @@ type table struct {
 	run int64
 }
 
-// close records the outcome. Only a complete run moves the success time, and a
-// failed attempt never overwrites it.
+// close records the outcome. Only a complete run or a feed with usable entries
+// moves the success time, and a failed attempt never overwrites it.
 func (t *table) close(ctx context.Context, r *run, state, code string) error {
 	return t.job.Write(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE fetch_run SET state=$2,error_code=nullif($3,''),finished_at=now(),rejected=$4,rejected_ids=coalesce($5::text[],'{}') WHERE id=$1`,
@@ -202,8 +204,8 @@ func (t *table) close(ctx context.Context, r *run, state, code string) error {
 		}
 		_, err = tx.Exec(ctx, `UPDATE source SET
   failures=CASE $2 WHEN 'failed' THEN failures+1 ELSE 0 END,
-  last_success=CASE $2 WHEN 'succeeded' THEN now() ELSE last_success END,
-  next_run=CASE WHEN $3 THEN now() ELSE next_run END WHERE id=$1`, r.source.ID, state, r.again && state != "failed")
+  last_success=CASE WHEN $2='succeeded' OR $4 THEN now() ELSE last_success END,
+  next_run=CASE WHEN $3 THEN now() ELSE next_run END WHERE id=$1`, r.source.ID, state, r.again && state != "failed", r.usable && state != "failed")
 		return err
 	})
 }
@@ -426,6 +428,8 @@ func (r *run) feed(ctx context.Context) error {
 		}
 	}
 	slices.SortStableFunc(records, func(a, b record) int { return a.Published.Compare(b.Published) })
+	// An entry that can never be read must not leave the source overdue.
+	r.usable = len(records) > 0
 	return r.commit(ctx, records, next)
 }
 

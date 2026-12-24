@@ -2325,7 +2325,7 @@ components:
         collectedAt: {type: string, format: date-time, nullable: true, description: 連網主機最後一次完整讀取的時間}
         nextRun: {type: string, format: date-time, nullable: true}
         lastAttempt: {type: string, format: date-time, nullable: true}
-        lastSuccess: {type: string, format: date-time, nullable: true}
+        lastSuccess: {type: string, format: date-time, nullable: true, description: 最後一次完整更新的時間；RSS 或 Atom 只要讀到可用項目即更新，拒收數量見 lastRun}
         coveredFrom: {type: string, format: date-time, nullable: true}
         coveredTo: {type: string, format: date-time, nullable: true}
         failures: {type: integer}

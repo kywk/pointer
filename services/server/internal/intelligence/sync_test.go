@@ -211,6 +211,8 @@ func TestNewsRelatesWithoutEvidence(t *testing.T) {
   <description><![CDATA[<p>另見 cve-2026-0002</p><script>fetch('/api/v1/me')</script>]]></description></item>
  <item><title>javascript</title><link>javascript:alert(1)</link></item></channel></rss>`)
 	want(t, c.sync(t, id), "partial 1/0/0/1")
+	// The rejected entry stays visible, but the feed was read.
+	want(t, testdb.Value[string](t, c.db, "SELECT (last_success IS NOT NULL)::text FROM source WHERE id=$1", id), "true")
 	want(t, testdb.Value[string](t, c.db, "SELECT body||' '||kind FROM document_revision r JOIN document d ON d.revision_id=r.id"), "另見 cve-2026-0002 article")
 	want(t, testdb.Value[string](t, c.db, "SELECT string_agg(key,' ' ORDER BY key) FROM document_vulnerability JOIN vulnerability v ON v.id=vulnerability_id"), "CVE-2026-0001 CVE-2026-0002")
 	want(t, testdb.Value[string](t, c.db, "SELECT count(*)::text FROM job WHERE kind='match'"), "0")
