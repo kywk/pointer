@@ -74,7 +74,7 @@ def up():
         'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:feeds,DNS:mail,DNS:slack', '-keyout', tls / 'site.key', '-out', tls / 'site.crt', stderr=subprocess.DEVNULL)
     # Return proxy timing only in the isolated load deployment.
     config = (DEPLOY.parent / 'apps/web/nginx.conf').read_text()
-    (tls / 'load.conf').write_text(config.replace('access_log off;', '''access_log off;
+    (tls / 'load.conf').write_text(config.replace('server_tokens off;', '''server_tokens off;
     add_header X-Load-Time "$msec $request_time $upstream_header_time" always;'''))
     services = ['db', 'migrate', 'api', 'web', 'feeds', 'mail', 'slack']
     run(*args, 'up', '-d', '--no-build', *services)

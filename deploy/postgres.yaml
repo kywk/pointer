@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
     # The defaults of PostgreSQL suit a very small host. See the manual for the
     # values of a server with 32 GiB.
     command: [postgres, -c, "shared_buffers=${PG_SHARED_BUFFERS:-1GB}", -c, "effective_cache_size=${PG_CACHE_SIZE:-3GB}", -c, work_mem=16MB, -c, maintenance_work_mem=256MB, -c, random_page_cost=1.1, -c, max_wal_size=4GB]

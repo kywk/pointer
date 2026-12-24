@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"math"
 	"net/http"
 	"net/mail"
@@ -94,6 +93,7 @@ func (s *Server) route(m *http.ServeMux, method, path, access string, limit int6
 		}
 		if err != nil {
 			p := classify(err)
+			platform.Fault(w, err)
 			platform.Error(w, p.Status, p.Code, p.Message)
 			return
 		}
@@ -214,12 +214,7 @@ func classify(err error) Problem {
 			return Invalid
 		}
 	}
-	// The caller learns nothing about the cause. The log keeps a value-free hint.
-	code := "none"
-	if dbErr != nil {
-		code = dbErr.Code
-	}
-	log.Printf("request failed type=%T sqlstate=%s", errors.Unwrap(err), code)
+	// The caller learns nothing about the cause.
 	return unavailable
 }
 
