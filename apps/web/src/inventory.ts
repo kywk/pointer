@@ -22,7 +22,8 @@ export const sbomStates: Record<string, string> = { pending: '處理中', ready:
 export const coverageStates: Record<string, string> = { listed: '已列出', partial: '部分列出', unknown: '未知' }
 const gaps: Record<string, string> = {
   not_listed: '清冊未提供這類元件，不能視為安全', no_dependency_graph: '清冊沒有可追溯的相依關係', missing_version: '缺少可比對版本',
-  missing_identity: '缺少套件座標', missing_release: '缺少發行版資訊', unlinked_components: '未連到應用程式', declared_incomplete: '產生工具註明清冊不完整',
+  missing_identity: '缺少套件座標', missing_release: '缺少發行版資訊',
+  missing_source_package: '缺少來源套件名稱，可能漏列漏洞', unlinked_components: '未連到應用程式', declared_incomplete: '產生工具註明清冊不完整',
   undeclared_dependencies: '未說明是否還有相依套件',
 }
 export const gapText = (g: { code: string; count?: number }) => (gaps[g.code] ?? g.code) + (g.count ? ` ${g.count} 個` : '')
