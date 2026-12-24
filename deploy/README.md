@@ -50,6 +50,10 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 - 使用既有 PostgreSQL 時，由資料庫管理者設定 `shared_buffers`、`effective_cache_size`、`work_mem=16MB`，以及 SSD 適用的 `random_page_cost=1.1`。應用程式會在自己的連線關閉 JIT。
 - 參考規模的資料庫約 6 GB。每次備份的大小與時間另需估算，請為資料、WAL、30 天備份及更新時的重建預留空間。
 
+## 從 V14 升級到 V15
+
+先備份並安排維護時段，暫停 Pointer 應用程式與背景工作寫入，再執行 Flyway 遷移。V15 會鎖定判定表，回填元件名稱、軟體識別碼並建立風險索引。開發主機上 510,034 筆判定耗時約 10 秒，表與索引由 346 MB 增至 680 MB，包含回填後可重用的空間。正式遷移前另估資料量、WAL、索引建置與備份空間。完成後核對 V15 成功、服務就緒及背景心跳，再開放使用。
+
 ## 部署前掃描映像
 
 `pointer-server` 只含程式與憑證清單，`pointer-web` 建置時會更新系統套件。PostgreSQL 與 Flyway 使用官方映像，發布後仍可能出現已有修補的漏洞。部署與驗收固定使用相同的映像摘要。在已設定部署環境變數的 shell 中，掃描實際要使用的映像。升級時應一併更新 Compose、外部資料庫測試與 check.sh 中的摘要，再重跑驗收。**本候選版仍禁止發布**，剩餘弱點須由使用者或資安團隊裁決，詳見[上線驗收表](../docs/requirements/release.md)。
@@ -336,3 +340,10 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
 在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。另一個部署會刪除資料庫容器，從備份還原到新的資料目錄，並記錄 RPO 與 RTO。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
 
 加上 `LOAD=1` 會在功能驗收後，用同一組映像執行參考負載，另需約 50 分鐘、20 GB 磁碟與 11 個以上的處理器核心，例如 `LOAD=1 bash deploy/check.sh T14`。資料為 1,000 個服務、500 萬筆元件與 50 萬筆漏洞。50 人同時操作 30 分鐘，期間加入命中 1、100、1,000 個服務的公告，核對速度、命中的服務及首次派送。結果在 `evidence/load.json`。
+
+
+### 如何分辨連線等待與查詢耗時
+
+驗收用的 `tests/load/limits.yaml` 只在負載 API 開啟 `POINTER_LOAD_TIMING=1`。一般部署預設關閉。回應標頭 `Server-Timing` 的 `pool` 以毫秒表示取得 PostgreSQL 連線的時間，包含建立新連線的成本。查看 `load.json` 中的 `pool`、`slowestAcquisitions` 及 `slowestRequests`，再依 `at`（Unix 毫秒）對照資料庫活動。上游耗時包含取得連線、授權和回應處理，無法直接當作 SQL 執行時間。
+
+要重播排隊情境，可在已執行 `load.py up` 的隔離驗收副本、相同 VERSION 與環境下，於 `down` 前單獨執行 `python3 -B deploy/tests/load/load.py queue`。三輪各發出 40 個耗時與 10 個簡單請求，分組相隔 350 毫秒，簡單請求依序後送、先送、後送。結果寫入 `evidence/queue.json`，不列入 30 分鐘負載百分位數。一般 `LOAD=1` 流程完成後會自動清理，不會執行這個額外情境。
