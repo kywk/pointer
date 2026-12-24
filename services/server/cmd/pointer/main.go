@@ -41,11 +41,16 @@ func main() {
 }
 
 func run() error {
-	const usage = "usage: pointer all|api|worker|bootstrap|recover [--stopped-at TIME]"
+	const usage = "usage: pointer all|api|worker|bootstrap|health|recover [--stopped-at TIME]"
 	if len(os.Args) < 2 {
 		return errors.New(usage)
 	}
 	mode := os.Args[1]
+	// The image has no shell, so the program probes itself. A worker serves
+	// no HTTP and must not be given this check.
+	if mode == "health" && len(os.Args) == 2 {
+		return alive("http://127.0.0.1:8080/health/live")
+	}
 	if !slices.Contains([]string{"all", "api", "worker", "bootstrap", "recover"}, mode) || mode != "recover" && len(os.Args) != 2 {
 		return errors.New(usage)
 	}
@@ -147,7 +152,7 @@ func run() error {
 		retention.Register(mux, auth)
 		recovery.Register(mux, auth)
 		notification.RegisterRecovery(mux, auth)
-		srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		srv := &http.Server{Addr: ":8080", Handler: platform.Observe(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 		wg.Go(func() {
 			log.Printf("api started version=%s", version)
 			if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
@@ -165,6 +170,18 @@ func run() error {
 	}
 	wg.Wait()
 	return serveErr
+}
+
+func alive(url string) error {
+	res, err := (&http.Client{Timeout: 3 * time.Second}).Get(url)
+	if err != nil {
+		return errors.New("not live")
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return errors.New("not live")
+	}
+	return nil
 }
 
 // restored prepares a restored copy for service and prints what became of its

@@ -1,5 +1,6 @@
 x-server: &server
   image: pointer-server:${VERSION:?set VERSION}
+  restart: unless-stopped
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   build:
@@ -44,8 +45,16 @@ services:
   api:
     <<: *server
     command: [all]
+    # Only here: a worker serves no HTTP.
+    healthcheck:
+      test: ["CMD", "/pointer", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
   web:
     image: pointer-web:${VERSION}
+    restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
     build:
       context: ../apps/web
@@ -56,9 +65,17 @@ services:
     volumes:
       - ${TLS_DIR:?set TLS_DIR}:/tls:ro
     depends_on: [api]
+    # A static page, so that a stopped API does not make the site unhealthy.
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "-o", "/dev/null", "https://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
   # Keep the target outside this host, for example on a mounted share.
   backup:
     image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
     entrypoint: [/bin/sh, /backup.sh]
     command: [schedule]
     environment:
