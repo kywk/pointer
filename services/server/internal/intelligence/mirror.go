@@ -37,6 +37,9 @@ func (c *Collector) Collect(ctx context.Context, s bundle.Source, m Mirror) (Out
 		r.again = false
 		err = r.read(ctx)
 	}
+	if err == nil && r.source.Position.Gap != nil {
+		err = errGap
+	}
 	return Outcome{r.tally.Added, r.tally.Revised, r.tally.Unchanged, r.rejected}, err
 }
 
@@ -51,7 +54,7 @@ func (m mirrored) save(ctx context.Context, r *run, records []record, next posit
 	if err != nil {
 		return n, err
 	}
-	n.Added, n.Revised, n.Unchanged, err = m.Save(ctx, documents, at, r.from, r.to)
+	n.Added, n.Revised, n.Unchanged, err = m.Save(ctx, documents, at, r.from, r.reached(next))
 	return n, err
 }
 

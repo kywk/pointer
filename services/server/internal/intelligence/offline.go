@@ -290,7 +290,11 @@ func importSource(ctx context.Context, tx pgx.Tx, job int64, b *bundle.Reader, s
 	var id int64
 	var enabled bool
 	var covered *time.Time
-	err = tx.QueryRow(ctx, "SELECT id,enabled,covered_to FROM source WHERE url=$1 AND kind=$2 ORDER BY id LIMIT 1 FOR UPDATE", s.URL, s.Kind).Scan(&id, &enabled, &covered)
+	var old, next position
+	if json.Unmarshal(s.Position, &next) != nil {
+		return n, bundle.ErrFormat
+	}
+	err = tx.QueryRow(ctx, "SELECT id,enabled,covered_to,position FROM source WHERE url=$1 AND kind=$2 ORDER BY id LIMIT 1 FOR UPDATE", s.URL, s.Kind).Scan(&id, &enabled, &covered, &old)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The signature proves the origin of the file, not the worth of a new
 		// source. It starts at level C like any other.
@@ -354,9 +358,13 @@ func importSource(ctx context.Context, tx pgx.Tx, job int64, b *bundle.Reader, s
 	if _, err = tx.Exec(ctx, "UPDATE fetch_run SET state='succeeded',finished_at=clock_timestamp(),added=$2,revised=$3,unchanged=$4 WHERE id=$1", run, n.Added, n.Revised, n.Unchanged); err != nil {
 		return n, err
 	}
+	// A collection that began after the gap opened does not close it.
+	if next.Gap == nil && old.Gap != nil && (s.CoveredFrom.IsZero() || s.CoveredFrom.After(old.Gap.From)) {
+		next.Gap = old.Gap
+	}
 	_, err = tx.Exec(ctx, `UPDATE source SET position=$2,covered_from=least(covered_from,$3),covered_to=greatest(covered_to,$4),collected_at=$5,
- imported_at=clock_timestamp(),last_attempt=clock_timestamp(),last_success=clock_timestamp(),failures=0 WHERE id=$1`,
-		id, s.Position, optional(s.CoveredFrom), optional(s.CoveredTo), s.CollectedAt)
+ imported_at=clock_timestamp(),last_attempt=clock_timestamp(),last_success=CASE WHEN $6 THEN last_success ELSE clock_timestamp() END,failures=0 WHERE id=$1`,
+		id, next, optional(s.CoveredFrom), optional(s.CoveredTo), s.CollectedAt, next.Gap != nil)
 	return n, err
 }
 

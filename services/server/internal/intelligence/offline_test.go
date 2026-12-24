@@ -212,6 +212,22 @@ func TestBundlesBringTheSameAsAConnection(t *testing.T) {
 	compare()
 }
 
+func TestBundleClosesTheGapThatItCovers(t *testing.T) {
+	w := isolated(t)
+	w.sources = []bundle.Source{{Name: "合成 cve", Kind: "cve", URL: w.site.Address() + "/cves/deltaLog.json"}}
+	testdb.Exec(t, w.db(), "INSERT INTO source(name,kind,url,interval_minutes) VALUES($1,'cve',$2,60)", w.sources[0].Name, w.sources[0].URL)
+	w.site.Set("/cves/2026/0xxx/CVE-2026-0001.json", `{"cveMetadata":{"cveId":"CVE-2026-0001","state":"PUBLISHED"},"containers":{"cna":{"title":"t"}}}`)
+	// The collection begins seven days before its first run.
+	for _, c := range []struct{ days, counts, state string }{{"30", "1/0/0 false", "true false"}, {"5", "0/0/1 false", "false true"}} {
+		w.site.Set("/cves/deltaLog.json", fmt.Sprintf(`[{"fetchTime":%q,"new":[{"cveId":"CVE-2026-0001"}]},{"fetchTime":"2026-01-01T00:00:00Z"}]`, time.Now().UTC().Format(time.RFC3339)))
+		testdb.Exec(t, w.db(), `UPDATE source SET position=jsonb_build_object('gap',jsonb_build_object('from',now()-$1::text::int*interval '1 day','to',now())) WHERE url=$2`, c.days, w.sources[0].URL)
+		w.expect(w.must(0), c.counts)
+		if got := testdb.Value[string](t, w.db(), "SELECT concat_ws(' ',(position ? 'gap')::text,(last_success IS NOT NULL)::text) FROM source WHERE url=$1", w.sources[0].URL); got != c.state {
+			t.Errorf("a gap of %s days: got %q, want %q", c.days, got, c.state)
+		}
+	}
+}
+
 func TestRefusedBundlesChangeNothing(t *testing.T) {
 	w := isolated(t)
 	w.osv("2026-12-20T00:00:00Z", intelligence.OSVRecord("T-1", "2026-12-20T00:00:00Z", intelligence.High, `"CVE-2026-0001"`))

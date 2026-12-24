@@ -122,7 +122,10 @@ func run() error {
 		wg.Go(func() { platform.Consume(ctx, db, write, write) })
 		wg.Go(func() { assistant.Schedule(ctx) })
 		wg.Go(func() { retention.Schedule(ctx, db) })
-		wg.Go(func() { platform.Consume(ctx, db, platform.Lane{"retention.clean": retention.Clean}) })
+		// Neither of these is urgent, so they share a lane.
+		wg.Go(func() {
+			platform.Consume(ctx, db, platform.Lane{"retention.clean": retention.Clean, "source.reparse": intelligence.Reparse})
+		})
 	}
 	if mode != "api" {
 		wg.Go(func() { platform.Work(ctx, db, version) })
