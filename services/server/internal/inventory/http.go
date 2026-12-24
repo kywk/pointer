@@ -237,7 +237,11 @@ func history(c *identity.Call) (any, error) {
 	if err := visible(c, "service", c.ID()); err != nil {
 		return nil, err
 	}
-	return c.Newest("SELECT r.id FROM sbom_revision r JOIN build b ON b.id=r.build_id WHERE b.service_id=$1", revisionItem+"WHERE r.id=batch.id", c.ID())
+	// The current one is chosen as the overview does: the newest inventory of a
+	// build that may still run.
+	return c.Newest(`SELECT r.id FROM sbom_revision r JOIN build b ON b.id=r.build_id WHERE b.service_id=$1 AND (NOT $2::boolean OR r.id=(
+  SELECT u.id FROM build x JOIN sbom_revision u ON u.id=x.revision_id WHERE x.service_id=$1 AND x.retired_at IS NULL AND NOT x.historical ORDER BY u.created_at DESC,u.id DESC LIMIT 1))`,
+		revisionItem+"WHERE r.id=batch.id", c.ID(), c.Req.URL.Query().Get("current") == "true")
 }
 
 func inventory(c *identity.Call) (any, error) {

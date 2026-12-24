@@ -120,4 +120,16 @@ func TestInventoryRoutes(t *testing.T) {
 	owner.Do("PUT", build, body, 409)
 	expect(reader.Do("GET", "sboms/"+last, nil, 200), "build.retirementEvidence", "2026-12-01 機房下架單")
 	owner.Do("PUT", build, map[string]any{"version": 2, "retired": false}, 200)
+
+	// Only a build that may still run has a current inventory, however late
+	// the history of another one is added.
+	current := path + "?current=true"
+	expect(reader.Do("GET", current, nil, 200), "total", "0")
+	live := testapi.Get(owner.Do("POST", path, fileForm(sample("1.6", "1.8"), "buildId", "b18", "version", "1.8"), 202, "Idempotency-Key", rand.Text()), "sbomId")
+	owner.Do("POST", path, fileForm(sample("1.6", "1.3"), "buildId", "b13", "version", "1.3", "historical", "true"), 202, "Idempotency-Key", rand.Text())
+	work()
+	expect(reader.Do("GET", current, nil, 200), "items.0.id", live)
+	build = "builds/" + testapi.Get(reader.Do("GET", "sboms/"+live, nil, 200), "build.id") + "/retirement"
+	owner.Do("PUT", build, body, 200)
+	expect(reader.Do("GET", current, nil, 200), "total", "0")
 }
