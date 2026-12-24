@@ -251,11 +251,13 @@ func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts
 	if err != nil {
 		return nil, err
 	}
-	// The latest review of the same question replaces earlier ones.
+	// The latest review of the same question replaces earlier ones. A review of
+	// a merged vulnerability keeps its name and answers for the one that remains.
 	var where scope
 	var basis []byte
 	var r review
-	err = each(ctx, tx, "SELECT vulnerability_id,service_id,identity,id,basis,conclusion FROM assessment_review WHERE vulnerability_id=ANY($1) ORDER BY id",
+	err = each(ctx, tx, `SELECT coalesce(v.merged_into,v.id),w.service_id,w.identity,w.id,w.basis,w.conclusion
+ FROM vulnerability v JOIN assessment_review w ON w.vulnerability_id=v.id WHERE v.id=ANY($1) OR v.merged_into=ANY($1) ORDER BY w.id`,
 		[]any{ids}, []any{&where.vulnerability, &where.service, &where.identity, &r.id, &basis, &r.conclusion},
 		func() { where.basis = string(basis); f.reviews[where] = r })
 	if err != nil {

@@ -3,6 +3,7 @@ package matching
 import (
 	"bytes"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"pointer/server/internal/coordinate"
@@ -135,20 +136,42 @@ func TestHighestApplicableScore(t *testing.T) {
 	}
 }
 
-func TestRelayIsNotSecondSource(t *testing.T) {
-	origin := with(says(1, below("1.5")), func(s *statement) { s.URL = "https://vendor.example/a/" })
-	relay := with(says(2, below("1.3")), func(s *statement) {
-		s.URL, s.Origins = "https://relay.example/a", []string{"https://vendor.example/a"}
-	})
-	j, _ := judge(ledger("1.4"), []statement{relay, origin}, nil, nil, noReview)
-	if j.Verdict != confirmed || j.Disputed {
-		t.Errorf("a relay disputes its own origin: %s %s", j.Verdict, j.Reason)
+func TestSharedOriginCountsOnce(t *testing.T) {
+	const github = "https://github.com/example/ledger/security/advisories/GHSA-2222-3333-4444"
+	from := func(document int64, fixed, url string, origins ...string) statement {
+		return with(says(document, below(fixed)), func(s *statement) { s.URL, s.Origins = url, origins })
 	}
-	if len(j.Evidence) != 2 || j.Evidence[0].Document != 1 || j.Evidence[1].Role != "relay" {
-		t.Errorf("evidence %+v", j.Evidence)
-	}
-	if j, _ = judge(ledger("1.4"), []statement{relay}, nil, nil, noReview); j.Verdict != notAffected {
-		t.Errorf("a relay alone is %s", j.Verdict)
+	osv, cve := "https://osv.dev/vulnerability/GHSA-2222-3333-4444", "https://www.cve.org/CVERecord?id=CVE-2026-0001"
+	nvd := "https://nvd.nist.gov/vuln/detail/CVE-2026-0001"
+	for name, c := range map[string]struct {
+		statements []statement
+		reason     string
+		speaks     int64 // The document of the first evidence.
+		relays     int
+	}{
+		"affected speaks":       {[]statement{from(1, "1.3", cve, github), from(2, "1.5", nvd, github)}, "version_in_range", 2, 1},
+		"original is safe":      {[]statement{from(1, "1.3", osv), from(2, "1.5", cve, github)}, "version_in_range", 2, 1},
+		"original goes first":   {[]statement{from(1, "1.5", cve, github), from(2, "1.5", osv)}, "version_in_range", 2, 1},
+		"trusted goes first":    {[]statement{with(from(1, "1.5", nvd, github), func(s *statement) { s.Trust = "B" }), from(2, "1.5", cve, github)}, "version_in_range", 2, 1},
+		"unknown is not safe":   {[]statement{from(1, "1.3", cve, github), with(from(2, "1.2", nvd, github), func(s *statement) { s.Spans[0].Before = "?" })}, "incomparable_version", 2, 1},
+		"independent":           {[]statement{from(1, "1.3", cve, github), from(2, "1.5", nvd, "https://vendor.example/a")}, "source_conflict", 1, 0},
+		"no origin":             {[]statement{from(1, "1.3", cve), from(2, "1.5", nvd)}, "source_conflict", 1, 0},
+		"linked by a third one": {[]statement{from(1, "1.5", cve, github), from(2, "1.5", osv+"5", github, "https://vendor.example/a"), from(3, "1.3", nvd, "https://vendor.example/a")}, "source_conflict", 1, 1},
+	} {
+		j, _ := judge(ledger("1.4"), c.statements, nil, nil, noReview)
+		relays := 0
+		for _, e := range j.Evidence {
+			if e.Role == "relay" {
+				relays++
+			}
+		}
+		if j.Reason != c.reason || j.Evidence[0].Document != c.speaks || relays != c.relays {
+			t.Errorf("%s: %s with %+v", name, j.Reason, j.Evidence)
+		}
+		slices.Reverse(c.statements)
+		if again, _ := judge(ledger("1.4"), c.statements, nil, nil, noReview); !bytes.Equal(j.Digest, again.Digest) {
+			t.Errorf("%s: the order matters", name)
+		}
 	}
 }
 

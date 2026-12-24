@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -144,4 +145,20 @@ func TestRemovedInventoryNeedsNoComparison(t *testing.T) {
 	testdb.Exec(t, c.api.DB, `INSERT INTO job(kind,payload) VALUES('match','{"revision":999999}')`)
 	c.work()
 	c.wants("SELECT state FROM job", "succeeded")
+}
+
+// A migration clears matched_at when the rules changed.
+func TestOlderRulesAreAppliedAgain(t *testing.T) {
+	c := start(t)
+	c.build("1.4")
+	c.publish(advisory{source: "vendor", trust: "A", spans: below("1.5"), base: 9.8})
+	c.current()
+	c.work()
+	testdb.Exec(t, c.api.DB, "UPDATE assessment SET verdict='suspected',urgency='none',rule_version=$1,digest='old' WHERE vulnerability_id IS NOT NULL", ruleVersion-1)
+	testdb.Exec(t, c.api.DB, "UPDATE sbom_revision SET matched_at=NULL")
+	c.reconcile()
+	c.work()
+	c.want("b1.4 confirmed version_in_range immediate 9.8")
+	c.wants("SELECT rule_version FROM assessment WHERE superseded_at IS NULL AND vulnerability_id IS NOT NULL", strconv.Itoa(ruleVersion))
+	c.shows("done")
 }
