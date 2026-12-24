@@ -67,6 +67,22 @@ func TestAnswersAreAcceptedAsFarAsDocumentsSupportThem(t *testing.T) {
 	}
 }
 
+func TestFactsAreWholeAndComeFromTheCitedDocuments(t *testing.T) {
+	q := question{Subject: "CVE-2026-0001", Documents: []paper{
+		{Number: 1, Text: "Fixed in v11.2.3-r1 and OpenSSL 1.0.2k. CVE-2026-12345. See https://vendor.example/fix/4.5.6."},
+		{Number: 2, Text: "Ledger 9.9.9."}}}
+	for text, want := range map[string]bool{
+		"升級到 11.2.3。": true, "升級到 v11.2.3-r1 或 1.0.2k。": true, "修補 CVE-2026-0001 與 cve-2026-12345。": true,
+		"見https://vendor.example/fix/4.5.6，版本 4.5.6。": true,
+		"升級到 1.2.3。": false, "升級到 11.2。": false, "升級到 1.0.2。": false, "修補 CVE-2026-1234。": false,
+		"見 https://vendor.example/fix": false, "升級到 9.9.9。": false,
+	} {
+		if got := supported(text, q, []int{1}); got != want {
+			t.Errorf("%s: got %v", text, got)
+		}
+	}
+}
+
 // The package may only name tables of public intelligence and its own. This is
 // the boundary of ADR 0003 for everybody who changes a query here.
 func TestQueriesNameOnlyPublicTables(t *testing.T) {
