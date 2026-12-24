@@ -129,7 +129,7 @@ func test(c *identity.Call) (any, error) {
 // their teams and services, security for itself, for services without an owner
 // and for management.
 const manageable = `SELECT a.*,t.name AS team,s.name AS service FROM audience a LEFT JOIN team t ON t.id=a.team_id LEFT JOIN service s ON s.id=a.service_id
- WHERE CASE a.kind WHEN 'team' THEN EXISTS(SELECT FROM membership m WHERE m.team_id=a.team_id AND m.account_id=$1 AND m.role='team_owner')
+ WHERE CASE a.kind WHEN 'team' THEN EXISTS(SELECT FROM membership m WHERE m.team_id=a.team_id AND m.account_id=$1 AND m.role='team_owner') AND t.disabled_at IS NULL
   WHEN 'service' THEN a.active AND EXISTS(SELECT FROM visible_services($1) v WHERE v.id=a.service_id AND (v.can_manage OR v.owner_id IS NULL AND v.can_deploy))
   WHEN 'system' THEN $2 ELSE $3 END`
 
@@ -159,7 +159,7 @@ func authorize(c *identity.Call) (scope string, audience *int64, err error) {
 	allowed := false
 	switch scope {
 	case "team":
-		err = c.Row("SELECT EXISTS(SELECT FROM membership WHERE team_id=t.id AND account_id=$2 AND role='team_owner') FROM team t WHERE t.id=$1", c.ID(), c.AccountID).Scan(&allowed)
+		err = c.Row("SELECT EXISTS(SELECT FROM membership WHERE team_id=t.id AND account_id=$2 AND role='team_owner') FROM team t WHERE t.id=$1 AND t.disabled_at IS NULL", c.ID(), c.AccountID).Scan(&allowed)
 	case "service", "":
 		scope = "service"
 		err = c.Row("SELECT can_manage OR owner_id IS NULL AND can_deploy FROM visible_services($2) WHERE id=$1", c.ID(), c.AccountID).Scan(&allowed)

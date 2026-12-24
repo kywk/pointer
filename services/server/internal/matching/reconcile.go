@@ -39,7 +39,7 @@ func Reconcile(ctx context.Context, db *pgxpool.Pool) error {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO job(kind,service_id,payload) SELECT 'match',b.service_id,jsonb_build_object('revision',r.id)
- FROM sbom_revision r JOIN build b ON b.revision_id=r.id WHERE r.matched_at IS NULL
+ FROM sbom_revision r JOIN build b ON b.revision_id=r.id JOIN service s ON s.id=b.service_id AND s.disabled_at IS NULL WHERE r.matched_at IS NULL
  AND NOT EXISTS(SELECT FROM job j WHERE j.kind='match' AND j.state IN ('queued','running','failed') AND j.payload->>'revision'=r.id::text)`)
 		return err
 	})

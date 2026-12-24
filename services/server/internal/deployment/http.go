@@ -110,6 +110,9 @@ func (s *server) manual(c *identity.Call) (any, error) {
 	if !allowed {
 		return nil, identity.Forbidden
 	}
+	if err := c.ActiveService(c.ID()); err != nil {
+		return nil, err
+	}
 	var in struct {
 		Environment, Evidence string
 		ObservedAt            time.Time

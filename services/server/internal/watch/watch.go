@@ -138,7 +138,7 @@ func create(c *identity.Call) (any, error) {
 	if in.TeamID != nil {
 		account = nil
 		var owns bool
-		if err := c.Row("SELECT EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=$2 AND role='team_owner')", c.AccountID, in.TeamID).Scan(&owns); err != nil {
+		if err := c.Row("SELECT EXISTS(SELECT FROM membership m JOIN team t ON t.id=m.team_id WHERE m.account_id=$1 AND m.team_id=$2 AND m.role='team_owner' AND t.disabled_at IS NULL)", c.AccountID, in.TeamID).Scan(&owns); err != nil {
 			return nil, err
 		}
 		if !owns {

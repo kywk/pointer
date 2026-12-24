@@ -87,7 +87,8 @@ func (t *task) next(ctx context.Context, job *platform.Job) ([]int64, error) {
    UNION SELECT a.revision_id FROM component_occurrence c JOIN affected_package a ON a.package_key=c.product_key WHERE c.revision_id=$3
    UNION SELECT a.revision_id FROM component_occurrence c JOIN affected_package a ON a.name=lower(c.name)
     WHERE c.revision_id=$3 AND c.package_key IS NULL AND c.product_key IS NULL) a
-  JOIN document d ON d.revision_id=a.revision_id JOIN document_vulnerability l ON l.document_id=d.id`
+  JOIN document d ON d.revision_id=a.revision_id JOIN document_vulnerability l ON l.document_id=d.id
+  UNION SELECT vulnerability_id FROM assessment WHERE revision_id=$3 AND superseded_at IS NULL AND vulnerability_id IS NOT NULL`
 	case t.Source != 0:
 		args = append(args, t.Source)
 		query = `SELECT DISTINCT l.vulnerability_id AS id FROM document_vulnerability l JOIN document d ON d.id=l.document_id WHERE d.source_id=$3`
@@ -161,10 +162,11 @@ func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision
 // a missing judgement show that its build no longer contains a component.
 func compared(ctx context.Context, tx pgx.Tx, revision int64) error {
 	var service, build int64
-	err := tx.QueryRow(ctx, `UPDATE sbom_revision r SET matched_at=now() FROM build b WHERE r.id=$1 AND b.id=r.build_id
+	err := tx.QueryRow(ctx, `UPDATE sbom_revision r SET matched_at=now() FROM build b JOIN service s ON s.id=b.service_id AND s.disabled_at IS NULL WHERE r.id=$1 AND b.id=r.build_id
  RETURNING b.service_id,b.id`, revision).Scan(&service, &build)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// Retention removed the inventory while its comparison was still due.
+		// Retention removed the inventory while its comparison was still due, or
+		// the service was disabled and is compared again when it returns.
 		return nil
 	}
 	if err != nil {
@@ -210,7 +212,7 @@ func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts
   UNION SELECT vulnerability_id,component_id FROM assessment WHERE vulnerability_id=ANY($1) AND superseded_at IS NULL
  ) SELECT f.vulnerability_id,c.id,c.revision_id,b.service_id,c.category,c.kind,c.name,c.identity,coalesce(c.package_key,''),coalesce(c.product_key,''),c.release,c.match_version
  FROM found f JOIN component_occurrence c ON c.id=f.id JOIN build b ON b.revision_id=c.revision_id
- WHERE $2::bigint=0 OR c.revision_id=$2 ORDER BY f.vulnerability_id,c.id`, []any{ids, revision},
+ JOIN service s ON s.id=b.service_id AND s.disabled_at IS NULL WHERE $2::bigint=0 OR c.revision_id=$2 ORDER BY f.vulnerability_id,c.id`, []any{ids, revision},
 		[]any{&p.vulnerability, &c.ID, &c.Revision, &c.Service, &c.Category, &c.Kind, &c.Name, &c.Identity, &c.Package, &c.Product, &c.Release, &c.Version},
 		func() { p.component = c.ID; f.pairs = append(f.pairs, p); f.components[c.ID] = c })
 	if err != nil || len(f.pairs) == 0 {

@@ -131,7 +131,7 @@ func checkDeployment(c *Call) (any, error) {
 // which commits its audit event.
 func (c *Call) AuthorizeCD(environment string) (credential int64, denied any, err error) {
 	credential, err = c.authorizeCD(c.ID(), environment)
-	if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) {
+	if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) || errors.Is(err, disabled) {
 		if c.actor == "" {
 			c.actor = "anonymous"
 		}
@@ -195,6 +195,9 @@ func (c *Call) authorizeCD(service int64, environment string) (int64, error) {
 	c.actor = fmt.Sprintf("cd:%d", id)
 	if scope != service || env != environment {
 		return 0, Forbidden
+	}
+	if err = c.ActiveService(service); err != nil {
+		return 0, err
 	}
 	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", id)
 	return id, err

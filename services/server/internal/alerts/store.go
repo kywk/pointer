@@ -28,9 +28,13 @@ func Reconcile(ctx context.Context, tx pgx.Tx, change Change) error {
 	if len(change.Services) == 0 {
 		return nil
 	}
-	if err := lock(ctx, tx, change.Services); err != nil {
+	// Work that began before a service was disabled must not open alerts for it.
+	active, err := collect(ctx, tx, func(r pgx.Rows, id *int64) error { return r.Scan(id) },
+		"SELECT id FROM service WHERE id=ANY($1) AND disabled_at IS NULL ORDER BY id FOR NO KEY UPDATE", change.Services)
+	if err != nil || len(active) == 0 {
 		return err
 	}
+	change.Services = active
 	// An alert follows its vulnerability when two names turn out to be one.
 	if _, err := tx.Exec(ctx, `UPDATE alert a SET vulnerability_id=v.merged_into FROM vulnerability v
  WHERE a.service_id=ANY($1) AND v.id=a.vulnerability_id AND v.merged_into IS NOT NULL AND NOT EXISTS(SELECT FROM alert o JOIN vulnerability w ON w.id=o.vulnerability_id
