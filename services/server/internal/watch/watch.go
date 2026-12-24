@@ -55,7 +55,6 @@ type input struct {
 }
 
 var name = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{2,99}$`)
-var cve = regexp.MustCompile(`(?i)^CVE-[0-9]{4}-[0-9]{4,19}$`)
 
 // prepare cleans one term and derives how the database looks for it.
 func (t *term) prepare() bool {
@@ -82,9 +81,8 @@ func (t *term) prepare() bool {
 		}
 		t.text = strings.Join(parts, " OR ")
 	case "vulnerability":
-		if cve.MatchString(t.Value) {
-			t.Value = strings.ToUpper(t.Value)
-		}
+		// The stored lists compare names exactly.
+		t.Value = intelligence.Canonical(t.Value)
 		return name.MatchString(t.Value)
 	case "package":
 		key, ok := coordinate.Typed(t.Value)

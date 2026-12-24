@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/identity"
+	"pointer/server/internal/intelligence"
 	"pointer/server/internal/inventory"
 	"pointer/server/internal/platform"
 )
@@ -42,8 +43,11 @@ func assessments(c *identity.Call) (any, error) {
 	f.Add("sbom", "a.revision_id::text=$?")
 	f.Add("verdict", "a.verdict=$?")
 	f.Add("urgency", "a.urgency=$?")
-	f.Add("q", `(a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=upper($?) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=$?))
-  OR strpos(a.component_name_lower,lower($?))>0)`)
+	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
+		f.Args = append(f.Args, intelligence.Names(q), q)
+		f.Query += fmt.Sprintf(` AND (a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=ANY($%[1]d) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($%[1]d)))
+  OR strpos(a.component_name_lower,lower($%[2]d::text))>0)`, len(f.Args)-1, len(f.Args))
+	}
 	return c.Newest(f.Query, "SELECT "+assessmentItem+assessmentTables+"WHERE a.id=batch.id", f.Args...)
 }
 

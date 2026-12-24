@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -28,7 +29,8 @@ var (
 	// The same categories that watchlists offer.
 	technologies = []string{"operating_system", "network", "web", "runtime", "database", "cloud", "browser", "identity", "collaboration", "supply_chain"}
 	// What a reader would act on: versions, numbers of vulnerabilities, addresses.
-	fact   = regexp.MustCompile(`(?i)CVE-\d{4}-\d{4,}|https?://[^\s"'<>，。；、）」]+|\d+(?:\.\d+)+`)
+	// The letters are part of a version such as OpenSSL 1.0.2k.
+	fact   = regexp.MustCompile(`(?i)CVE-\d{4}-\d{4,}|https?://[^\s"'<>\\\p{Han}，。；：、？！（）「」『』【】]+|\d+(?:\.\d+)+(?-i:[a-z]{1,2}\b)?`)
 	amount = regexp.MustCompile(`^\s*[萬億兆%％]`)
 )
 
@@ -58,26 +60,14 @@ func read(text string, q question) (r answer, err error) {
 	if len(r.Sources) == 0 {
 		return r, errCitation
 	}
-	basis, err := json.Marshal(q)
-	if err != nil {
-		return r, err
-	}
-	supported := func(s string) bool {
-		for _, at := range fact.FindAllStringIndex(s, -1) {
-			if !strings.Contains(strings.ToLower(string(basis)), strings.ToLower(s[at[0]:at[1]])) && !amount.MatchString(s[at[1]:]) {
-				return false
-			}
-		}
-		return true
-	}
-	if !supported(r.Title) || !supported(r.Summary) {
+	if !supported(r.Title, q, r.Sources) || !supported(r.Summary, q, r.Sources) {
 		return r, errUnsupported
 	}
 	points := []point{}
 	for _, p := range r.Points {
 		p.Title, p.Text, p.Sources = plain(p.Title, 200), plain(p.Text, 800), known(p.Sources, len(q.Documents))
 		// Advice without a source, or with a version that no source names, is dropped.
-		if chinese(p.Text) && len(p.Sources) > 0 && supported(p.Title) && supported(p.Text) && len(points) < 8 {
+		if chinese(p.Text) && len(p.Sources) > 0 && supported(p.Title, q, p.Sources) && supported(p.Text, q, p.Sources) && len(points) < 8 {
 			points = append(points, p)
 		}
 	}
@@ -93,6 +83,45 @@ func read(text string, q question) (r answer, err error) {
 	}
 	r.Technologies = labels
 	return r, nil
+}
+
+// supported tells whether the subject or a cited document states every fact of
+// s as a whole. A part of a longer number is another version.
+func supported(s string, q question, cited []int) bool {
+	basis := []string{q.Subject}
+	for _, p := range q.Documents {
+		if !slices.Contains(cited, p.Number) {
+			continue
+		}
+		basis = append(append(basis, p.Title, p.Text), p.Vulnerabilities...)
+		basis = append(basis, p.Fixed...)
+		if p.Score != nil {
+			basis = append(basis, strconv.FormatFloat(*p.Score, 'f', -1, 64))
+		}
+	}
+	stated := map[string]bool{}
+	for _, text := range basis {
+		for _, f := range fact.FindAllString(text, -1) {
+			stated[token(f)] = true
+			// An address may carry a version or a number of a vulnerability.
+			if _, rest, ok := strings.Cut(f, "://"); ok {
+				for _, inner := range fact.FindAllString(rest, -1) {
+					stated[token(inner)] = true
+				}
+			}
+		}
+	}
+	for _, at := range fact.FindAllStringIndex(s, -1) {
+		if !stated[token(s[at[0]:at[1]])] && !amount.MatchString(s[at[1]:]) {
+			return false
+		}
+	}
+	return true
+}
+
+// token drops the punctuation that a sentence leaves after an address.
+func token(f string) string {
+	return strings.ToLower(strings.TrimRight(f, `.,;:!?/)]}`))
 }
 
 func (r answer) cited() []int {

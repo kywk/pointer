@@ -92,6 +92,13 @@ func TestDeploymentRoutes(t *testing.T) {
 	if denied := testapi.Value[int](api, "SELECT count(*) FROM audit_event WHERE action='cd.access' AND result='denied'"); denied != 3 {
 		t.Errorf("%d denials in the audit", denied)
 	}
+	// Repeated denials are counted, not listed one by one.
+	for n := range 3 {
+		cd.Do("POST", path+"/snapshots", first, 401, "Authorization", fmt.Sprintf("Bearer %d.wrong", n+900))
+	}
+	if got := testapi.Value[string](api, "SELECT string_agg(result,' ' ORDER BY id) FROM audit_event WHERE action='cd.access' AND actor='anonymous'"); got != "denied denied×3" {
+		t.Errorf("repeated denials are recorded as %q", got)
+	}
 	done := cd.Do("POST", path+"/snapshots", first, 200, "Authorization", bearer)
 	expect(done, "state", "confirmed")
 	expect(cd.Do("POST", path+"/snapshots", first, 200, "Authorization", bearer), "id", testapi.Get(done, "id"))
