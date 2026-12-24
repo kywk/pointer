@@ -100,7 +100,7 @@ const teams = `SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT
   FROM (SELECT t.id,t.name,count(*) FILTER (WHERE a.closed_at IS NULL) AS unfinished,count(*) FILTER (WHERE a.closed_at IS NULL AND a.urgency='immediate') AS immediate,
     count(*) FILTER (WHERE a.state='open') AS waiting,count(*) FILTER (WHERE a.state='accepted') AS accepted,min(a.opened_at) FILTER (WHERE a.closed_at IS NULL) AS oldest,
     count(*) FILTER (WHERE a.opened_at<now()-interval '7 days' AND (a.closed_at IS NULL OR a.closed_at>=now()-interval '7 days')) AS before
-   FROM alert a JOIN service s ON s.id=a.service_id LEFT JOIN team t ON t.id=s.owner_id GROUP BY t.id) g WHERE unfinished+before>0 ORDER BY place LIMIT 50) x`
+   FROM alert a JOIN service s ON s.id=a.service_id AND s.disabled_at IS NULL LEFT JOIN team t ON t.id=s.owner_id GROUP BY t.id) g WHERE unfinished+before>0 ORDER BY place LIMIT 50) x`
 
 const expiring = `WITH due AS (SELECT a.* FROM alert a WHERE a.state='accepted' AND a.accepted_until<now()+interval '14 days' AND a.service_id IN (SELECT id FROM visible_services($1)))
  SELECT jsonb_build_object('total',(SELECT count(*) FROM due),'items',(SELECT coalesce(jsonb_agg(item ORDER BY until,id),'[]') FROM (SELECT a.id,a.accepted_until AS until,` +

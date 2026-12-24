@@ -16,8 +16,8 @@ func references(c *Call) (any, error) {
 }
 
 func teams(c *Call) (any, error) {
-	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name) FROM team t
- WHERE $2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=t.id)`, c.AccountID, c.Has("system_admin") || c.Has("security_admin"))
+	return c.Page(`SELECT id,jsonb_build_object('id',id,'name',name,'version',version) FROM team t
+ WHERE disabled_at IS NULL AND ($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=t.id))`, c.AccountID, c.Has("system_admin") || c.Has("security_admin"))
 }
 func createTeam(c *Call) (any, error) {
 	var in struct{ Name string }
@@ -45,12 +45,12 @@ func project(c *Call) (any, error) {
 	return data, err
 }
 
-// A team that helps with one service sees its project too, but only that
+// A team that owns or helps with one service sees its project too, but only that
 // service in it. The figures follow the same rule.
-const visibleProject = `($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=p.team_id)
- OR EXISTS(SELECT FROM service s JOIN service_grant g ON g.service_id=s.id JOIN membership m ON m.team_id=g.team_id WHERE s.project_id=p.id AND m.account_id=$1))`
+const visibleProject = `p.disabled_at IS NULL AND ($2 OR EXISTS(SELECT FROM membership WHERE account_id=$1 AND team_id=p.team_id)
+ OR p.id IN (SELECT project_id FROM visible_services($1)))`
 
-const projectItem = `jsonb_build_object('id',p.id,'name',p.name,'teamId',p.team_id,'team',jsonb_build_object('id',t.id,'name',t.name),
+const projectItem = `jsonb_build_object('id',p.id,'name',p.name,'version',p.version,'teamId',p.team_id,'team',jsonb_build_object('id',t.id,'name',t.name),
  'services',(SELECT count(*) FROM visible_services($1) s WHERE s.project_id=p.id),
  'alerts',(SELECT ` + alertCounts + ` FROM alert a JOIN visible_services($1) s ON s.id=a.service_id WHERE s.project_id=p.id AND a.closed_at IS NULL),
  'comparison',comparison_state(ARRAY(SELECT s.id FROM visible_services($1) s WHERE s.project_id=p.id)))`
@@ -69,7 +69,7 @@ func (c *Call) owner(team int64) error {
 	if role != "team_owner" {
 		return Forbidden
 	}
-	return nil
+	return c.active("team", team)
 }
 func createProject(c *Call) (any, error) {
 	var in struct {
@@ -107,6 +107,9 @@ func createService(c *Call) (any, error) {
 		return nil, err
 	}
 	if err := c.owner(teamID); err != nil {
+		return nil, err
+	}
+	if err := c.active("project", in.ProjectID); err != nil {
 		return nil, err
 	}
 	if err := c.Row("INSERT INTO service(name,project_id,owner_id) VALUES($1,$2,$3) RETURNING id", in.Name, in.ProjectID, teamID).Scan(&id); err != nil {
@@ -166,6 +169,13 @@ func setGrants(c *Call) (any, error) {
 		return nil, err
 	}
 	if in.TeamIDs == nil || in.Version <= 0 {
+		return nil, Invalid
+	}
+	var known int
+	if err := c.Row("SELECT count(*) FROM (SELECT FROM team WHERE id=ANY($1) AND disabled_at IS NULL ORDER BY id FOR KEY SHARE) t", in.TeamIDs).Scan(&known); err != nil {
+		return nil, err
+	}
+	if known != len(in.TeamIDs) {
 		return nil, Invalid
 	}
 	var owner int64

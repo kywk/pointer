@@ -159,6 +159,9 @@ func upload(c *identity.Call, limit int64) (any, error) {
 
 func accept(c *identity.Call, in *form, d *document, digest []byte) (int64, map[string]any, error) {
 	service := c.ID()
+	if err := c.ActiveService(service); err != nil {
+		return 0, nil, err
+	}
 	var build int64
 	var version string
 	var image *string

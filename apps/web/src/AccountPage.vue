@@ -5,6 +5,7 @@ import Column from 'primevue/column'
 import { useSession, type Account, type Named, roleNames } from './session'
 import { useTask } from './useTask'
 import AccountEditor from './AccountEditor.vue'
+import OrganizationList from './OrganizationList.vue'
 
 export type RecordAccount = Account & {
   version: number; email: string | null; enabled: boolean; locked: boolean; oidc: boolean; totpEnrolled: boolean
@@ -58,7 +59,7 @@ function reset(account: RecordAccount) {
       <input v-model.trim="team" required aria-label="團隊名稱" placeholder="團隊名稱" />
       <button :disabled="busy">新增團隊</button>
     </form>
-    <div class="row directory"><span v-for="item in teams" :key="item.id">{{ item.name }} <small>#{{ item.id }}</small></span></div>
+    <OrganizationList :key="teams.length" kind="teams" @changed="run(load)" />
   </section>
   <AccountEditor v-if="editing !== undefined" :key="editing?.id" :account="editing" :teams="teams"
     @close="editing = undefined" @saved="run(load)" @reset="editing && reset(editing)" />
@@ -80,7 +81,3 @@ function reset(account: RecordAccount) {
     </DataTable>
   </section>
 </template>
-
-<style scoped>
-.directory { margin-top: 1rem; }
-</style>

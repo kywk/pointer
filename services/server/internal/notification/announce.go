@@ -183,7 +183,8 @@ func Announce(ctx context.Context, tx pgx.Tx) error {
 			return nil
 		}
 		targets := []int64{audience, security}
-		if audience == security {
+		// A new team is no news for security.
+		if audience == security || event == "transferred" {
 			targets = targets[:1]
 		}
 		for _, target := range targets {
@@ -412,7 +413,7 @@ func Digest(ctx context.Context, tx pgx.Tx) error {
 // digest reaches every audience with alerts to follow, or all when the period
 // brought major public news. Its content depends on who opens it.
 func digest(ctx context.Context, tx pgx.Tx, kind string, due, since, until time.Time) error {
-	rows, err := tx.Query(ctx, `WITH owned AS (SELECT s.id,service_audience(s.id) AS audience FROM service s),
+	rows, err := tx.Query(ctx, `WITH owned AS (SELECT s.id,service_audience(s.id) AS audience FROM service s WHERE s.disabled_at IS NULL),
  audiences AS (SELECT audience FROM owned UNION SELECT id FROM audience WHERE kind='security'),
  busy AS (SELECT DISTINCT o.audience FROM alert a JOIN owned o ON o.id=a.service_id WHERE a.closed_at IS NULL OR a.closed_at>=$1),
  news AS (SELECT EXISTS(`+headlines+`) AS any)

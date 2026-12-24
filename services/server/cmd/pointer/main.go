@@ -151,6 +151,7 @@ func run() error {
 	if mode != "worker" {
 		mux := platform.Routes(db, version)
 		auth.Register(mux)
+		identity.RegisterOrganization(mux, auth)
 		intelligence.Register(mux, auth)
 		intelligence.RegisterImports(mux, auth, bundles)
 		inventory.Register(mux, auth, limit)
