@@ -198,7 +198,7 @@ func (s *server) store(c *identity.Call, e entry) (any, error) {
 		})); err != nil {
 		return nil, err
 	}
-	if err = refresh(c, environment, production); err != nil {
+	if err = refresh(c, environment, production, e.report); err != nil {
 		return nil, err
 	}
 	action := "deployment." + e.kind
@@ -224,24 +224,76 @@ func answer(c *identity.Call, environment, id int64) (any, error) {
 	return data, err
 }
 
-// refresh derives the environment from its evidence. The caller holds its lock.
-func refresh(c *identity.Call, environment int64, production bool) error {
-	// Evidence older than the newest complete CD listing cannot matter any more.
-	rows, err := c.Tx.Query(c, `SELECT r.id,r.source,coalesce(r.action,''),r.complete,r.observed_at,
-  (SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',m.build_name,'imageDigest',coalesce(m.image_digest,''),'count',m.instances) ORDER BY m.build_name),'[]')
-   FROM deployment_member m WHERE m.report_id=r.id)
- FROM deployment_report r WHERE r.environment_id=$1 AND r.observed_at>=coalesce((SELECT max(observed_at) FROM deployment_report
-  WHERE environment_id=$1 AND source='cd' AND complete),'-infinity')`, environment)
-	if err != nil {
-		return err
+// evidence reads the reports that decide the state after a new one, and names
+// the builds that it may change. Any other build keeps its state.
+func evidence(c *identity.Call, environment int64, added report) (reports []report, builds []string, all bool, err error) {
+	var listed, manual, from *time.Time
+	if err = c.Row(`SELECT (SELECT max(observed_at) FROM deployment_report WHERE environment_id=$1 AND source='cd' AND complete),
+ (SELECT max(observed_at) FROM deployment_report WHERE environment_id=$1 AND source='manual' AND complete)`, environment).Scan(&listed, &manual); err != nil {
+		return
 	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (r report, err error) {
+	// A complete listing says something about every build.
+	all = added.Complete
+	base := listed
+	from = base
+	if manual != nil && (listed == nil || manual.After(*listed)) {
+		// What CD claimed before a manual listing counts against it: everything
+		// since its own listing, or else only its last report.
+		base, from = manual, listed
+		if listed == nil {
+			all = all || added.Source == "cd" && !added.Observed.After(*base)
+			if err = c.Row(`SELECT coalesce(max(observed_at),$2) FROM deployment_report
+ WHERE environment_id=$1 AND source='cd' AND NOT complete AND observed_at<=$2`, environment, base).Scan(&from); err != nil {
+				return
+			}
+		}
+	}
+	for _, m := range added.Members {
+		builds = append(builds, m.Build)
+	}
+	if all {
+		rows, err := c.Tx.Query(c, `SELECT build_name FROM deployment_fact WHERE environment_id=$1 AND latest_at>=$2
+ UNION SELECT m.build_name FROM deployment_report r JOIN deployment_member m ON m.report_id=r.id
+  WHERE r.environment_id=$1 AND r.complete AND r.observed_at IN ($3,$4)`, environment, from, base, listed)
+		if err != nil {
+			return nil, nil, all, err
+		}
+		if builds, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return nil, nil, all, err
+		}
+	}
+	// Every moment is read as a whole, since reports of one moment can dispute
+	// each other. The first one matters only until there is a complete listing.
+	rows, err := c.Tx.Query(c, `WITH moment AS (SELECT $3::timestamptz AS at UNION SELECT $4
+  UNION SELECT latest_at FROM deployment_fact WHERE environment_id=$1 AND build_name=ANY($2) AND latest_at>=coalesce($5,'-infinity'::timestamptz)
+  UNION SELECT min(first_at) FROM deployment_fact WHERE environment_id=$1 AND build_name=ANY($2) AND $5::timestamptz IS NULL GROUP BY build_name)
+ SELECT r.id,r.source,coalesce(r.action,''),r.complete,r.observed_at,
+  (SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',m.build_name,'imageDigest',coalesce(m.image_digest,''),'count',m.instances) ORDER BY m.build_name),'[]')
+   FROM deployment_member m WHERE m.report_id=r.id AND m.build_name=ANY($2))
+ FROM moment JOIN deployment_report r ON r.environment_id=$1 AND r.observed_at=moment.at`, environment, builds, base, listed, from)
+	if err != nil {
+		return nil, nil, all, err
+	}
+	reports, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (r report, err error) {
 		return r, row.Scan(&r.ID, &r.Source, &r.Action, &r.Complete, &r.Observed, &r.Members)
 	})
+	return reports, builds, all, err
+}
+
+// refresh derives the environment after a new report. The caller holds its lock.
+func refresh(c *identity.Call, environment int64, production bool, added report) error {
+	reports, builds, all, err := evidence(c, environment, added)
 	if err != nil {
 		return err
 	}
-	v := derive(all)
+	v := derive(reports)
+	if !all {
+		var before []conflict
+		if err = c.Row("SELECT conflicts FROM environment WHERE id=$1", environment).Scan(&before); err != nil {
+			return err
+		}
+		v.keep(before, builds)
+	}
 	if v.Conflicts == nil {
 		v.Conflicts = []conflict{}
 	}
@@ -249,7 +301,7 @@ func refresh(c *identity.Call, environment int64, production bool) error {
 		environment, production, v.State, v.CompleteAt, v.Conflicts); err != nil {
 		return err
 	}
-	if _, err = c.Tx.Exec(c, "DELETE FROM deployed_version WHERE environment_id=$1", environment); err != nil {
+	if _, err = c.Tx.Exec(c, "DELETE FROM deployed_version WHERE environment_id=$1 AND ($2 OR build_name=ANY($3))", environment, all, builds); err != nil {
 		return err
 	}
 	var active []string
@@ -269,7 +321,7 @@ func refresh(c *identity.Call, environment int64, production bool) error {
 	if _, err = c.Tx.Exec(c, "SELECT FROM build WHERE service_id=$1 AND name=ANY($2) ORDER BY id FOR NO KEY UPDATE", c.ID(), active); err != nil {
 		return err
 	}
-	rows, err = c.Tx.Query(c, `UPDATE build SET row_version=row_version+1,retired_at=NULL,retired_by=NULL,retirement_evidence=NULL
+	rows, err := c.Tx.Query(c, `UPDATE build SET row_version=row_version+1,retired_at=NULL,retired_by=NULL,retirement_evidence=NULL
  WHERE service_id=$1 AND name=ANY($2) AND retired_at IS NOT NULL RETURNING id`, c.ID(), active)
 	if err != nil {
 		return err
