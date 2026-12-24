@@ -1,6 +1,10 @@
 # Pointer｜PM Agent 開工交接
 
-**M6「發布驗證」進行中，尚不可發布。** 候選版的功能與 50 人負載已在開發主機通過，見[任務紀錄](tasks.md)。剩下的項目多半需要使用者提供帳號或公司環境。
+**M6「發布驗證」進行中，尚不可發布。** 候選版 `78a64e3`（`pointer-20261224-klv70c`）在開發主機通過四種部署、50 人負載及 14 個啟用來源直連驗收。使用者授權更新官方映像設定，未接受剩餘弱點。見[任務紀錄](tasks.md)。
+
+**接續點**　先取得官方修補映像或由使用者／資安團隊裁決。企業環境就緒後，重測長延遲並補齊下列實機項目。負載達到 P95 目標，仍有 13 次清單請求超過 4 秒，最長 7.533 秒，與 PostgreSQL 讀取等待重疊。追加對照已重現 8 條連線全忙時簡單清單排隊 4.6～4.7 秒。前批個案無時間點，無法逐筆歸因。下一輪應量測取得連線的等待時間，優先檢查判定搜尋及風險元件查詢。見[延遲對照](tasks.md#r10-負載與長延遲)。
+
+**本機證據**　`~/workspace/tests/pointer/T14/20261224.kLV70C/evidence/` 保存功能與負載，`~/workspace/tests/pointer/T14/recheck/evidence/` 保存逐來源、映像掃描及時間對照。
 
 ## 一行開工指令
 
@@ -20,10 +24,10 @@ codex -C "$HOME/kywk/project/pointer" '你是 Pointer 的 PM Agent。請先讀 d
 
 | 工作 | 實作起點 | PM 驗收時要看到的結果 |
 | --- | --- | --- |
-| 實際整合 | 由使用者提供帳號與端點 | R02、R05、R06、R07 的實機結果 |
+| 實際整合 | 由使用者提供帳號與端點 | R02 企業代理、R05、R06、R07 的實機結果 |
 | 公司環境 | [部署手冊](../deploy/README.md) | 隔離站點、32 GiB 主機與獨立壓測端，以及由另一人依手冊完成還原 |
-| 官方映像弱點 | 手冊的「部署前掃描映像」 | PostgreSQL 與 Flyway 換用已修補的映像，或由資安團隊記錄接受理由 |
-| 公開來源重驗 | 候選版直連 14 個來源 | 逐來源的成功時間與筆數（R02），不需外部條件 |
+| 官方映像弱點 | 手冊的「部署前掃描映像」 | 固定 PostgreSQL 17.12、Flyway 13.15.0，仍有 36 項高風險及 1 項重大，待修補或明確裁決 |
+| 公開來源重驗 | 候選版直連 14 個來源 | [已完成，含時間、範圍與筆數](tasks.md#r02-公開來源)。候選映像變更時重驗 |
 | 候選版重驗 | `LOAD=1 bash deploy/check.sh T14`，約 70 分鐘 | 程式再有修改時，以同一映像重跑功能與負載。負載腳本在 `deploy/tests/load/` |
 
 ## 可直接沿用的程式
@@ -50,7 +54,7 @@ codex -C "$HOME/kywk/project/pointer" '你是 Pointer 的 PM Agent。請先讀 d
 
 ## 每批交付與收尾
 
-- **執行前**確認 `go version` 為 1.27、Node、Chrome、Docker 主機及路徑。主機 PATH 上的 Go 可能較舊，會讓 `check.sh` 失敗。原始碼可在 `~/workspace/worktrees/pointer/<分支>` 開發。測試、快取、暫存與 Docker 掛載都放在 `~/workspace/tests/pointer/<任務>/<本次識別>/`。維持 Dropbox 與 Maestral 原狀。
+- **執行前**確認 `go version` 為 1.27、Node、Chrome、Docker 主機及路徑。將 `/opt/homebrew/bin` 放在 PATH 最前，先 `unset GOBIN`。安裝工具前將 GOPATH 指到測試目錄。原始碼可在 `~/workspace/worktrees/pointer/<分支>` 開發。測試、快取、暫存與 Docker 掛載都放在 `~/workspace/tests/pointer/<任務>/<本次識別>/`。維持 Dropbox 與 Maestral 原狀。
 - **驗收時**執行 `bash deploy/check.sh <任務>`，約七分鐘，從部署後的頁面、API 與工作結果核對預期和實際值。更新[任務表](tasks.md)、[上線驗收表](requirements/release.md)及本頁。模擬結果不可填為實機通過。
 - **提交前**保留去識別化證據，清理專用容器、網路及可重建資料，依個人規則留下 `KEEP.md` 或 `DELETED_SAFE.md`。每次 commit 前載入 `smart-commit`，完成候選及 staged 機密掃描，只提交本批變更。
 - **Docker 網段**　若建立網路時出現位址不足，原因是主機上累積的其他專案網路。驗收程式使用自己的 198.18.0.0/16 小網段，請勿清理他人的網路。
