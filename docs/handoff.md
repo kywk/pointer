@@ -1,6 +1,6 @@
 # Pointer｜PM Agent 開工交接
 
-**下一批是 M6「發布驗證」，只有 T14。** M5 已讓斷網環境以簽章資料包更新情資，並完成備份還原演練。M6 要在同一版次核對 R01～R11，再決定能否正式發布。
+**M6「發布驗證」進行中，尚不可發布。** 候選版的功能與 50 人負載已在開發主機通過，見[任務紀錄](tasks.md)。剩下的項目多半需要使用者提供帳號或公司環境。
 
 ## 一行開工指令
 
@@ -20,10 +20,11 @@ codex -C "$HOME/kywk/project/pointer" '你是 Pointer 的 PM Agent。請先讀 d
 
 | 工作 | 實作起點 | PM 驗收時要看到的結果 |
 | --- | --- | --- |
-| 效能測試 | 沿用 `~/workspace/tests/pointer/T11/20261224.7iMXXX/evidence/scale/` 的大量資料量測腳本 | 500 萬筆元件、50 萬筆漏洞、50 人併發的 P95，以及 1,000 個服務的比對與首次派送時間（R10） |
-| 候選版重驗 | `bash deploy/check.sh T14` | 同一映像識別碼的 R01～R05、R08、R09 證據 |
-| 資安檢查與手冊 | [部署手冊](../deploy/README.md) | S01～S16 的結果、檢查紀錄，以及由另一人依手冊完成還原（R11） |
-| 實際整合 | 由使用者提供帳號與端點 | R02、R06、R07 的實機結果 |
+| 實際整合 | 由使用者提供帳號與端點 | R02、R05、R06、R07 的實機結果 |
+| 公司環境 | [部署手冊](../deploy/README.md) | 隔離站點、32 GiB 主機與獨立壓測端，以及由另一人依手冊完成還原 |
+| 官方映像弱點 | 手冊的「部署前掃描映像」 | PostgreSQL 與 Flyway 換用已修補的映像，或由資安團隊記錄接受理由 |
+| 公開來源重驗 | 候選版直連 14 個來源 | 逐來源的成功時間與筆數（R02），不需外部條件 |
+| 候選版重驗 | `LOAD=1 bash deploy/check.sh T14`，約 70 分鐘 | 程式再有修改時，以同一映像重跑功能與負載。負載腳本在 `deploy/tests/load/` |
 
 ## 可直接沿用的程式
 
@@ -43,8 +44,8 @@ codex -C "$HOME/kywk/project/pointer" '你是 Pointer 的 PM Agent。請先讀 d
 | [離線情資包](../services/server/internal/bundle/) | 格式、簽章與驗證。`mirror` 在連網主機收集資料，`intelligence/offline.go` 在內網匯入 |
 | [保存與復原](../services/server/internal/recovery/) | `Guard` 在背景工作啟動前辨識還原的資料庫。新的背景派送須放在它之後。清理規則在 `retention/clean.go`，新增資料表時需檢查是否引用清冊、告警或通知 |
 | [工作佇列](../services/server/internal/platform/queue.go) | 以 `platform.Enqueue` 在同一交易排入，在 `platform.Lane` 登記處理函式。寫入一律經 `job.Write`。新工作種類需擴充 `job.kind` 的檢查條件 |
-| [路由與授權](../services/server/internal/identity/http.go) | 用 `Server.Route`、`visible_services`、`Call.Once`（冪等）。分頁依排序選用 `Page`、`Newest`、`Latest`（時間）或 `Ordered`（自訂順序） |
-| [遷移](../db/migrations/) | 目前到 V13，下一份為 V14。同步更新 `platform/http.go` 的 `schema` |
+| [路由與授權](../services/server/internal/identity/http.go) | 用 `Server.Route`、`visible_services`、`Call.Once`（冪等）。可選的篩選條件用 `Call.Filter`。分頁依排序選用 `Page`、`Newest`、`Latest`（時間）或 `Ordered`（自訂順序） |
+| [遷移](../db/migrations/) | 目前到 V14，下一份為 V15。同步更新 `platform/http.go` 的 `schema` |
 | 測試 | Go 測試用 `testdb`、`testapi`。單獨執行時需設定 `TEST_TEMPLATE`，否則資料庫測試會略過而顯示通過。部署驗收在 [deploy/tests](../deploy/tests/) 新增情境檔，再於 `verify.py` 登記。郵件與 Slack 使用 `receiver.mjs`，AI 使用 `model.mjs`。各情境使用自己的套件名稱與 CVE 編號，避免互相命中 |
 
 ## 每批交付與收尾
@@ -61,4 +62,4 @@ codex -C "$HOME/kywk/project/pointer" '你是 Pointer 的 PM Agent。請先讀 d
 - **AI 供應端**　三種模式只以模擬端點驗證。R07 需使用者提供獲授權的 OpenAI 相容端點與 Corgi 專案，才能實機驗證。密鑰由系統管理者直接在「整合憑證」登錄，勿貼入對話或文件。
 - **瀏覽器彈窗**　只在 Pointer 頁面開啟時顯示。關閉頁面後仍要收到需另行實作 Web Push，會經過瀏覽器廠商的服務。
 - **離線與復原**　隔離環境的人工移轉、外部備份儲存、密鑰管理工具及 Docker 日誌保留 90 天，都需在公司環境設定與驗證。
-- **正式環境**　企業 OIDC 與候選版 R01～R05 尚待實測。全部 R01～R11 通過後才能標記正式可部署。
+- **正式環境**　企業 OIDC 尚待實測。全部 R01～R11 通過後才能標記正式可部署。
