@@ -60,9 +60,18 @@ type position struct {
 	Retry   map[string]int `json:"retry,omitempty"`
 }
 
+// sink keeps what a run reads. The server writes to its database, and the
+// command line tool to the collection that it makes bundles from.
+type sink interface {
+	// save stores one batch together with the position that it completes.
+	save(ctx context.Context, r *run, records []record, next position) (tally, error)
+	// listed returns the entries of a catalog that still counted before.
+	listed(ctx context.Context, r *run) ([]record, error)
+}
+
 type run struct {
 	*Collector
-	job      *platform.Job
+	sink
 	source   source
 	id       int64
 	tally    tally
@@ -79,9 +88,15 @@ type Collector struct {
 }
 
 func New(db *pgxpool.Pool) (*Collector, error) {
-	f, err := newFetcher()
-	return &Collector{f, db}, err
+	out, err := platform.NewOutbound()
+	if err != nil {
+		return nil, err
+	}
+	return &Collector{newFetcher(out), db}, nil
 }
+
+// NewCollector collects into a mirror only.
+func NewCollector(out *platform.Outbound) *Collector { return &Collector{fetcher: newFetcher(out)} }
 
 // Schedule queues sources that are due. An active job for a source is kept.
 func (c *Collector) Schedule(ctx context.Context) {
@@ -101,7 +116,8 @@ func (c *Collector) Schedule(ctx context.Context) {
 }
 
 func (c *Collector) Sync(ctx context.Context, j *platform.Job) (any, error) {
-	r := &run{Collector: c, job: j}
+	into := &table{job: j}
+	r := &run{Collector: c, sink: into}
 	err := j.Write(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "UPDATE fetch_run SET state='failed',error_code='interrupted',finished_at=now() WHERE source_id=$1 AND state='running'", j.SourceID); err != nil {
 			return err
@@ -111,13 +127,12 @@ func (c *Collector) Sync(ctx context.Context, j *platform.Job) (any, error) {
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, "INSERT INTO fetch_run(source_id,job_id) VALUES($1,$2) RETURNING id", j.SourceID, j.ID).Scan(&r.id)
+		return tx.QueryRow(ctx, "INSERT INTO fetch_run(source_id,job_id) VALUES($1,$2) RETURNING id", j.SourceID, j.ID).Scan(&into.run)
 	})
 	if err != nil {
 		return nil, err
 	}
-	read := map[string]func(context.Context) error{"cve": r.cve, "nvd": r.nvd, "kev": r.kev, "osv": r.osv, "feed": r.feed}[r.source.Kind]
-	if err = read(ctx); err != nil {
+	if err = r.read(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil, err
 		}
@@ -125,7 +140,7 @@ func (c *Collector) Sync(ctx context.Context, j *platform.Job) (any, error) {
 		errors.As(err, &failure)
 		// The schedule repeats a failed source, so the job itself is final.
 		failure.Permanent = true
-		if err = r.close(ctx, "failed", failure.Code); err != nil {
+		if err = into.close(ctx, r, "failed", failure.Code); err != nil {
 			return nil, err
 		}
 		return nil, failure
@@ -134,7 +149,7 @@ func (c *Collector) Sync(ctx context.Context, j *platform.Job) (any, error) {
 	if len(r.rejected) > 0 {
 		state = "partial"
 	}
-	if err = r.close(ctx, state, ""); err != nil {
+	if err = into.close(ctx, r, state, ""); err != nil {
 		return nil, err
 	}
 	if state == "partial" {
@@ -143,12 +158,34 @@ func (c *Collector) Sync(ctx context.Context, j *platform.Job) (any, error) {
 	return r.tally, nil
 }
 
+func (r *run) read(ctx context.Context) error {
+	switch r.source.Kind {
+	case "cve":
+		return r.cve(ctx)
+	case "nvd":
+		return r.nvd(ctx)
+	case "kev":
+		return r.kev(ctx)
+	case "osv":
+		return r.osv(ctx)
+	case "feed":
+		return r.feed(ctx)
+	}
+	return errFormat
+}
+
+// table is the database of the server. Run is the row of the present attempt.
+type table struct {
+	job *platform.Job
+	run int64
+}
+
 // close records the outcome. Only a complete run moves the success time, and a
 // failed attempt never overwrites it.
-func (r *run) close(ctx context.Context, state, code string) error {
-	return r.job.Write(ctx, func(tx pgx.Tx) error {
+func (t *table) close(ctx context.Context, r *run, state, code string) error {
+	return t.job.Write(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE fetch_run SET state=$2,error_code=nullif($3,''),finished_at=now(),rejected=$4,rejected_ids=coalesce($5::text[],'{}') WHERE id=$1`,
-			r.id, state, code, r.tally.Rejected, r.rejected[:min(len(r.rejected), 50)])
+			t.run, state, code, r.tally.Rejected, r.rejected[:min(len(r.rejected), 50)])
 		if err != nil {
 			return err
 		}
@@ -160,26 +197,36 @@ func (r *run) close(ctx context.Context, state, code string) error {
 	})
 }
 
-// commit stores one batch together with the position that it completes.
 func (r *run) commit(ctx context.Context, records []record, next position) error {
-	return r.job.Write(ctx, func(tx pgx.Tx) error {
-		n, err := store(ctx, tx, r.job.ID, r.source.ID, records)
+	n, err := r.save(ctx, r, records, next)
+	if err != nil {
+		return err
+	}
+	r.tally.Added += n.Added
+	r.tally.Revised += n.Revised
+	r.tally.Unchanged += n.Unchanged
+	r.source.Position = next
+	return nil
+}
+
+func (t *table) save(ctx context.Context, r *run, records []record, next position) (n tally, err error) {
+	err = t.job.Write(ctx, func(tx pgx.Tx) error {
+		n, err = store(ctx, tx, t.job.ID, r.source.ID, records)
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, "UPDATE fetch_run SET added=added+$2,revised=revised+$3,unchanged=unchanged+$4 WHERE id=$1", r.id, n.Added, n.Revised, n.Unchanged); err != nil {
+		if _, err = tx.Exec(ctx, "UPDATE fetch_run SET added=added+$2,revised=revised+$3,unchanged=unchanged+$4 WHERE id=$1", t.run, n.Added, n.Revised, n.Unchanged); err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, `UPDATE source SET position=$2,covered_from=least(covered_from,$3),covered_to=greatest(covered_to,$4) WHERE id=$1`,
-			r.source.ID, next, optional(r.from), optional(r.to)); err != nil {
-			return err
-		}
-		r.tally.Added += n.Added
-		r.tally.Revised += n.Revised
-		r.tally.Unchanged += n.Unchanged
-		r.source.Position = next
-		return nil
+		_, err = tx.Exec(ctx, `UPDATE source SET position=$2,covered_from=least(covered_from,$3),covered_to=greatest(covered_to,$4) WHERE id=$1`,
+			r.source.ID, next, optional(r.from), optional(r.to))
+		return err
 	})
+	return n, err
+}
+
+func (t *table) listed(ctx context.Context, r *run) ([]record, error) {
+	return listed(ctx, t.job.DB, r.source.ID)
 }
 
 func (r *run) reject(id string) {
@@ -189,7 +236,7 @@ func (r *run) reject(id string) {
 
 func (r *run) kev(ctx context.Context) error {
 	next := r.source.Position
-	raw, err := r.read(ctx, &r.source, r.source.URL, &next.validators, feedLimit)
+	raw, err := r.fetcher.read(ctx, &r.source, r.source.URL, &next.validators, feedLimit)
 	if err != nil {
 		return err
 	}
@@ -223,28 +270,14 @@ func (r *run) kev(ctx context.Context) error {
 	}
 	// The catalog is always complete, so a missing entry was withdrawn. A
 	// catalog that suddenly loses half its entries is treated as damaged.
-	rows, err := r.db.Query(ctx, `SELECT d.external_id,v.title,v.body,v.url,v.published_at,v.raw FROM document d JOIN document_revision v ON v.id=d.revision_id
- WHERE d.source_id=$1 AND NOT v.withdrawn`, r.source.ID)
-	if err != nil {
-		return err
-	}
-	old, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (record, error) {
-		e := record{Kind: "kev", Withdrawn: true, Modified: r.to}
-		err := row.Scan(&e.ID, &e.Title, &e.Body, &e.URL, &e.Published, &e.Raw)
-		e.Names = []string{e.ID}
-		return e, err
-	})
+	old, err := r.listed(ctx, r)
 	if err != nil {
 		return err
 	}
 	if len(present) < len(old)/2 {
 		return errShrink
 	}
-	for _, e := range old {
-		if !present[e.ID] {
-			records = append(records, e)
-		}
-	}
+	records = append(records, missing(old, present, r.to)...)
 	for part := range slices.Chunk(records, 1000) {
 		if err := r.commit(ctx, part, r.source.Position); err != nil {
 			return err
@@ -253,9 +286,85 @@ func (r *run) kev(ctx context.Context) error {
 	return r.commit(ctx, nil, next)
 }
 
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func listed(ctx context.Context, db querier, source int64) ([]record, error) {
+	rows, err := db.Query(ctx, `SELECT d.external_id,v.title,v.body,v.url,v.published_at,v.raw FROM document d JOIN document_revision v ON v.id=d.revision_id
+ WHERE d.source_id=$1 AND NOT v.withdrawn`, source)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (record, error) {
+		e := record{Kind: "kev"}
+		err := row.Scan(&e.ID, &e.Title, &e.Body, &e.URL, &e.Published, &e.Raw)
+		e.Names = []string{e.ID}
+		return e, err
+	})
+}
+
+// missing turns the entries that a complete catalog no longer names into
+// withdrawals as of its release.
+func missing(old []record, present map[string]bool, released time.Time) (gone []record) {
+	for _, e := range old {
+		if !present[e.ID] {
+			e.Withdrawn, e.Modified = true, released
+			gone = append(gone, e)
+		}
+	}
+	return gone
+}
+
+// feedLink and feedItem are the parts of RSS and Atom that this service reads.
+type feedLink struct {
+	Href string `xml:"href,attr"`
+	Rel  string `xml:"rel,attr"`
+	Text string `xml:",chardata"`
+}
+type feedItem struct {
+	Title       string     `xml:"title"`
+	Links       []feedLink `xml:"link"`
+	GUID        string     `xml:"guid"`
+	ID          string     `xml:"id"`
+	Description string     `xml:"description"`
+	Encoded     string     `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+	Summary     string     `xml:"summary"`
+	Content     string     `xml:"content"`
+	PubDate     string     `xml:"pubDate"`
+	Published   string     `xml:"published"`
+	Updated     string     `xml:"updated"`
+}
+
+// article reads one entry of a feed. Without success it returns the best name
+// for the entry.
+func article(e feedItem) (record, string, bool) {
+	var address string
+	for _, l := range e.Links {
+		if target := webLink(cmp.Or(strings.TrimSpace(l.Text), l.Href)); target != "" && (address == "" || l.Rel == "alternate") {
+			address = target
+		}
+	}
+	title := oneLine(plain(e.Title), 300)
+	id := strings.TrimSpace(cmp.Or(e.GUID, e.ID, address))
+	if title == "" || address == "" || len(id) > 1000 {
+		return record{}, cmp.Or(id, title, "unnamed"), false
+	}
+	text := e.Encoded
+	for _, other := range []string{e.Content, e.Description, e.Summary} {
+		if len(other) > len(text) {
+			text = other
+		}
+	}
+	body := plain(text)
+	original, _ := json.Marshal(e)
+	return record{ID: id, Kind: "article", URL: address, Title: title, Body: body, Published: instant(cmp.Or(e.PubDate, e.Published, e.Updated)),
+		Modified: instant(e.Updated), Mentions: mentionedCVEs(title, body), Raw: original}, id, true
+}
+
 func (r *run) feed(ctx context.Context) error {
 	next := r.source.Position
-	raw, err := r.read(ctx, &r.source, r.source.URL, &next.validators, feedLimit)
+	raw, err := r.fetcher.read(ctx, &r.source, r.source.URL, &next.validators, feedLimit)
 	if err != nil {
 		return err
 	}
@@ -263,28 +372,10 @@ func (r *run) feed(ctx context.Context) error {
 	if raw == nil {
 		return r.commit(ctx, nil, next)
 	}
-	type link struct {
-		Href string `xml:"href,attr"`
-		Rel  string `xml:"rel,attr"`
-		Text string `xml:",chardata"`
-	}
-	type item struct {
-		Title       string `xml:"title"`
-		Links       []link `xml:"link"`
-		GUID        string `xml:"guid"`
-		ID          string `xml:"id"`
-		Description string `xml:"description"`
-		Encoded     string `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
-		Summary     string `xml:"summary"`
-		Content     string `xml:"content"`
-		PubDate     string `xml:"pubDate"`
-		Published   string `xml:"published"`
-		Updated     string `xml:"updated"`
-	}
 	var doc struct {
 		XMLName xml.Name
-		Items   []item `xml:"channel>item"`
-		Entries []item `xml:"entry"`
+		Items   []feedItem `xml:"channel>item"`
+		Entries []feedItem `xml:"entry"`
 	}
 	decoder := xml.NewDecoder(strings.NewReader(string(raw)))
 	decoder.CharsetReader = charset.NewReaderLabel
@@ -293,31 +384,14 @@ func (r *run) feed(ctx context.Context) error {
 	}
 	var records []record
 	for _, e := range append(doc.Items, doc.Entries...) {
-		var address string
-		for _, l := range e.Links {
-			if target := webLink(cmp.Or(strings.TrimSpace(l.Text), l.Href)); target != "" && (address == "" || l.Rel == "alternate") {
-				address = target
-			}
-		}
-		title := oneLine(plain(e.Title), 300)
-		id := strings.TrimSpace(cmp.Or(e.GUID, e.ID, address))
-		if title == "" || address == "" || len(id) > 1000 {
-			r.reject(cmp.Or(id, title, "unnamed"))
+		each, name, ok := article(e)
+		if !ok {
+			r.reject(name)
 			continue
 		}
-		text := e.Encoded
-		for _, other := range []string{e.Content, e.Description, e.Summary} {
-			if len(other) > len(text) {
-				text = other
-			}
-		}
-		published := instant(cmp.Or(e.PubDate, e.Published, e.Updated))
-		body := plain(text)
-		original, _ := json.Marshal(e)
-		records = append(records, record{ID: id, Kind: "article", URL: address, Title: title, Body: body, Published: published,
-			Modified: instant(e.Updated), Mentions: mentionedCVEs(title, body), Raw: original})
-		if !published.IsZero() && (r.from.IsZero() || published.Before(r.from)) {
-			r.from = published
+		records = append(records, each)
+		if !each.Published.IsZero() && (r.from.IsZero() || each.Published.Before(r.from)) {
+			r.from = each.Published
 		}
 	}
 	slices.SortStableFunc(records, func(a, b record) int { return a.Published.Compare(b.Published) })
@@ -357,7 +431,7 @@ func (r *run) singles(ctx context.Context, changes []change, through time.Time, 
 			slots <- struct{}{}
 			wg.Go(func() {
 				defer func() { <-slots }()
-				raw, err := r.read(ctx, &r.source, locate(c.id), nil, recordLimit)
+				raw, err := r.fetcher.read(ctx, &r.source, locate(c.id), nil, recordLimit)
 				if err == nil {
 					records[i], err = parse(raw)
 				}
@@ -500,7 +574,7 @@ func (r *run) nvd(ctx context.Context) error {
 			query.Set("lastModStartDate", next.Through.Format("2006-01-02T15:04:05.000Z"))
 			query.Set("lastModEndDate", end.Format("2006-01-02T15:04:05.000Z"))
 		}
-		raw, err := r.read(ctx, &r.source, r.source.URL+"?"+query.Encode(), nil, 256<<20)
+		raw, err := r.fetcher.read(ctx, &r.source, r.source.URL+"?"+query.Encode(), nil, 256<<20)
 		if err != nil {
 			return err
 		}

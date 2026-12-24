@@ -40,4 +40,5 @@ Pointer 要幫公司回答兩個問題。最近有哪些值得關注的漏洞？
 - [AI 資料邊界與內網比對](docs/adr/0003-public-intelligence-only.md)
 - [分開記錄比對判定、告警與通報](docs/adr/0004-assessment-alert-notification.md)
 - [連網主機打包與離線環境驗證](docs/adr/0008-offline-intelligence-import.md)
+- [情資包的簽署格式與私鑰保管](docs/adr/0010-bundle-signing-and-key-custody.md)
 - [通知管道重試與未接手告警升級](docs/adr/0009-notification-retry-and-escalation.md)

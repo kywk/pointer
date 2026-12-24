@@ -56,7 +56,8 @@
 | T11 | `/admin/ai`、`POST /admin/ai/tests` | 系統管理者選擇供應端、查看處理狀況，並以虛構報導測試 |
 | T11 | `GET /articles/{id}/digest`、`GET /vulnerabilities/{key}/digest` | 報導與漏洞的繁中摘要、生成來源、引用，以及依公告整理的修補版本 |
 | T11 | `GET /digests`、`GET /digests/{id}` | 每日公開情資彙整 |
-| T12 | `POST /intelligence/imports`、`GET /intelligence/imports/{id}` | 匯入帶清單及簽章的離線情資包，查詢結果及資料涵蓋時間 |
+| T12 | `/intelligence/imports`、`GET /intelligence/imports/{id}` | 系統管理者匯入帶清單及簽章的離線情資包。所有成員可查詢結果、拒收原因及資料涵蓋時間 |
+| T12 | `/intelligence/signers` | 資安管理者登錄或撤銷受信任的簽署者 |
 | T13 | `GET /recovery/deliveries`、`POST /recovery/deliveries/{id}/decisions` | 管理者核對還原後待確認的舊通知，附理由與證據決定略過或補送 |
 
 ## 高風險的資料交換邊界
@@ -182,6 +183,22 @@
 - **Corgi**　以 Workspace API Key 查詢專案的發布目標，再以 A2A 1.0 HTTP+JSON 送出單一 `data` 區塊 `{"text": "…"}`，之後查詢任務至終態。代理須在成果回傳指示所述的 JSON 物件，或以 `{"text": "…"}` 包裝。重試沿用同一個 `messageId`，已有任務編號時只查詢。目前沒有驗證 Agent Card 簽章與執行回條，信任範圍是設定的 HTTPS 閘道。
 - **與內網判定分開**　AI 使用獨立的處理通道與資料表。比對、告警及通知不讀取 AI 產出。
 
-### 離線 CLI
+### 離線情資包
 
-- **CLI** 預計提供 `pointer-cli bundle create`，輸入來源設定、完整或增量模式、基準版本、簽署者參照與輸出位置。輸出為可人工移轉的單一檔，包含清單、來源資料及獨立簽章。密鑰不得寫入命令列、輸出包或日誌。成功回傳 0，失敗回傳非零並提供可補正的原因。格式版本、簽署與驗證皆採維護中的標準函式庫，T12 以共用樣本驗證兩端相容性。
+`pointer-cli` 與伺服器共用同一套抓取與解析程式。資料包存放各來源的原始文件，由內網解析，因此直連、代理與離線三種模式得到相同的修訂與判定。操作步驟見[部署說明](../../deploy/README.md#在斷網環境更新情資)，簽署方式見 [ADR 0010](../adr/0010-bundle-signing-and-key-custody.md)。
+
+- **檔案**　單一 ZIP。`manifest.json` 是清單，`manifest.sig` 是清單原始位元組的 Ed25519 簽章，其餘每個來源一份 `NN-<種類>.jsonl`。清單的 `format` 目前為 `pointer-bundle/1`，內網遇到較新的格式會拒收。
+- **版本**　每個狀態目錄是一個系列，每次成功打包加一。增量包只含基準版本之後變動的文件，目前版本不低於基準且低於包版本時才接受。換用另一個系列時須匯入完整包，且各來源的涵蓋日期不可倒退。
+- **匯入**　請求本文就是檔案，檔名放在 `name` 參數，上限由 `BUNDLE_MAX_BYTES` 設定。背景工作驗證全部內容後，在一筆交易內更新所有來源，期間讀者與比對只看得到舊資料。
+- **重複匯入**　相同的包回報 `repeated`，不更新資料，也不發通知。識別碼相同但內容不同時拒收。
+- **來源**　以種類與網址對應既有來源，沿用其信任等級。不認得的來源自動建立為 C 級且停用。來源正在連網更新時拒收，避免兩種更新方式互相覆蓋。
+- **日期**　`importedAt` 是匯入時間，`coveredTo` 是資料涵蓋日期，`collectedAt` 是連網主機完整讀取的時間。最後一項超過七天時，來源標為更新逾期。
+
+| `errorCode` | 原因 |
+| --- | --- |
+| `untrusted_signer`、`invalid_signature` | 簽署者未登錄或已撤銷，或簽章不符 |
+| `bundle_format`、`bundle_unsupported`、`bundle_damaged` | 不是資料包、格式較新，或內容與清單不符 |
+| `missing_base`、`bundle_outdated`、`source_outdated` | 缺少前置版本、版本倒退，或來源的涵蓋日期倒退 |
+| `bundle_conflict`、`source_online`、`source_name_taken` | 識別碼重複但內容不同、來源正在連網更新，或名稱已被其他來源使用 |
+
+`detail` 附上目前版本 `present`、所需的 `base` 或相關來源，網頁據此說明補正方法。

@@ -10,7 +10,7 @@ export const sections: Section[] = [
   { id: 'overview', name: '總覽', pages: [{ to: '/', name: '總覽' }] },
   { id: 'intelligence', name: '威脅情報', pages: [
     { to: '/news', name: '資安新聞' }, { to: '/daily', name: '每日情資' }, { to: '/vulnerabilities', name: '漏洞資料庫' }, { to: '/kev', name: '已知遭利用' },
-    { to: '/watchlists', name: '關注清單' }, { to: '/intelligence', name: '原始文件' }, { to: '/sources', name: '情資來源' },
+    { to: '/watchlists', name: '關注清單' }, { to: '/intelligence', name: '原始文件' }, { to: '/sources', name: '情資來源' }, { to: '/imports', name: '離線匯入' },
   ] },
   { id: 'inventory', name: '軟體資產', pages: [{ to: '/services', name: '專案與服務' }, { to: '/components', name: '元件' }] },
   { id: 'alerts', name: '告警與處理', pages: [{ to: '/alerts', name: '告警' }, { to: '/assessments', name: '風險判定' }] },

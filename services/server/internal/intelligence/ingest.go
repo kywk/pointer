@@ -3,13 +3,13 @@ package intelligence
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"maps"
 	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/bundle"
 	"pointer/server/internal/platform"
 )
 
@@ -58,12 +58,9 @@ func store(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, records []reco
 		if latest[r.ID] != i {
 			continue
 		}
-		sum := sha256.Sum256(r.Raw)
-		if r.Withdrawn {
-			sum = sha256.Sum256(append(sum[:], "withdrawn"...))
-		}
+		d := r.document()
 		old, exists := known[r.ID]
-		if exists && (bytes.Equal(old.digest, sum[:]) || old.modified != nil && r.Modified.Before(*old.modified)) {
+		if exists && !d.Replaces(old.digest, old.modified) {
 			n.Unchanged++
 			continue
 		}
@@ -73,7 +70,7 @@ func store(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, records []reco
 			n.Added++
 		}
 		changed = append(changed, r)
-		digests = append(digests, sum[:])
+		digests = append(digests, d.Digest())
 	}
 	if len(changed) == 0 {
 		return n, nil
@@ -146,6 +143,10 @@ func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, chan
 		}
 	}
 	return documents, tx.SendBatch(ctx, batch).Close()
+}
+
+func (r record) document() bundle.Document {
+	return bundle.Document{ID: r.ID, Modified: r.Modified, Withdrawn: r.Withdrawn, Raw: r.Raw}
 }
 
 func optional(t time.Time) *time.Time {

@@ -33,7 +33,11 @@ context = ssl.create_default_context(cafile=str(TLS / 'site.crt'))
 def subnets(count):
     """Pick unused /24 prefixes from the benchmark range 198.18.0.0/16."""
     ids = subprocess.check_output(['docker', 'network', 'ls', '-q'], text=True).split()
-    used = subprocess.check_output(['docker', 'network', 'inspect', '--format', '{{range .IPAM.Config}}{{.Subnet}} {{end}}', *ids], text=True)
+    # Networks of other projects can disappear meanwhile. The rest is still listed.
+    used = subprocess.run(['docker', 'network', 'inspect', '--format', '{{range .IPAM.Config}}{{.Subnet}} {{end}}', *ids],
+                          text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+    if not used.strip():
+        raise RuntimeError('Docker networks are not readable')
     free = [prefix for prefix in (f'198.18.{n}' for n in range(256)) if prefix + '.' not in used]
     return secrets.SystemRandom().sample(free, count)
 
@@ -64,8 +68,8 @@ def verify(external, split, subnet):
     user = 'fixture' if external else 'pointer'
     project = VERSION + '-' + name + '-' + secrets.token_hex(3)
     data = WORK / 'docker' / project
-    feeds, inbox = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox'))
-    for folder in (data, feeds, inbox):
+    feeds, inbox, bundles = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox', '-bundles'))
+    for folder in (data, feeds, inbox, bundles):
         assert folder.resolve() == folder
         folder.mkdir()
     for folder in (feeds, inbox):
@@ -77,6 +81,8 @@ def verify(external, split, subnet):
     mode = 'smoke' if external else ('timeout' if split else 'full')
     # The split run on an external database reaches sources through a proxy only.
     synthetic, proxied = mode == 'full' or external and split, external
+    # The other run on an external database has no way out and lives on bundles.
+    isolated = external and not split
     master, password, secret = base64.b64encode(secrets.token_bytes(32)).decode(), secrets.token_hex(24), ''
     args = ['docker', 'compose', '-p', project, '-f', 'compose.yaml',
             '-f', 'tests/external.yaml' if external else 'postgres.yaml', '-f', 'tests/networks.yaml']
@@ -85,6 +91,8 @@ def verify(external, split, subnet):
         args.extend(['-f', 'tests/idp.yaml'])
     if synthetic:
         args.extend(['-f', 'tests/feeds.yaml', '-f', 'tests/receiver.yaml', *(['-f', 'tests/proxy.yaml'] if proxied else [])])
+    if isolated:
+        args.extend(['-f', 'tests/offline.yaml'])
     if split:
         args.extend(['-f', 'split.yaml'])
     env = os.environ | dict(
@@ -92,7 +100,7 @@ def verify(external, split, subnet):
         PGHOST=db, PGPORT='5432', PGUSER=user, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data),
         OIDC_ISSUER='https://issuer:9443' if secret else '', OIDC_CLIENT_ID='pointer' if secret else '', OIDC_CLIENT_SECRET=secret,
         LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m', REQUIRE_MFA='true' if mode == 'timeout' else 'false',
-        FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
+        FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), BUNDLES_DIR=str(bundles), TEST_USER=f'{os.getuid()}:{os.getgid()}', TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
         SOURCE_INTERNAL_HOSTS='feeds,ai' if synthetic and not proxied else '',
         SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '')
 
@@ -160,8 +168,13 @@ def verify(external, split, subnet):
         scenario('identity', keys=keys, mode=mode, issuer=address, **shared)
         if synthetic:
             scenario('inventory', **shared)
+        sql = [*args, 'exec', '-T', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', user, '-qAtc']
+        judged = dict(feeds=str(feeds), sql=sql, snapshot=str(WORK / f'evidence/{name}-judgements.json'), **shared)
+        if isolated:
+            scenario('offline', mirror=[*args, 'run', '--rm', '--no-deps', '-T', 'mirror'], bundles=str(bundles), **judged)
+            if (bundles / 'signer.key').read_text().splitlines()[1] in compose('logs'):
+                raise RuntimeError('Sensitive log output')
         if synthetic:
-            sql = [*args, 'exec', '-T', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', user, '-qAtc']
             scenario('intelligence', feeds=str(feeds), proxied=proxied, sql=sql, **shared)
             scenario('matching', feeds=str(feeds), sql=sql, **shared)
             scenario('deployment', feeds=str(feeds), sql=sql, **shared)
@@ -170,6 +183,7 @@ def verify(external, split, subnet):
             scenario('reading', feeds=str(feeds), sql=sql, **shared)
             scenario('impact', feeds=str(feeds), sql=sql, **shared)
             scenario('assistant', feeds=str(feeds), inbox=str(inbox), sql=sql, **shared)
+            scenario('offline', **judged)
             if proxied:
                 assert {'CONNECT feeds:443', 'CONNECT slack:443', 'CONNECT ai:443'} <= {line.split('| ')[-1] for line in compose('logs', 'proxy').splitlines()}
                 say('Sources, Slack and AI reached through the proxy only OK')
@@ -218,5 +232,10 @@ if __name__ == '__main__':
     with ThreadPoolExecutor(len(matrix)) as pool:
         runs = [pool.submit(verify, *kind, subnet) for kind, subnet in zip(matrix, subnets(len(matrix)))]
     # Leaving the pool waits for every run, so each one removes its own containers.
-    (WORK / 'evidence/matrix.txt').write_text('\n'.join([VERSION, *images, *(r.result() for r in runs)]) + '\n')
+    results = [r.result() for r in runs]
+    ways = {name: (WORK / f'evidence/{name}-judgements.json').read_text() for name in ('bundled-all', 'external-split', 'external-all')}
+    if len(set(ways.values())) != 1:
+        raise RuntimeError('Connection, proxy and bundle lead to different judgements')
+    print('Connection, proxy and bundle lead to the same judgements')
+    (WORK / 'evidence/matrix.txt').write_text('\n'.join([VERSION, *images, *results, 'Connection, proxy and bundle lead to the same judgements']) + '\n')
     print('4 of 4 deployments passed')

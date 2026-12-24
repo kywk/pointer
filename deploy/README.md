@@ -84,6 +84,47 @@ json.dump(dict(name=name, password=password, totp=totp), sys.stdout)
 - **更新逾期**　超過一個間隔再加兩分鐘仍未成功，網站各頁會提示。失敗保留既有資料與最後成功時間。
 - **暫存空間**　OSV 壓縮檔先存到容器的 `/tmp`，完成後刪除。npm 約 230 MB，請預留 1 GB。
 
+## 在斷網環境更新情資
+
+Pointer 無法連到公開來源時，另找一台連網主機，用 `pointer-cli` 收集情資並製作簽章檔，再以人工移轉匯入。連網主機不需要公司清冊，也不需要資料庫。工具已包含在 `pointer-server` 映像內。
+
+**第一次使用**
+
+1. 在連網主機建立專用目錄與簽署金鑰，記下顯示的指紋。私鑰只有擁有者可讀，請勿帶進內網。
+
+   ```bash
+   mkdir -m 700 pointer-intel && cd pointer-intel
+   pointer_cli() { docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work --entrypoint /pointer-cli "pointer-server:$VERSION" "$@"; }
+   pointer_cli key create --private signer.key --public signer.pub
+   ```
+
+2. 資安管理者在「威脅情報」的「離線匯入」登錄 `signer.pub` 的內容，並以電話等其他管道核對指紋。
+3. 製作完整包。首次需取得 NVD 全部歷史，約需半小時以上。中斷後重跑會從停下的地方接續。
+
+   ```bash
+   pointer_cli bundle create --state state --key signer.key --out full.zip
+   ```
+
+4. 將 `full.zip` 移入內網，由系統管理者在「離線匯入」上傳。頁面會分別顯示匯入時間與資料涵蓋日期。
+
+**之後定期更新**
+
+```bash
+pointer_cli bundle create --state state --key signer.key --mode incremental --out update.zip
+```
+
+- **增量包**　預設接續上一個包。內網漏匯入其中一個時，頁面會顯示目前版本，例如 5，此時以 `--mode incremental --base 5` 重做即可。無法確認版本時改用完整包。
+- **來源讀取失敗**　暫時性錯誤會自動重試。仍失敗時不產生檔案，已取得的資料保留至下次。需要先出包時加上 `--allow-stale`，失敗的來源沿用先前的資料與日期。
+- **自訂來源**　以 `pointer_cli sources` 取得預設清單，修改後用 `--sources sources.json` 指定。內網沒有的來源匯入後為 C 級，需由資安管理者核准才能作為判定依據。
+- **來源須維持停用**　內網已啟用連網更新的來源不接受資料包。
+- **經代理連線**　`docker run` 加上 `-e SOURCE_PROXY=http://proxy.example:3128`。
+- **私鑰由密鑰管理工具保管時**　改用 `--key -`，從標準輸入傳入，不必存成檔案。
+- **輪替金鑰**　產生新的一把並登錄公鑰，改用新私鑰出包後，再撤銷舊的。
+- **狀態目錄**　`state` 記錄已收集的資料與版本，預留 5 GB，每次使用同一個。遺失時重新製作完整包即可。
+- **檔案上限**　內網以 `BUNDLE_MAX_BYTES` 設定，預設 2 GiB，最高 4 GiB。上傳時 API 與 Worker 的 `/tmp` 各需相同大小的空間，資料庫在匯入期間也會暫存一份。
+
+不經 Pointer 驗證檔案時，解壓縮後執行 `openssl pkeyutl -verify -pubin -inkey signer.pub -rawin -in manifest.json -sigfile manifest.sig`，再核對清單內各檔的 SHA-256。
+
 ## 閱讀情報與關注主題
 
 啟用來源後即可使用，不需要團隊或清冊。首頁依角色排列待辦與情資。還沒有清冊時顯示「公司風險尚未評估」。
@@ -189,4 +230,4 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
 
 ## 重跑驗收
 
-在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
+在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。

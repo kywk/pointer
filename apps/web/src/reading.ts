@@ -36,7 +36,8 @@ export type Overview = {
     items: { service: Named; build: string | null; version: string | null; sbomId: number | null; updatedAt: string | null; gaps: string[] }[]
   }
   unconfirmed: { total: number; items: Article[] }
-  sources: { enabled: number; failing: number; overdue: (Named & { lastSuccess: string | null; failures: number })[]; latest: string | null }
+  sources: { enabled: number; failing: number; overdue: (Named & { lastSuccess: string | null; failures: number })[]; latest: string | null
+    offline: number; imported: string | null; collected: string | null }
   news: { kind: 'major' | 'related'; vulnerabilities: Vulnerability[]; articles: Article[] }
   teams: { team: Named | null; unfinished: number; immediate: number; waiting: number; accepted: number; before: number; oldest: string | null }[] | null
   expiring: { total: number; items: AlertLine[] } | null

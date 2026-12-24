@@ -28,12 +28,8 @@ var (
 // changed DNS answer cannot reach the internal network either.
 type fetcher struct{ client *http.Client }
 
-func newFetcher() (*fetcher, error) {
-	out, err := platform.NewOutbound()
-	if err != nil {
-		return nil, err
-	}
-	return &fetcher{client: &http.Client{Transport: out.Transport(60 * time.Second)}}, nil
+func newFetcher(out *platform.Outbound) *fetcher {
+	return &fetcher{client: &http.Client{Transport: out.Transport(60 * time.Second)}}
 }
 
 // approvedURL accepts an HTTPS address without credentials. Literal private

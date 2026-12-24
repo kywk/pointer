@@ -21,15 +21,17 @@ export const useSession = defineStore('session', () => {
 
   async function api<T>(path: string, method = 'GET', data?: unknown, token = user.value?.csrf, key?: string): Promise<T> {
     const form = data instanceof FormData
+    // A bundle of public intelligence can take long on a slow network.
+    const file = data instanceof Blob
     const res = await fetch('/api/v1/' + path, {
       method,
       headers: {
         'X-CSRF-Token': token ?? '',
-        ...(form ? {} : { 'Content-Type': 'application/json' }),
+        ...(form ? {} : { 'Content-Type': file ? 'application/zip' : 'application/json' }),
         ...(key ? { 'Idempotency-Key': key } : {}),
       },
-      body: form ? data : data == null ? undefined : JSON.stringify(data),
-      signal: AbortSignal.timeout(form ? 60000 : 15000),
+      body: form || file ? data : data == null ? undefined : JSON.stringify(data),
+      signal: AbortSignal.timeout(file ? 30 * 60000 : form ? 60000 : 15000),
     })
     if (res.status === 401) user.value = undefined
     if (!res.headers.get('content-type')?.includes('application/json')) throw Error('暫時無法連線。')

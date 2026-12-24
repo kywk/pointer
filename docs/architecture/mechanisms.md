@@ -12,7 +12,7 @@
 | inventory | project → service → build → sbom_revision → component_occurrence → software，dependency_edge | 每次有效匯入保留來源、內容摘要與修訂。元件出現紀錄屬於某份清冊，相依邊兩端必須在同一份清冊內。software 代表跨版本與清冊的同一套件，供比較與搜尋對應 |
 | deployment | environment → deployment_report → deployment_member，deployed_version | 以服務、環境、來源及來源事件識別碼去重。區分發生與接收時間，原始事件及快照可追溯 |
 | intelligence | source → fetch_run → document_revision，advisory ↔ article，vulnerability ↔ alias | 保存來源原始識別碼、修訂、發布與取得時間。轉載保留引用，原始證據只計一次。無 CVE 的報導仍可閱讀 |
-| intelligence | affected_range、score_revision、kev_entry、watchlist、bundle_import | 評分與版本範圍各自關聯原始出處。KEV 紀錄與版本適用性分開。清單條件有個人或團隊歸屬 |
+| intelligence | affected_range、score_revision、kev_entry、watchlist、bundle_signer → bundle_import | 評分與版本範圍各自關聯原始出處。KEV 紀錄與版本適用性分開。清單條件有個人或團隊歸屬 |
 | matching | assessment → evidence_ref | 保留清冊修訂、元件出現紀錄、漏洞、適用性、原因、公告修訂及規則版本。同一輸入重算得相同結果 |
 | alerts | alert → alert_version、alert_activity、risk_request、notice，前案以 predecessor_id 關聯 | 同一服務、正式環境、漏洞至多一筆進行中告警。已結案件保留原始證據與結案時間 |
 | notification | notice → notification ↔ alert，audience，notification_recipient，delivery → delivery_attempt，alert_reminder | 通報可涵蓋多案。`occasion` 確保同一事件只通報一次。閱讀狀態按帳號保存，派送狀態按管道及收件地址保存，接手狀態按告警保存 |

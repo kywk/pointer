@@ -13,7 +13,7 @@ type Run = {
 export type Source = {
   id: number; name: string; kind: string; url: string; redirectHosts: string[]; trust: string; enabled: boolean
   intervalMinutes: number; version: number; overdue: boolean; nextRun: string | null; lastAttempt: string | null
-  lastSuccess: string | null; coveredFrom: string | null; coveredTo: string | null; failures: number
+  offline: boolean; importedAt: string | null; collectedAt: string | null; lastSuccess: string | null; coveredFrom: string | null; coveredTo: string | null; failures: number
   progress: { done: number; total: number } | null; lastRun: Run | null; pendingReview: number | null
 }
 const session = useSession()
@@ -63,9 +63,9 @@ const counts = (r: Run) => `新增 ${r.added}、修訂 ${r.revised}、未變 ${r
     <article v-for="s in sources" :key="s.id" class="record">
       <div class="row spread">
         <div><strong>{{ s.name }}</strong> <span class="tag">{{ s.trust }} 級</span>
-          <span v-if="!s.enabled" class="tag">已停用</span><span v-else-if="s.overdue" class="tag alarm">更新逾期</span>
+          <span v-if="s.offline" class="tag">離線匯入</span><span v-else-if="!s.enabled" class="tag">已停用</span><span v-if="s.overdue" class="tag alarm">更新逾期</span>
           <span v-if="s.pendingReview" class="tag">等級待審</span>
-          <div class="muted">{{ sourceKinds[s.kind] }} · 每 {{ s.intervalMinutes }} 分鐘 · {{ s.url }}</div></div>
+          <div class="muted">{{ sourceKinds[s.kind] }} · <template v-if="!s.offline">每 {{ s.intervalMinutes }} 分鐘 · </template>{{ s.url }}</div></div>
         <div class="row">
           <button type="button" class="quiet" :disabled="busy" @click="showRuns(s)">更新紀錄</button>
           <button v-if="session.admin && s.enabled" type="button" class="quiet" :disabled="busy" @click="sync(s)">立即更新</button>
@@ -74,9 +74,15 @@ const counts = (r: Run) => `新增 ${r.added}、修訂 ${r.revised}、未變 ${r
         </div>
       </div>
       <dl class="facts">
+        <template v-if="s.offline">
+          <div><dt>匯入時間</dt><dd>{{ time(s.importedAt) }}</dd></div>
+          <div><dt>連網主機讀取時間</dt><dd>{{ time(s.collectedAt) }}</dd></div>
+        </template>
+        <template v-else>
         <div><dt>最後成功</dt><dd>{{ time(s.lastSuccess) }}</dd></div>
         <div><dt>最近嘗試</dt><dd>{{ time(s.lastAttempt) }}</dd></div>
         <div><dt>連續失敗</dt><dd>{{ s.failures }} 次</dd></div>
+        </template>
         <div><dt>涵蓋範圍</dt><dd>{{ s.coveredTo ? day(s.coveredFrom) + ' 至 ' + time(s.coveredTo) : '尚無資料' }}</dd></div>
         <div v-if="s.progress"><dt>首次載入</dt><dd><progress :value="s.progress.done" :max="s.progress.total" aria-label="首次載入進度"></progress> {{ s.progress.done }} / {{ s.progress.total }}</dd></div>
         <div v-if="s.lastRun"><dt>最近結果</dt><dd>{{ runStates[s.lastRun.state] }}<template v-if="s.lastRun.errorCode">，{{ reasonOf(s.lastRun.errorCode) }}</template>。{{ counts(s.lastRun) }}</dd></div>

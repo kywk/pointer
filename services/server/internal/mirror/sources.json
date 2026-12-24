@@ -1,0 +1,16 @@
+[
+  {"name": "CVE List", "kind": "cve", "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json"},
+  {"name": "NVD", "kind": "nvd", "url": "https://services.nvd.nist.gov/rest/json/cves/2.0"},
+  {"name": "CISA KEV", "kind": "kev", "url": "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json"},
+  {"name": "OSV Maven", "kind": "osv", "url": "https://osv-vulnerabilities.storage.googleapis.com/Maven/"},
+  {"name": "OSV npm", "kind": "osv", "url": "https://osv-vulnerabilities.storage.googleapis.com/npm/"},
+  {"name": "OSV PyPI", "kind": "osv", "url": "https://osv-vulnerabilities.storage.googleapis.com/PyPI/"},
+  {"name": "OSV Go", "kind": "osv", "url": "https://osv-vulnerabilities.storage.googleapis.com/Go/"},
+  {"name": "OSV Debian", "kind": "osv", "url": "https://osv-vulnerabilities.storage.googleapis.com/Debian/"},
+  {"name": "OSV Alpine", "kind": "osv", "url": "https://osv-vulnerabilities.storage.googleapis.com/Alpine/"},
+  {"name": "Spring 安全公告", "kind": "feed", "url": "https://spring.io/security.atom"},
+  {"name": "Oracle 安全公告", "kind": "feed", "url": "https://www.oracle.com/ocom/groups/public/@otn/documents/webcontent/rss-otn-sec.xml"},
+  {"name": "Node.js 安全公告", "kind": "feed", "url": "https://nodejs.org/en/feed/vulnerability.xml"},
+  {"name": "The Hacker News", "kind": "feed", "url": "https://feeds.feedburner.com/TheHackersNews"},
+  {"name": "TWCERT/CC 資安新聞", "kind": "feed", "url": "https://www.twcert.org.tw/tw/rss-104-1.xml"}
+]

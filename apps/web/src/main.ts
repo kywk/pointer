@@ -21,6 +21,7 @@ const router = createRouter({
     { path: '/intelligence', meta: { section: 'intelligence' }, component: () => import('./IntelligencePage.vue') },
     { path: '/intelligence/:id(\\d+)', meta: { section: 'intelligence' }, component: () => import('./DocumentPage.vue') },
     { path: '/sources', meta: { section: 'intelligence' }, component: () => import('./SourcePage.vue') },
+    { path: '/imports', meta: { section: 'intelligence' }, component: () => import('./ImportPage.vue') },
     { path: '/services', meta: { section: 'inventory' }, component: () => import('./ServicePage.vue') },
     { path: '/services/:id(\\d+)', meta: { section: 'inventory' }, component: () => import('./ServiceDetailPage.vue') },
     { path: '/services/:id(\\d+)/comparison', meta: { section: 'inventory' }, component: () => import('./ComparisonPage.vue') },

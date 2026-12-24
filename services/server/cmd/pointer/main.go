@@ -63,6 +63,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	bundles, err := intelligence.BundleLimit()
+	if err != nil {
+		return err
+	}
 	limit, err := inventory.Limit()
 	if err != nil {
 		return err
@@ -87,6 +91,7 @@ func run() error {
 		// A first load of CVE List or NVD takes long. Four lanes let KEV and
 		// the feeds continue beside it.
 		wg.Go(func() { platform.Consume(ctx, db, download, download, download, download) })
+		wg.Go(func() { platform.Consume(ctx, db, platform.Lane{"bundle.import": intelligence.Import}) })
 		// Company data has its own lanes, which no public source can delay.
 		match := platform.Lane{"match": matching.Match}
 		wg.Go(func() { platform.Consume(ctx, db, platform.Lane{"sbom.import": inventory.Import}, match, match) })
@@ -100,6 +105,7 @@ func run() error {
 		mux := platform.Routes(db, version)
 		auth.Register(mux)
 		intelligence.Register(mux, auth)
+		intelligence.RegisterImports(mux, auth, bundles)
 		inventory.Register(mux, auth, limit)
 		matching.Register(mux, auth)
 		deployment.Register(mux, auth, deployment.Production())

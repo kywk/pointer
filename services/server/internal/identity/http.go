@@ -54,6 +54,7 @@ type Call struct {
 	actor     string
 	cookies   []*http.Cookie
 	location  string
+	wire      *http.ResponseController
 }
 
 // Action answers one request. See Call.execute for its commit rule.
@@ -65,10 +66,26 @@ const bodyLimit = 32 << 10
 // member, system, security or admin, where admin accepts either company role.
 // Limit bounds the request body in bytes.
 func (s *Server) Route(m *http.ServeMux, method, path, access string, limit int64, fn Action) {
+	s.route(m, method, path, access, limit, 12*time.Second, fn)
+}
+
+// Upload registers a POST whose body may be large and arrive slowly. The caller
+// is checked before the body is read.
+func (s *Server) Upload(m *http.ServeMux, path, access string, limit int64, wait time.Duration, fn Action) {
+	s.route(m, "POST", path, access, limit, wait, func(c *Call) (any, error) {
+		// The server closes ordinary requests much earlier. Tests have no connection.
+		if err := errors.Join(c.wire.SetReadDeadline(time.Now().Add(wait)), c.wire.SetWriteDeadline(time.Now().Add(wait+time.Minute))); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return nil, err
+		}
+		return fn(c)
+	})
+}
+
+func (s *Server) route(m *http.ServeMux, method, path, access string, limit int64, wait time.Duration, fn Action) {
 	m.HandleFunc(method+" /api/v1/"+path, func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), wait)
 		defer cancel()
-		c := &Call{Context: ctx, Server: s, Req: r.WithContext(ctx), Status: 200}
+		c := &Call{Context: ctx, Server: s, Req: r.WithContext(ctx), Status: 200, wire: http.NewResponseController(w)}
 		c.Req.Body = http.MaxBytesReader(w, r.Body, limit)
 		body, err := c.execute(access, fn)
 		if err != nil {

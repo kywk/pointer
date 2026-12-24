@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Pointer
-  version: 1.10.0
+  version: 1.11.0
 paths:
   /health/live:
     get:
@@ -1683,6 +1683,103 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/PublicDigest'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/intelligence/imports:
+    get:
+      summary: 離線情資包的匯入紀錄，由新到舊
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: applied, schema: {type: boolean}, description: 只列出已生效的匯入，第一筆是目前資料版本}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BundleImportPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 系統管理者上傳離線情資包。背景工作驗證全部內容後才更新，拒收時原有資料不變
+      security: [{Session: []}]
+      parameters:
+        - {in: query, name: name, required: true, schema: {type: string, minLength: 1, maxLength: 160}, description: 檔案名稱}
+        - {$ref: '#/components/parameters/Idempotency'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema: {type: string, format: binary}
+      responses:
+        '202':
+          description: 已接受，依 Location 查詢工作
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Accepted'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/intelligence/imports/{id}:
+    get:
+      summary: 一次匯入的結果、拒收原因及資料涵蓋時間
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BundleImport'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/intelligence/signers:
+    get:
+      summary: 兩種管理者可查閱受信任的簽署者
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignerPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 資安管理者登錄簽署者的 Ed25519 公鑰
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateSigner'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/intelligence/signers/{id}:
+    delete:
+      summary: 資安管理者停止信任簽署者，已匯入的資料不受影響
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
@@ -2012,13 +2109,14 @@ components:
       properties:
         jobId: {type: integer, format: int64, minimum: 1}
         sbomId: {type: integer, format: int64, minimum: 1}
+        importId: {type: integer, format: int64, minimum: 1}
     Job:
       type: object
       additionalProperties: false
       required: [id, kind, state, sourceId, serviceId, attempts, createdAt, startedAt, finishedAt, result, errorCode]
       properties:
         id: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [source.sync, sbom.import, match]}
+        kind: {type: string, enum: [source.sync, sbom.import, match, ai.digest, bundle.import]}
         state: {type: string, enum: [queued, running, succeeded, partial, failed]}
         sourceId: {type: integer, nullable: true}
         serviceId: {type: integer, nullable: true}
@@ -2054,7 +2152,7 @@ components:
     Source:
       type: object
       additionalProperties: false
-      required: [id, name, kind, url, redirectHosts, trust, enabled, intervalMinutes, version, overdue, nextRun, lastAttempt, lastSuccess, coveredFrom, coveredTo, failures, progress, lastRun, pendingReview]
+      required: [id, name, kind, url, redirectHosts, trust, enabled, intervalMinutes, version, overdue, offline, importedAt, collectedAt, nextRun, lastAttempt, lastSuccess, coveredFrom, coveredTo, failures, progress, lastRun, pendingReview]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2065,7 +2163,10 @@ components:
         enabled: {type: boolean}
         intervalMinutes: {type: integer}
         version: {type: integer, format: int64, minimum: 1}
-        overdue: {type: boolean}
+        overdue: {type: boolean, description: 連網來源超過更新間隔，或離線來源的讀取時間超過七天}
+        offline: {type: boolean, description: 由離線情資包更新}
+        importedAt: {type: string, format: date-time, nullable: true}
+        collectedAt: {type: string, format: date-time, nullable: true, description: 連網主機最後一次完整讀取的時間}
         nextRun: {type: string, format: date-time, nullable: true}
         lastAttempt: {type: string, format: date-time, nullable: true}
         lastSuccess: {type: string, format: date-time, nullable: true}
@@ -3143,7 +3244,7 @@ components:
         alerts: {type: object, required: [immediate, other, waiting, assigned, items], additionalProperties: false, properties: {immediate: {type: integer, minimum: 0}, other: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, assigned: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}}}
         inventory: {type: object, required: [services, missing, incomplete, assessed, items], additionalProperties: false, properties: {services: {type: integer, minimum: 0}, missing: {type: integer, minimum: 0}, incomplete: {type: integer, minimum: 0}, assessed: {type: boolean, description: 獲授權服務中至少有一份清冊}, items: {type: array, items: {type: object, required: [service, build, version, sbomId, updatedAt, gaps], additionalProperties: false, properties: {service: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, build: {type: string, nullable: true}, version: {type: string, nullable: true}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, updatedAt: {type: string, format: date-time, nullable: true}, gaps: {type: array, items: {type: string}}}}}}}
         unconfirmed: {type: object, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/Article'}}}}
-        sources: {type: object, required: [enabled, failing, overdue, latest], additionalProperties: false, properties: {enabled: {type: integer, minimum: 0}, failing: {type: integer, minimum: 0}, overdue: {type: array, items: {type: object, required: [id, name, lastSuccess, failures], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, lastSuccess: {type: string, format: date-time, nullable: true}, failures: {type: integer, minimum: 0}}}}, latest: {type: string, format: date-time, nullable: true}}}
+        sources: {type: object, required: [enabled, failing, overdue, latest, offline, imported, collected], additionalProperties: false, properties: {enabled: {type: integer, minimum: 0}, failing: {type: integer, minimum: 0}, overdue: {type: array, items: {type: object, required: [id, name, lastSuccess, failures], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, lastSuccess: {type: string, format: date-time, nullable: true}, failures: {type: integer, minimum: 0}}}}, latest: {type: string, format: date-time, nullable: true}, offline: {type: integer, minimum: 0}, imported: {type: string, format: date-time, nullable: true}, collected: {type: string, format: date-time, nullable: true}}}
         news: {$ref: '#/components/schemas/OverviewNews'}
         teams: {type: array, nullable: true, items: {type: object, required: [team, unfinished, immediate, waiting, accepted, before, oldest], additionalProperties: false, properties: {team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, unfinished: {type: integer, minimum: 0}, immediate: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, accepted: {type: integer, minimum: 0}, before: {type: integer, minimum: 0, description: 7 天前的未結案數}, oldest: {type: string, format: date-time, nullable: true}}}}
         expiring: {type: object, nullable: true, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}}}
@@ -3499,5 +3600,73 @@ components:
       required: [items, total, nextCursor]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/DailyDigest'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    BundleImport:
+      type: object
+      additionalProperties: false
+      required: [id, jobId, name, size, state, errorCode, detail, createdBy, createdAt, finishedAt, appliedAt, repeats, result, signer, bundle]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        jobId: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        size: {type: integer, format: int64}
+        state: {type: string, enum: [queued, running, succeeded, failed]}
+        errorCode: {type: string, nullable: true, description: '拒收原因，例如 untrusted_signer、invalid_signature、bundle_damaged、missing_base、bundle_outdated、source_outdated、source_online'}
+        detail: {type: object, description: 補正所需資訊，例如目前版本 present 與所需的 base}
+        createdBy: {type: string}
+        createdAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time, nullable: true}
+        appliedAt: {type: string, format: date-time, nullable: true}
+        repeats: {type: integer, format: int64, nullable: true, description: 先前已生效的同一個資料包}
+        result: {type: object, nullable: true, required: [added, revised, unchanged, repeated], additionalProperties: false, properties: {added: {type: integer}, revised: {type: integer}, unchanged: {type: integer}, repeated: {type: boolean}}}
+        signer: {type: string, nullable: true}
+        bundle:
+          type: object
+          nullable: true
+          description: 簽章驗證通過後才提供
+          additionalProperties: false
+          required: [id, series, version, base, createdAt, coveredTo, documents, sources]
+          properties:
+            id: {type: string}
+            series: {type: string, description: 連網主機上的資料集合}
+            version: {type: integer, format: int64, minimum: 1}
+            base: {type: integer, format: int64, minimum: 0, description: 增量包接續的版本，完整包為 0}
+            createdAt: {type: string, format: date-time}
+            coveredTo: {type: string, format: date-time, nullable: true, description: 所有來源中最早的涵蓋日期}
+            documents: {type: integer}
+            sources: {type: array, items: {type: object, additionalProperties: false, required: [name, kind, url, coveredFrom, coveredTo, collectedAt, documents], properties: {name: {type: string}, kind: {type: string}, url: {type: string}, coveredFrom: {type: string, format: date-time, nullable: true}, coveredTo: {type: string, format: date-time, nullable: true}, collectedAt: {type: string, format: date-time}, documents: {type: integer}}}}
+    BundleImportPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/BundleImport'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    CreateSigner:
+      type: object
+      additionalProperties: false
+      required: [name, publicKey]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 160}
+        publicKey: {type: string, description: PEM 格式的 Ed25519 公鑰}
+    Signer:
+      type: object
+      additionalProperties: false
+      required: [id, name, fingerprint, addedBy, addedAt, revokedAt]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        fingerprint: {type: string, description: 公鑰 DER 的 SHA-256}
+        addedBy: {type: string}
+        addedAt: {type: string, format: date-time}
+        revokedAt: {type: string, format: date-time, nullable: true}
+    SignerPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Signer'}}
         total: {type: integer}
         nextCursor: {type: string, nullable: true}

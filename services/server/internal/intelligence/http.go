@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/bundle"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/platform"
 )
@@ -32,15 +33,28 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 	route("GET", "articles", "member", articles)
 }
 
+// ValidSource tells whether a description names a source that this service can
+// read. Redirect hosts are lower case and carry no path.
+func ValidSource(s bundle.Source) bool {
+	_, ok := approvedURL(s.URL)
+	return ok && identity.ValidName(s.Name) && len(s.RedirectHosts) <= 5 && slices.Contains([]string{"cve", "nvd", "kev", "osv", "feed"}, s.Kind) &&
+		!slices.ContainsFunc(s.RedirectHosts, func(host string) bool {
+			u, ok := approvedURL("https://" + host)
+			return !ok || u.Host != host || host != strings.ToLower(host)
+		})
+}
+
 // SourceState marks a source as overdue when a full interval passed without a
 // complete update. Two minutes cover the time that a punctual run itself needs.
-const SourceState = `SELECT s.*,s.enabled AND coalesce(greatest(s.last_success,s.active_since),'-infinity')
-  < now()-(s.interval_minutes+2)*interval '1 minute' AS overdue FROM source s`
+// A source that bundles feed is overdue a week after its site was last read.
+const SourceState = `SELECT s.*,NOT s.enabled AND s.imported_at IS NOT NULL AS offline,CASE WHEN s.enabled
+  THEN coalesce(greatest(s.last_success,s.active_since),'-infinity')<now()-(s.interval_minutes+2)*interval '1 minute'
+  ELSE coalesce(s.collected_at<now()-interval '7 days',false) END AS overdue FROM source s`
 
 func sources(c *identity.Call) (any, error) {
 	overdue := c.Req.URL.Query().Get("overdue") == "true"
 	return c.Page(`SELECT s.id,jsonb_build_object('id',s.id,'name',s.name,'kind',s.kind,'url',s.url,'redirectHosts',s.redirect_hosts,
- 'trust',s.trust,'enabled',s.enabled,'intervalMinutes',s.interval_minutes,'version',s.version,'overdue',s.overdue,
+ 'trust',s.trust,'enabled',s.enabled,'intervalMinutes',s.interval_minutes,'version',s.version,'overdue',s.overdue,'offline',s.offline,'importedAt',s.imported_at,'collectedAt',s.collected_at,
  'nextRun',CASE WHEN s.enabled THEN s.next_run END,'lastAttempt',s.last_attempt,'lastSuccess',s.last_success,
  'coveredFrom',s.covered_from,'coveredTo',s.covered_to,'failures',s.failures,
  'progress',CASE WHEN s.position ? 'total' THEN jsonb_build_object('done',s.position->'index','total',s.position->'total') END,
@@ -65,19 +79,14 @@ func createSource(c *identity.Call) (any, error) {
 	if err := c.Read(&in); err != nil {
 		return nil, err
 	}
-	address, ok := approvedURL(in.URL)
-	if !identity.ValidName(in.Name) || !ok || len(in.RedirectHosts) > 5 ||
-		!slices.Contains([]string{"cve", "nvd", "kev", "osv", "feed"}, in.Kind) {
-		return nil, identity.Invalid
-	}
 	hosts := []string{}
 	for _, host := range in.RedirectHosts {
-		host = strings.ToLower(host)
-		if u, ok := approvedURL("https://" + host); !ok || u.Host != host {
-			return nil, identity.Invalid
-		}
-		hosts = append(hosts, host)
+		hosts = append(hosts, strings.ToLower(host))
 	}
+	if !ValidSource(bundle.Source{Name: in.Name, Kind: in.Kind, URL: in.URL, RedirectHosts: hosts}) {
+		return nil, identity.Invalid
+	}
+	address, _ := approvedURL(in.URL)
 	var id int64
 	// The table default gives every new source trust level C.
 	err := c.Row(`INSERT INTO source(name,kind,url,redirect_hosts,interval_minutes,enabled,active_since) VALUES($1,$2,$3,$4,$5,true,now()) RETURNING id`,
@@ -103,6 +112,7 @@ func updateSource(c *identity.Call) (any, error) {
 	}
 	tag, err := c.Tx.Exec(c, `UPDATE source SET version=version+1,interval_minutes=$3,enabled=$4,
  active_since=CASE WHEN $4 AND NOT enabled THEN now() ELSE active_since END,
+ imported_at=CASE WHEN NOT $4 THEN imported_at END,collected_at=CASE WHEN NOT $4 THEN collected_at END,
  next_run=CASE WHEN $4 AND NOT enabled THEN now() ELSE least(next_run,coalesce(last_attempt,now())+$3::int*interval '1 minute') END
  WHERE id=$1 AND version=$2`, c.ID(), in.Version, in.IntervalMinutes, *in.Enabled)
 	if err != nil {

@@ -1,0 +1,35 @@
+# Test fixture only. The site itself has no way out. Only the mirror, which
+# plays the connected host, reaches the public sites.
+services:
+  web:
+    networks: [default, entrance]
+  feeds:
+    image: nginx:stable-alpine
+    volumes:
+      - ${TLS_DIR}:/tls:ro
+      - ${FEEDS_DIR}:/usr/share/nginx/html:ro
+      - ./tests/feeds.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [outside]
+  mirror:
+    image: pointer-server:${VERSION}
+    profiles: [mirror]
+    entrypoint: ["/pointer-cli"]
+    user: ${TEST_USER}
+    environment:
+      SSL_CERT_FILE: /trust.crt
+      SOURCE_INTERNAL_HOSTS: feeds
+    volumes:
+      - ${TLS_DIR}/site.crt:/trust.crt:ro
+      - ${BUNDLES_DIR}:/bundles
+    networks: [outside]
+networks:
+  default:
+    internal: true
+  entrance:
+    ipam:
+      config:
+        - subnet: ${TEST_SUBNET}.32/28
+  outside:
+    ipam:
+      config:
+        - subnet: ${TEST_SUBNET}.16/28

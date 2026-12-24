@@ -90,7 +90,8 @@ const unconfirmed = `WITH waiting AS MATERIALIZED (SELECT id,at,exploitation FRO
 const sources = `WITH s AS (` + intelligence.SourceState + `)
  SELECT jsonb_build_object('enabled',(SELECT count(*) FROM s WHERE enabled),'failing',(SELECT count(*) FROM s WHERE enabled AND failures>0),
   'overdue',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'lastSuccess',last_success,'failures',failures) ORDER BY id),'[]') FROM s WHERE overdue),
-  'latest',(SELECT max(last_success) FROM s WHERE enabled))`
+  'latest',(SELECT max(last_success) FROM s WHERE enabled),
+  'offline',(SELECT count(*) FROM s WHERE offline),'imported',(SELECT max(imported_at) FROM s WHERE offline),'collected',(SELECT min(collected_at) FROM s WHERE offline))`
 
 // Accepted risks are still unfixed. Services without a team stay visible.
 const teams = `SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY immediate DESC,unfinished DESC,id) AS place,
