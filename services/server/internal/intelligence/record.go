@@ -2,6 +2,7 @@ package intelligence
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"net/url"
 	"slices"
@@ -120,6 +121,68 @@ func instant(raw string) time.Time {
 	return time.Time{}
 }
 
+type event struct {
+	Introduced, Fixed string
+	LastAffected      string `json:"last_affected"`
+}
+
+// pair turns the events of one OSV range, which may come in any order, into
+// spans. It reports false when their versions cannot be ordered.
+func pair(key string, events []event) (spans []coordinate.Span, ordered bool) {
+	ordered = true
+	compare := func(a, b string) int {
+		// Zero stands for the time before every version.
+		switch {
+		case a == b:
+			return 0
+		case a == "0":
+			return -1
+		case b == "0":
+			return 1
+		}
+		order, err := coordinate.Compare(key, a, b)
+		if err != nil {
+			ordered = false
+		}
+		return order
+	}
+	events = slices.DeleteFunc(slices.Clone(events), func(e event) bool { return e == event{} })
+	sorted := slices.Clone(events)
+	slices.SortStableFunc(sorted, func(a, b event) int {
+		// A last affected version still belongs to a range that begins with it.
+		return cmp.Or(compare(cmp.Or(a.Introduced, a.Fixed, a.LastAffected), cmp.Or(b.Introduced, b.Fixed, b.LastAffected)),
+			cmp.Compare(min(len(a.LastAffected), 1), min(len(b.LastAffected), 1)))
+	})
+	if !ordered {
+		sorted = events
+	}
+	open, following := -1, ""
+	begin := func(from string) {
+		spans = append(spans, coordinate.Span{From: from, Status: coordinate.Affected})
+		open = len(spans) - 1
+	}
+	for _, e := range sorted {
+		switch {
+		case e.Introduced != "" && open >= 0 && ordered:
+			following = e.Introduced
+		case e.Introduced != "":
+			begin(e.Introduced)
+		case open >= 0 && e.Fixed != "":
+			spans[open].Before = e.Fixed
+			open = -1
+			// The next range may begin right where this one ends.
+			if following != "" && compare(following, e.Fixed) == 0 {
+				begin(following)
+			}
+			following = ""
+		case open >= 0 && e.LastAffected != "":
+			spans[open].Through = e.LastAffected
+			open, following = -1, ""
+		}
+	}
+	return spans, ordered
+}
+
 func parseOSV(raw []byte) (record, error) {
 	var d struct {
 		ID, Summary, Details, Published, Modified, Withdrawn string
@@ -132,10 +195,7 @@ func parseOSV(raw []byte) (record, error) {
 			Severity []struct{ Type, Score string }
 			Ranges   []struct {
 				Type   string
-				Events []struct {
-					Introduced, Fixed string
-					LastAffected      string `json:"last_affected"`
-				}
+				Events []event
 			}
 		}
 	}
@@ -166,26 +226,23 @@ func parseOSV(raw []byte) (record, error) {
 			if rng.Type != "ECOSYSTEM" && rng.Type != "SEMVER" {
 				continue
 			}
-			open := -1
-			for _, e := range rng.Events {
-				switch {
-				case e.Introduced != "":
-					item.Spans = append(item.Spans, coordinate.Span{From: e.Introduced, Status: coordinate.Affected})
-					open = len(item.Spans) - 1
-				case open >= 0 && e.Fixed != "":
-					item.Spans[open].Before = e.Fixed
-					open = -1
-				case open >= 0 && e.LastAffected != "":
-					item.Spans[open].Through = e.LastAffected
-					open = -1
-				}
+			spans, ordered := pair(p.Key, rng.Events)
+			item.Spans = append(item.Spans, spans...)
+			if !ordered {
+				item.Otherwise = coordinate.Unknown
 			}
 		}
-		// The version list enumerates the ranges. It only adds facts without them.
-		if len(item.Spans) == 0 {
-			for _, v := range a.Versions {
-				item.Spans = append(item.Spans, coordinate.Span{Exact: v, Status: coordinate.Affected})
+		// The version list mostly enumerates the ranges, so beside them only
+		// the versions that they miss add a fact. One that cannot be compared
+		// is left out, since it would put every other version in doubt.
+		ranges := slices.Clone(item.Spans)
+		for _, v := range a.Versions {
+			if len(ranges) > 0 {
+				if status, _, err := coordinate.Check(p.Key, v, ranges, coordinate.Unaffected); err != nil || status == coordinate.Affected {
+					continue
+				}
 			}
+			item.Spans = append(item.Spans, coordinate.Span{Exact: v, Status: coordinate.Affected})
 		}
 		if len(item.Spans) == 0 {
 			item.Otherwise = coordinate.Unknown
@@ -216,14 +273,7 @@ func parseCVE(raw []byte) (record, error) {
 			Tags []string
 		}
 		Metrics  []metric
-		Affected []struct {
-			PackageName, CollectionURL, PackageURL, DefaultStatus string
-			CPEs                                                  []string
-			Versions                                              []struct {
-				Version, Status, LessThan, LessThanOrEqual, VersionType string
-				Changes                                                 []struct{ At, Status string }
-			}
-		}
+		Affected []affectedCVE
 	}
 	var d struct {
 		CVEMetadata struct{ CVEID, State, DatePublished, DateUpdated string }
@@ -251,7 +301,8 @@ func parseCVE(raw []byte) (record, error) {
 			r.addOrigin(ref.URL)
 		}
 	}
-	for _, c := range append([]container{cna}, d.Containers.ADP...) {
+	containers := append([]container{cna}, d.Containers.ADP...)
+	for _, c := range containers {
 		for _, each := range c.Metrics {
 			for name, value := range each {
 				var cvss struct{ VectorString string }
@@ -261,63 +312,95 @@ func parseCVE(raw []byte) (record, error) {
 			}
 		}
 	}
-	for _, a := range cna.Affected {
-		var keys []coordinate.Package
-		if p, err := coordinate.FromPURL(a.PackageURL); err == nil {
-			keys = append(keys, p)
-		} else if u, err := url.Parse(a.CollectionURL); err == nil {
-			if p, ok := coordinate.FromOSV(registries[strings.ToLower(u.Host)], a.PackageName); ok {
-				keys = append(keys, p)
-			}
-		}
-		for _, name := range a.CPEs {
-			if p, ok := coordinate.FromCPE(name); ok && !slices.ContainsFunc(keys, func(k coordinate.Package) bool { return k.Key == p.Key }) {
-				keys = append(keys, p)
-			}
-		}
-		if len(keys) == 0 {
-			continue
-		}
-		otherwise := coordinate.Unknown
-		if a.DefaultStatus == coordinate.Affected || a.DefaultStatus == coordinate.Unaffected {
-			otherwise = a.DefaultStatus
-		}
-		var spans []coordinate.Span
-		for _, v := range a.Versions {
-			if v.VersionType == "git" || v.Status != coordinate.Affected && v.Status != coordinate.Unaffected {
-				continue
-			}
-			if v.LessThan == "" && v.LessThanOrEqual == "" {
-				if v.Version == "*" {
-					spans = append(spans, coordinate.Span{From: "0", Status: v.Status})
-				} else {
-					spans = append(spans, coordinate.Span{Exact: v.Version, Status: v.Status})
-				}
-				continue
-			}
-			// Status changes split one range into consecutive spans.
-			span := coordinate.Span{From: v.Version, Status: v.Status}
-			for _, change := range v.Changes {
-				if change.At == "" || change.Status != coordinate.Affected && change.Status != coordinate.Unaffected {
-					continue
-				}
-				span.Before = change.At
-				spans = append(spans, span)
-				span = coordinate.Span{From: change.At, Status: change.Status}
-			}
-			if v.LessThan != "*" {
-				span.Before = v.LessThan
-			}
-			if v.LessThanOrEqual != "*" {
-				span.Through = v.LessThanOrEqual
-			}
-			spans = append(spans, span)
-		}
-		for _, p := range keys {
-			r.Affected = append(r.Affected, affected{Key: p.Key, Name: p.Name, Release: p.Release, Otherwise: otherwise, Spans: spans})
+	for _, c := range containers {
+		for _, a := range c.Affected {
+			r.Affected = append(r.Affected, a.read()...)
 		}
 	}
 	return r, nil
+}
+
+// affectedCVE is one product entry of a CVE record.
+type affectedCVE struct {
+	PackageName, CollectionURL, PackageURL, DefaultStatus string
+	CPEs                                                  []string
+	Versions                                              []struct {
+		Version, Status, LessThan, LessThanOrEqual, VersionType string
+		Changes                                                 []struct{ At, Status string }
+	}
+}
+
+func (a affectedCVE) read() (list []affected) {
+	var keys []coordinate.Package
+	if p, err := coordinate.FromPURL(a.PackageURL); err == nil {
+		keys = append(keys, p)
+	} else if u, err := url.Parse(a.CollectionURL); err == nil {
+		if p, ok := coordinate.FromOSV(registries[strings.ToLower(u.Host)], a.PackageName); ok {
+			keys = append(keys, p)
+		}
+	}
+	for _, name := range a.CPEs {
+		if p, ok := coordinate.FromCPE(name); ok && !slices.ContainsFunc(keys, func(k coordinate.Package) bool { return k.Key == p.Key }) {
+			keys = append(keys, p)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	known := func(status string) bool { return status == coordinate.Affected || status == coordinate.Unaffected }
+	otherwise := coordinate.Unknown
+	if known(a.DefaultStatus) {
+		otherwise = a.DefaultStatus
+	}
+	var spans []coordinate.Span
+	// What this service cannot read, or the publisher does not know, may cover
+	// any version. The rest is then not proven safe.
+	doubt := false
+	for _, v := range a.Versions {
+		if v.VersionType == "git" {
+			doubt = true
+			continue
+		}
+		if !known(v.Status) {
+			v.Status, doubt = coordinate.Unknown, true
+		}
+		if v.LessThan == "" && v.LessThanOrEqual == "" {
+			if v.Version == "*" {
+				spans = append(spans, coordinate.Span{From: "0", Status: v.Status})
+			} else {
+				spans = append(spans, coordinate.Span{Exact: v.Version, Status: v.Status})
+			}
+			continue
+		}
+		// Status changes split one range into consecutive spans.
+		span := coordinate.Span{From: v.Version, Status: v.Status}
+		for _, change := range v.Changes {
+			if !known(change.Status) {
+				change.Status, doubt = coordinate.Unknown, true
+			}
+			if change.At == "" {
+				doubt = true
+				continue
+			}
+			span.Before = change.At
+			spans = append(spans, span)
+			span = coordinate.Span{From: change.At, Status: change.Status}
+		}
+		if v.LessThan != "*" {
+			span.Before = v.LessThan
+		}
+		if v.LessThanOrEqual != "*" {
+			span.Through = v.LessThanOrEqual
+		}
+		spans = append(spans, span)
+	}
+	if doubt && otherwise == coordinate.Unaffected {
+		otherwise = coordinate.Unknown
+	}
+	for _, p := range keys {
+		list = append(list, affected{Key: p.Key, Name: p.Name, Release: p.Release, Otherwise: otherwise, Spans: spans})
+	}
+	return list
 }
 
 func parseNVD(raw []byte) (record, error) {

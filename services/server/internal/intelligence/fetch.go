@@ -21,7 +21,19 @@ var (
 	errTooLarge = platform.Failure{Code: "too_large"}
 	errFormat   = platform.Failure{Code: "invalid_format"}
 	errShrink   = platform.Failure{Code: "unexpected_shrink"}
+	errTimeout  = platform.Failure{Code: "timeout"}
+	// The change log no longer reaches back to the last run.
+	errGap = platform.Failure{Code: "history_gap", Permanent: true}
 )
+
+// A source that sends nothing for this long has stalled.
+var fetchIdle = 60 * time.Second
+
+// fetchTime bounds a whole download by the size that it may have. It allows
+// for a slow line of 256 KiB per second.
+func fetchTime(limit int64) time.Duration {
+	return 2*time.Minute + time.Duration(limit>>18)*time.Second
+}
 
 // fetcher is the only way this service reaches public sources. It allows HTTPS
 // to approved hosts and refuses private addresses at connection time, so a
@@ -58,7 +70,14 @@ func (f *fetcher) open(ctx context.Context, s *source, raw string, v *validators
 	if !ok || !valid || target.Host != home.Host {
 		return nil, platform.ErrDestination
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	work, cancel := context.WithTimeout(ctx, fetchTime(limit))
+	started := false
+	defer func() {
+		if !started {
+			cancel()
+		}
+	}()
+	req, err := http.NewRequestWithContext(work, http.MethodGet, raw, nil)
 	if err != nil {
 		return nil, platform.ErrDestination
 	}
@@ -96,7 +115,11 @@ func (f *fetcher) open(ctx context.Context, s *source, raw string, v *validators
 	if v != nil {
 		v.ETag, v.Modified = res.Header.Get("ETag"), res.Header.Get("Last-Modified")
 	}
-	return &limited{ReadCloser: res.Body, left: limit}, nil
+	started = true
+	idle := time.AfterFunc(fetchIdle, cancel)
+	idle.Stop()
+	return &limited{ReadCloser: res.Body, left: limit, idle: idle, cancel: cancel,
+		expired: func() bool { return work.Err() != nil && ctx.Err() == nil }}, nil
 }
 
 func (f *fetcher) read(ctx context.Context, s *source, raw string, v *validators, limit int64) ([]byte, error) {
@@ -112,14 +135,30 @@ func (f *fetcher) read(ctx context.Context, s *source, raw string, v *validators
 	return data, nil
 }
 
-// limited fails instead of truncating, so a cut document is never parsed as whole.
+// limited fails instead of truncating, so a cut document is never parsed as
+// whole. It also ends a download that stalls or takes too long.
 type limited struct {
 	io.ReadCloser
-	left int64
+	left    int64
+	idle    *time.Timer
+	cancel  context.CancelFunc
+	expired func() bool
+}
+
+func (l *limited) Close() error {
+	l.idle.Stop()
+	l.cancel()
+	return l.ReadCloser.Close()
 }
 
 func (l *limited) Read(p []byte) (int, error) {
+	// Only waiting counts, not what the caller does between two reads.
+	l.idle.Reset(fetchIdle)
 	n, err := l.ReadCloser.Read(p)
+	l.idle.Stop()
+	if err != nil && err != io.EOF && l.expired() {
+		err = errTimeout
+	}
 	if l.left -= int64(n); l.left < 0 {
 		return 0, errTooLarge
 	}

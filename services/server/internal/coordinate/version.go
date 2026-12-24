@@ -82,7 +82,8 @@ func (s Span) contains(key, version string) (bool, error) {
 }
 
 // Check applies spans to a version and returns the deciding span, if any. An
-// exact version outranks a range. Otherwise says what an unlisted version is.
+// exact version outranks a range, unless its own status is unknown. Among the
+// rest an effect counts first, then a doubt. Otherwise says what an unlisted version is.
 // An incomparable span only matters when no other span proves an effect.
 func Check(key, version string, spans []Span, otherwise string) (string, *Span, error) {
 	if !concreteVersion.MatchString(version) {
@@ -98,10 +99,10 @@ func Check(key, version string, spans []Span, otherwise string) (string, *Span, 
 			continue
 		}
 		if inside {
-			if s.Exact != "" {
+			if s.Exact != "" && s.Status != Unknown {
 				return s.Status, s, nil
 			}
-			if hit == nil || s.Status == Affected {
+			if hit == nil || s.Status == Affected || s.Status == Unknown && hit.Status == Unaffected {
 				hit = s
 			}
 		} else if s.Status == Affected && s.Before != "" {

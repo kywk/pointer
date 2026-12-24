@@ -137,11 +137,7 @@ func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, chan
 	batch = &pgx.Batch{}
 	for i, r := range changed {
 		batch.Queue("UPDATE document SET revision_id=$2 WHERE id=$1", documents[i], revisions[i])
-		if len(r.Affected) > 0 {
-			batch.Queue(`INSERT INTO affected_package(revision_id,package_key,name,release,otherwise,conditional,spans)
-   SELECT $1,key,name,release,otherwise,conditional,coalesce(spans,'[]')
-   FROM jsonb_to_recordset($2) AS a(key text,name text,release text,otherwise text,conditional boolean,spans jsonb)`, revisions[i], r.Affected)
-		}
+		queueAffected(batch, revisions[i], r.Affected)
 		if len(r.Scores) > 0 {
 			batch.Queue(`INSERT INTO score_revision(revision_id,package_key,origin,cvss,vector,base)
    SELECT $1,nullif(key,''),origin,cvss,vector,base
@@ -149,6 +145,14 @@ func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, chan
 		}
 	}
 	return documents, tx.SendBatch(ctx, batch).Close()
+}
+
+func queueAffected(batch *pgx.Batch, revision int64, list []affected) {
+	if len(list) > 0 {
+		batch.Queue(`INSERT INTO affected_package(revision_id,package_key,name,release,otherwise,conditional,spans)
+  SELECT $1,key,name,release,otherwise,conditional,coalesce(nullif(spans,'null'),'[]')
+  FROM jsonb_to_recordset($2) AS a(key text,name text,release text,otherwise text,conditional boolean,spans jsonb)`, revision, list)
+	}
 }
 
 func (r record) document() bundle.Document {
