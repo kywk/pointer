@@ -206,8 +206,9 @@ func importBundle(ctx context.Context, j *platform.Job, id int64) (json.RawMessa
 		}
 		total := outcome{Repeated: repeats != nil}
 		if repeats == nil {
+			plans := &planner{next: 5000}
 			for _, s := range b.Manifest.Sources {
-				n, err := importSource(ctx, tx, j.ID, b, s)
+				n, err := importSource(ctx, tx, j.ID, b, s, plans)
 				if err != nil {
 					return err
 				}
@@ -267,8 +268,22 @@ func follows(ctx context.Context, tx pgx.Tx, b *bundle.Reader) (repeats *int64, 
 	return nil, nil
 }
 
+// planner renews the statistics whenever the import has doubled in size. Others
+// cannot see the rows of an open transaction, so automatic analysis skips them,
+// and plans made for nearly empty tables would stay in use to the end.
+type planner struct{ rows, next int }
+
+func (p *planner) stored(ctx context.Context, tx pgx.Tx, n int) error {
+	if p.rows += n; p.rows < p.next {
+		return nil
+	}
+	p.next = 2 * p.rows
+	_, err := tx.Exec(ctx, "ANALYZE document,document_revision,vulnerability,vulnerability_alias,document_vulnerability,affected_package,score_revision")
+	return err
+}
+
 // importSource stores the documents of one source as if it had been read here.
-func importSource(ctx context.Context, tx pgx.Tx, job int64, b *bundle.Reader, s bundle.Source) (n tally, err error) {
+func importSource(ctx context.Context, tx pgx.Tx, job int64, b *bundle.Reader, s bundle.Source, plans *planner) (n tally, err error) {
 	if !ValidSource(s) {
 		return n, bundle.ErrFormat
 	}
@@ -302,7 +317,10 @@ func importSource(ctx context.Context, tx pgx.Tx, job int64, b *bundle.Reader, s
 		n.Added += part.Added
 		n.Revised += part.Revised
 		n.Unchanged += part.Unchanged
-		return err
+		if err != nil {
+			return err
+		}
+		return plans.stored(ctx, tx, part.Added+part.Revised)
 	}
 	present := map[string]bool{}
 	err = b.Each(s, 2*batchSize, func(documents []bundle.Document) error {

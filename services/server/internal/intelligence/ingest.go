@@ -101,8 +101,14 @@ func store(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, records []reco
 // Summarize renews what the lists show about vulnerabilities whose documents,
 // or the trust in them, changed. Known sources can make them news of today.
 func Summarize(ctx context.Context, tx pgx.Tx, vulnerabilities []int64, known bool) error {
-	_, err := tx.Exec(ctx, "SELECT summarize_vulnerabilities($1,$2)", vulnerabilities, known)
-	return err
+	// The query compares each vulnerability with all rows of its call, and one
+	// distribution advisory can name hundreds, so large calls take minutes.
+	for part := range slices.Chunk(vulnerabilities, 300) {
+		if _, err := tx.Exec(ctx, "SELECT summarize_vulnerabilities($1,$2)", part, known); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, changed []record, digests [][]byte) ([]int64, error) {
