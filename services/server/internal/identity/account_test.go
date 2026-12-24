@@ -51,9 +51,16 @@ func (p person) fields(roles ...string) map[string]any {
 
 func (p person) enter(t *testing.T, s *testapi.Server, offset, status int) *testapi.Client {
 	t.Helper()
+	return p.present(t, s, code(t, p.seed, offset), status)
+}
+
+// present signs in with a given code. A test of a used code has to keep it,
+// since the code of the same offset is another one half a minute later.
+func (p person) present(t *testing.T, s *testapi.Server, code string, status int) *testapi.Client {
+	t.Helper()
 	c := s.Visitor()
 	c.Do("POST", "sessions", map[string]any{"name": p.name, "password": p.password}, 202)
-	c.Do("POST", "sessions/mfa", map[string]any{"code": code(t, p.seed, offset)}, status)
+	c.Do("POST", "sessions/mfa", map[string]any{"code": code}, status)
 	if status == 200 {
 		c.Do("GET", "me", nil, 200)
 	}
@@ -75,9 +82,10 @@ func TestCodesWorkOnce(t *testing.T) {
 	s.Account(p.name, p.fields())
 	testdb.Exec(t, s.DB, "UPDATE account SET last_step=-1 WHERE name=$1", p.name)
 	p.enter(t, s, -1, 200)
-	p.enter(t, s, 1, 200)
-	p.enter(t, s, 1, 401)
-	p.enter(t, s, 0, 401)
+	earlier, used := code(t, p.seed, 0), code(t, p.seed, 1)
+	p.present(t, s, used, 200)
+	p.present(t, s, used, 401)
+	p.present(t, s, earlier, 401)
 
 	late := s.Visitor()
 	late.Do("POST", "sessions", map[string]any{"name": p.name, "password": p.password}, 202)
@@ -120,8 +128,8 @@ func TestOwnFactors(t *testing.T) {
 	s := testapi.New(t, testdb.New(t))
 	p := person{"self", rand.Text(), newSeed()}
 	c := s.Account(p.name, p.fields("security_admin"))
-	other := p.enter(t, s, 1, 200)
 	used := code(t, p.seed, 1)
+	other := p.present(t, s, used, 200)
 
 	next := p
 	next.password = rand.Text()
@@ -132,11 +140,12 @@ func TestOwnFactors(t *testing.T) {
 	c.Do("PUT", "me/password", change(p.password, used), 422)
 	c.Do("PUT", "me/password", change(p.password, ""), 422)
 	testdb.Exec(t, s.DB, "UPDATE account SET last_step=-1 WHERE name=$1", p.name)
-	c.Do("PUT", "me/password", change(p.password, code(t, p.seed, 0)), 200)
+	used = code(t, p.seed, 0)
+	c.Do("PUT", "me/password", change(p.password, used), 200)
 	c.Do("GET", "me", nil, 401)
 	other.Do("GET", "me", nil, 401)
 	p.refused(t, s)
-	next.enter(t, s, 0, 401)
+	next.present(t, s, used, 401)
 	c = next.enter(t, s, 1, 200)
 
 	fresh := next
@@ -150,10 +159,11 @@ func TestOwnFactors(t *testing.T) {
 	}
 	c.Do("PUT", "me/totp", bind("000000", code(t, fresh.seed, 0)), 422)
 	c.Do("GET", "me", nil, 200)
-	c.Do("PUT", "me/totp", bind(code(t, next.seed, 0), code(t, fresh.seed, 0)), 200)
+	used = code(t, fresh.seed, 0)
+	c.Do("PUT", "me/totp", bind(code(t, next.seed, 0), used), 200)
 	c.Do("GET", "me", nil, 401)
 	next.enter(t, s, 1, 401)
-	fresh.enter(t, s, 0, 401)
+	fresh.present(t, s, used, 401)
 	c = fresh.enter(t, s, 1, 200)
 
 	// Guesses inside a session share the limit of the sign-in.
