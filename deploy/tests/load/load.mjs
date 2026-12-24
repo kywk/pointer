@@ -11,7 +11,16 @@ import { advisory, site } from '../feeds.mjs'
 
 const { stage, admin, seed, origin, feeds, inbox, sql, token, minutes, users, report } = JSON.parse(readFileSync(0, 'utf8'))
 sensitive.push(admin.password, admin.totp, token)
-const query = text => execFileSync(sql[0], [...sql.slice(1), text], { encoding: 'utf8' }).trim()
+// Synchronous polling can stall every simulated reader. Measure it separately.
+const polls = [], stalls = [], requests = []
+function query(text) {
+  const at = Date.now()
+  try {
+    return execFileSync(sql[0], [...sql.slice(1), text], { encoding: 'utf8' }).trim()
+  } finally {
+    polls.push({ at, ms: Date.now() - at })
+  }
+}
 const rows = text => JSON.parse(query(`SELECT coalesce(json_agg(x),'[]') FROM (${text}) x`))
 
 if (stage === 'prepare') {
@@ -39,9 +48,11 @@ if (stage === 'prepare') {
 // Keeps connections like a browser does. Any other status than 200 is an error.
 const target = new URL(origin)
 const samples = [], failures = []
-function get(agent, cookie, path) {
+function get(agent, cookie, path, timing) {
   return new Promise((resolve, reject) => {
     const call = request({ host: target.hostname, port: target.port, path: '/api/v1/' + path, agent, rejectUnauthorized: false, headers: { Cookie: cookie, Host: target.host } }, res => {
+      const [at, elapsed, upstream] = (res.headers['x-load-time'] ?? '').split(' ').map(Number)
+      Object.assign(timing, { proxyAt: at * 1000, proxyMs: elapsed * 1000, upstreamMs: upstream * 1000, headersAt: Date.now() })
       const parts = []
       res.on('data', part => parts.push(part))
       res.on('end', () => {
@@ -73,7 +84,15 @@ async function person(n, until) {
   const agent = new Agent({ keepAlive: true, maxSockets: 6 })
   const cookie = '__Host-pointer=' + token + '-' + n
   const role = n <= 10 ? 'security' : n <= 70 ? 'five teams' : 'one team'
-  const read = path => get(agent, cookie, path)
+  const read = async path => {
+    const at = Date.now(), start = performance.now(), timing = {}
+    try {
+      return await get(agent, cookie, path, timing)
+    } finally {
+      const route = path.split('?')[0].replace(/\/(?:\d+|CVE-[\d-]+)/g, '/:id')
+      requests.push({ at, ms: performance.now() - start, route, role, ...timing })
+    }
+  }
   const mine = { alerts: [], vulnerabilities: ['CVE-2025-599990'], services: [] , assessments: [] }
   const learn = (kind, page) => { if (mine[kind] && page.items?.length) mine[kind] = page.items.map(i => kind === 'vulnerabilities' ? i.key : i.id) }
   await pause(Math.random() * 10000)
@@ -170,6 +189,12 @@ const root = await (await connect(origin)).login(admin.name, admin.password, see
 const source = Number(query("SELECT id FROM source WHERE name='Load OSV'"))
 // 5 of 50 see the whole company, 6 work in five teams.
 const readers = Array.from({ length: users }, (_, i) => i < users / 10 ? i + 1 : i < users / 10 + users / 8 ? i + 10 : 80 + i * 7)
+let tick = Date.now()
+const heartbeat = setInterval(() => {
+  const now = Date.now()
+  if (now - tick > 250) stalls.push({ at: tick, ms: now - tick })
+  tick = now
+}, 50)
 const people = Promise.all([...readers.map(n => person(n, until)), browser(until)])
 const arrived = []
 const base = Number(query("SELECT count(*) FROM vulnerability WHERE key LIKE 'CVE-2026-9_____'"))
@@ -178,6 +203,7 @@ for (const [i, reach] of [1, 100, 1000].entries()) {
   arrived.push(await news(reach, base + i, root, source))
 }
 await people
+clearInterval(heartbeat)
 const quantile = (list, q) => list.length ? Math.round(list[Math.min(list.length - 1, Math.ceil(list.length * q) - 1)]) : null
 const table = keys => {
   const groups = Map.groupBy([...samples, ...failures], s => keys.map(k => s[k]).join(' / '))
@@ -187,6 +213,9 @@ const table = keys => {
   })
 }
 const result = { version: (await root('status')).version, started: new Date(started), minutes, users, groups: table(['group']), roles: table(['group', 'role']), names: table(['group', 'name', 'role']), arrived, failures: failures.slice(0, 50) }
+// Epoch milliseconds in UTC, including all outliers even on a noisy host.
+const slowest = list => [...list].sort((a, b) => b.ms - a.ms).filter((s, i) => i < 100 || s.ms >= 1000)
+Object.assign(result, { slowestRequests: slowest(requests), slowestOperations: slowest(samples), polls, stalls })
 writeFileSync(report, JSON.stringify(result, null, 1))
 console.table(result.groups)
 console.table(result.roles)

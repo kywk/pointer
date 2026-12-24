@@ -72,6 +72,10 @@ def up():
     tls = folders['tls']
     run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3', '-subj', '/CN=localhost', '-addext',
         'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:feeds,DNS:mail,DNS:slack', '-keyout', tls / 'site.key', '-out', tls / 'site.crt', stderr=subprocess.DEVNULL)
+    # Return proxy timing only in the isolated load deployment.
+    config = (DEPLOY.parent / 'apps/web/nginx.conf').read_text()
+    (tls / 'load.conf').write_text(config.replace('access_log off;', '''access_log off;
+    add_header X-Load-Time "$msec $request_time $upstream_header_time" always;'''))
     services = ['db', 'migrate', 'api', 'web', 'feeds', 'mail', 'slack']
     run(*args, 'up', '-d', '--no-build', *services)
     while subprocess.run([*args, 'exec', '-T', 'api', '/pointer', 'bootstrap'], env=env, text=True, input=json.dumps(v['admin']), stderr=subprocess.DEVNULL).returncode:
@@ -92,15 +96,43 @@ def up():
 
 def load():
     (WORK / 'evidence').mkdir(exist_ok=True)
-    stats = open(WORK / 'evidence/load-stats.txt', 'w')
-    watch = subprocess.Popen(['sh', '-c', f'while :; do date -u +%T; docker stats --no-stream --format "{{{{.Name}}}} {{{{.CPUPerc}}}} {{{{.MemUsage}}}}" | grep {PROJECT}; sleep 20; done'], stdout=stats)
+    evidence = WORK / 'evidence'
+    since = str(int(time.time()))
+    # Keep one psql connection open. Never record query text or job payloads.
+    query("ALTER SYSTEM SET log_autovacuum_min_duration = 0")
+    query("SELECT pg_reload_conf()")
+    targets = run(*args, 'ps', '-q', 'db', 'api', 'web', stdout=subprocess.PIPE).stdout.split()
     info = json.loads(run('docker', 'info', '--format', '{{json .}}', stdout=subprocess.PIPE).stdout)
     images = {name: run('docker', 'image', 'inspect', '--format', '{{.Id}}', f'pointer-{name}:{VERSION}', stdout=subprocess.PIPE).stdout.strip() for name in ('server', 'web')}
     print(f"Host {info['OperatingSystem']} {info['Architecture']}, {info['NCPU']} CPUs, 8 of them for the application and PostgreSQL, {info['MemTotal'] / 2**30:.1f} GiB, images {images}", flush=True)
-    try:
-        scenario('run', minutes=float(os.environ.get('MINUTES', '30')), users=int(os.environ.get('USERS', '50')), report=str(WORK / 'evidence/load.json'))
-    finally:
-        watch.terminate()
+    with (evidence / 'load-db.jsonl').open('w') as db, (evidence / 'load-stats.txt').open('w') as stats, (evidence / 'load-host.txt').open('w') as host:
+        watch = subprocess.Popen([*sql, '-f', '-'], env=env, stdin=subprocess.PIPE, stdout=db, text=True)
+        watch.stdin.write(r"""
+SELECT json_build_object('at',clock_timestamp(),'activity',(
+ SELECT json_agg(a) FROM (
+ SELECT backend_type,wait_event_type,wait_event,count(*),min(query_start) AS oldest
+ FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND (state='active' OR backend_type='autovacuum worker')
+ GROUP BY 1,2,3) a),
+ 'jobs',(SELECT json_agg(kind) FROM job WHERE state='running'),
+ 'checkpoints',(SELECT num_timed+num_requested FROM pg_stat_checkpointer))
+\watch 0.5
+""")
+        watch.stdin.close()
+        containers = subprocess.Popen(['sh', '-c', 'while :; do date -u +%FT%TZ; docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}} {{.BlockIO}}" "$@"; sleep 2; done', 'stats', *targets], stdout=stats)
+        # macOS iostat gives CPU idle and disk throughput for each interval.
+        print(time.time(), file=host, flush=True)
+        machine = subprocess.Popen(['iostat', '-w', '1'], stdout=host)
+        try:
+            scenario('run', minutes=float(os.environ.get('MINUTES', '30')), users=int(os.environ.get('USERS', '50')), report=str(evidence / 'load.json'))
+            assert all(p.poll() is None for p in (watch, containers, machine)), 'load monitor stopped'
+        finally:
+            for proc in (watch, containers, machine):
+                proc.terminate()
+                proc.wait()
+            logs = run(*args, 'logs', '--since', time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(int(since))), '--timestamps', 'db', stdout=subprocess.PIPE).stdout
+            (evidence / 'load-maintenance.txt').write_text(''.join(line for line in logs.splitlines(True)
+                if any(event in line for event in ('checkpoint starting', 'checkpoint complete', 'automatic vacuum', 'automatic analyze'))))
+            (evidence / 'load-jobs.txt').write_text(query(f"SELECT kind,state,started_at,finished_at FROM job WHERE finished_at>=to_timestamp({since}) ORDER BY started_at"))
 
 
 def down():

@@ -2,7 +2,10 @@
 services:
   db: {cpuset: "0-7"}
   api: {cpuset: "0-7"}
-  web: {cpuset: "0-7"}
+  web:
+    cpuset: "0-7"
+    volumes:
+      - ${TLS_DIR}/load.conf:/etc/nginx/conf.d/default.conf:ro
   backup: {cpuset: "0-7"}
   mail: {cpuset: "8-9"}
   slack: {cpuset: "8-9"}
