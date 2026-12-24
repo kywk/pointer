@@ -162,8 +162,13 @@ func TestOtherLimits(t *testing.T) {
 	c.exec("INSERT INTO job(kind,source_id,state,finished_at) SELECT 'source.sync',$1,'succeeded',now()-interval '91 days' FROM generate_series(1,3)", source)
 	c.exec("INSERT INTO fetch_run(source_id,job_id,state,finished_at) SELECT source_id,id,'succeeded',finished_at FROM job WHERE kind='source.sync'")
 	result := c.clean()
-	c.is(fmt.Sprintf("%v %v %v %v", result["articles"], result["notifications"], result["audit"], result["runs"]), "1 2 1 4")
+	c.is(testapi.Value[string](c.api, "SELECT string_agg(kind||' '||state,',' ORDER BY kind) FROM job WHERE finished_at<now()-interval '90 days' AND kind<>'source.sync'"), "ai.digest failed,bundle.import failed")
+	c.is(fmt.Sprintf("%v %v %v %v", result["articles"], result["notifications"], result["audit"], result["runs"]), "1 2 1 8")
 	// The record of a vulnerability has no limit.
+	// Ended work of any kind goes unless a record still shows its state.
+	c.exec("INSERT INTO job(kind,state,finished_at) SELECT kind,state,now()-interval '91 days' FROM unnest(ARRAY['sbom.import','bundle.import','ai.digest']) kind,unnest(ARRAY['succeeded','failed']) state")
+	c.exec("INSERT INTO bundle_import(job_id,name,size,created_by) SELECT id,'x',1,1 FROM job WHERE kind='bundle.import' AND state='failed'")
+	c.exec("INSERT INTO public_digest(job_id,kind,day,basis) SELECT id,'daily',current_date,'x' FROM job WHERE kind='ai.digest' AND state='failed'")
 	c.is(testapi.Value[string](c.api, "SELECT concat((SELECT count(*) FROM document),(SELECT count(*) FROM vulnerability),(SELECT max(length(body)) FROM document_revision))"), "119")
 
 	// One run a day starts by itself.
