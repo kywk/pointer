@@ -137,3 +137,11 @@ func TestLostComparisonIsAddedOnce(t *testing.T) {
 	c.reconcile()
 	c.wants("SELECT count(*) FROM job WHERE kind='match'", "1")
 }
+
+// A job for an inventory that is gone would otherwise fail forever.
+func TestRemovedInventoryNeedsNoComparison(t *testing.T) {
+	c := start(t)
+	testdb.Exec(t, c.api.DB, `INSERT INTO job(kind,payload) VALUES('match','{"revision":999999}')`)
+	c.work()
+	c.wants("SELECT state FROM job", "succeeded")
+}

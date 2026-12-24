@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 
@@ -162,6 +163,10 @@ func compared(ctx context.Context, tx pgx.Tx, revision int64) error {
 	var service, build int64
 	err := tx.QueryRow(ctx, `UPDATE sbom_revision r SET matched_at=now() FROM build b WHERE r.id=$1 AND b.id=r.build_id
  RETURNING b.service_id,b.id`, revision).Scan(&service, &build)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Retention removed the inventory while its comparison was still due.
+		return nil
+	}
 	if err != nil {
 		return err
 	}
