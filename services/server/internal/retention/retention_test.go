@@ -3,11 +3,14 @@ package retention_test
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"pointer/server/internal/alerts"
 	"pointer/server/internal/deployment"
 	"pointer/server/internal/identity"
@@ -161,14 +164,14 @@ func TestOtherLimits(t *testing.T) {
 	c.exec("INSERT INTO delivery_attempt(delivery_id,number) SELECT id,1 FROM delivery")
 	c.exec("INSERT INTO job(kind,source_id,state,finished_at) SELECT 'source.sync',$1,'succeeded',now()-interval '91 days' FROM generate_series(1,3)", source)
 	c.exec("INSERT INTO fetch_run(source_id,job_id,state,finished_at) SELECT source_id,id,'succeeded',finished_at FROM job WHERE kind='source.sync'")
-	result := c.clean()
-	c.is(testapi.Value[string](c.api, "SELECT string_agg(kind||' '||state,',' ORDER BY kind) FROM job WHERE finished_at<now()-interval '90 days' AND kind<>'source.sync'"), "ai.digest failed,bundle.import failed")
-	c.is(fmt.Sprintf("%v %v %v %v", result["articles"], result["notifications"], result["audit"], result["runs"]), "1 2 1 8")
-	// The record of a vulnerability has no limit.
 	// Ended work of any kind goes unless a record still shows its state.
 	c.exec("INSERT INTO job(kind,state,finished_at) SELECT kind,state,now()-interval '91 days' FROM unnest(ARRAY['sbom.import','bundle.import','ai.digest']) kind,unnest(ARRAY['succeeded','failed']) state")
 	c.exec("INSERT INTO bundle_import(job_id,name,size,created_by) SELECT id,'x',1,1 FROM job WHERE kind='bundle.import' AND state='failed'")
 	c.exec("INSERT INTO public_digest(job_id,kind,day,basis) SELECT id,'daily',current_date,'x' FROM job WHERE kind='ai.digest' AND state='failed'")
+	result := c.clean()
+	c.is(testapi.Value[string](c.api, "SELECT string_agg(kind||' '||state,',' ORDER BY kind) FROM job WHERE finished_at<now()-interval '90 days' AND kind<>'source.sync'"), "ai.digest failed,bundle.import failed")
+	c.is(fmt.Sprintf("%v %v %v %v", result["articles"], result["notifications"], result["audit"], result["runs"]), "1 2 1 8")
+	// The record of a vulnerability has no limit.
 	c.is(testapi.Value[string](c.api, "SELECT concat((SELECT count(*) FROM document),(SELECT count(*) FROM vulnerability),(SELECT max(length(body)) FROM document_revision))"), "119")
 
 	// One run a day starts by itself.
@@ -183,4 +186,38 @@ func TestOtherLimits(t *testing.T) {
 	}
 	stop()
 	c.is(testapi.Value[string](c.api, "SELECT (SELECT count(*) FROM job WHERE kind='retention.clean' AND state='queued')||' '||(next_run>now()+interval '23 hours') FROM retention_setting"), "1 true")
+}
+
+// The service can add to the audit trail, read it and update a result. Who did
+// what and when stays.
+func TestServiceAccountIsLimited(t *testing.T) {
+	if os.Getenv("APP_PGUSER") == "" {
+		t.Skip("APP_PGUSER is not set")
+	}
+	db := testdb.New(t)
+	testdb.Exec(t, db, "INSERT INTO audit_event(actor,action,target,result,happened_at) SELECT 'x','x','1','success',now()-x*interval '1 day' FROM unnest(ARRAY[89,91]) x")
+	for _, sql := range []string{"UPDATE audit_event SET actor='y'", "UPDATE audit_event SET result='y',happened_at=now()", "DELETE FROM audit_event", "TRUNCATE audit_event", "DELETE FROM flyway_schema_history",
+		"CREATE TABLE x(id int)", "ALTER TABLE job ADD x int", "DROP TABLE job", "ALTER TABLE retention_setting DROP CONSTRAINT retention_setting_audit_check"} {
+		var denied *pgconn.PgError
+		if _, err := db.Exec(t.Context(), sql); !errors.As(err, &denied) || denied.Code != "42501" {
+			t.Errorf("%s: %v", sql, err)
+		}
+	}
+	testdb.Exec(t, db, "UPDATE audit_event SET result='success x2'")
+	// A table of the caller cannot take the place of the real one.
+	conn, err := db.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	var removed int
+	if err := conn.QueryRow(t.Context(), "SELECT remove_audit_events(10)").Scan(&removed); err != nil || removed != 0 {
+		t.Fatal(removed, err)
+	}
+	if _, err := conn.Exec(t.Context(), "CREATE TEMP TABLE retention_setting AS SELECT 0 AS audit; SET search_path=pg_temp,public; UPDATE public.retention_setting SET audit=90"); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow(t.Context(), "SELECT public.remove_audit_events(10)").Scan(&removed); err != nil || removed != 1 {
+		t.Error(removed, err)
+	}
 }

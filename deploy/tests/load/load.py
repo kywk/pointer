@@ -30,7 +30,7 @@ def values():
         s.bind(('127.0.0.1', 0))
         port = str(s.getsockname()[1])
     seed = secrets.token_bytes(20)
-    made = dict(port=port, master=base64.b64encode(secrets.token_bytes(32)).decode(), password=secrets.token_hex(24), token=secrets.token_hex(24), seed=seed.hex(),
+    made = dict(port=port, master=base64.b64encode(secrets.token_bytes(32)).decode(), password=secrets.token_hex(24), app=secrets.token_hex(24), copy=secrets.token_hex(24), token=secrets.token_hex(24), seed=seed.hex(),
                 subnet=f'198.18.{secrets.randbelow(256)}', admin=dict(name='first', password=secrets.token_hex(24), totp=base64.b32encode(seed).decode()))
     FILE.parent.mkdir(exist_ok=True)
     FILE.write_text(json.dumps(made))
@@ -41,7 +41,7 @@ v = values()
 origin = 'https://127.0.0.1:' + v['port']
 env = os.environ | dict(
     VERSION=VERSION, TLS_DIR=str(folders['tls']), HTTPS_PORT=v['port'], PUBLIC_ORIGIN=origin, MASTER_KEY=v['master'], PGPASSWORD=v['password'],
-    PGHOST='db', PGPORT='5432', PGUSER='pointer', PGDATABASE='pointer', PGSSLMODE='disable', BIND_ADDRESS='127.0.0.1',
+    PGHOST='db', PGPORT='5432', PGUSER='pointer', PGDATABASE='pointer', APP_PGUSER='pointer-app', APP_PGPASSWORD=v['app'], BACKUP_PGUSER='pointer-backup', BACKUP_PGPASSWORD=v['copy'], PGSSLMODE='disable', BIND_ADDRESS='127.0.0.1',
     PGDATA_DIR=str(folders['data']), BACKUP_DIR=str(folders['backups']), FEEDS_DIR=str(folders['feeds']), INBOX_DIR=str(folders['inbox']), SESSION_TTL='24h',
     TEST_SUBNET=v['subnet'], SLACK_API_URL='https://slack/api', SOURCE_INTERNAL_HOSTS='feeds,ai', SOURCE_PROXY='')
 sql = [*args, 'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'pointer', '-d', 'pointer', '-qAt']

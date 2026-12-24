@@ -25,13 +25,22 @@ x-server: &server
     PGHOST: ${PGHOST:-db}
     PGPORT: ${PGPORT:-5432}
     PGDATABASE: ${PGDATABASE:-pointer}
-    PGUSER: ${PGUSER:-pointer}
-    PGPASSWORD: ${PGPASSWORD:?set PGPASSWORD}
+    PGUSER: ${APP_PGUSER:-${PGUSER:-pointer}}
+    PGPASSWORD: ${APP_PGPASSWORD:-${PGPASSWORD:?set PGPASSWORD}}
     PGSSLMODE: ${PGSSLMODE:-disable}
   depends_on:
     migrate:
       condition: service_completed_successfully
+x-backup: &backup
+  image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+  volumes:
+    - ${BACKUP_DIR:?set BACKUP_DIR}:/backups
+    - ./backup.sh:/backup.sh:ro
+  # The image declares a volume here, which these services do not use.
+  tmpfs: [/var/lib/postgresql/data]
 services:
+  # PGUSER owns the database. The service and the backup have accounts of their
+  # own when APP_PGUSER and BACKUP_PGUSER are set.
   migrate:
     image: flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824
     command: migrate
@@ -40,6 +49,8 @@ services:
       FLYWAY_USER: ${PGUSER:-pointer}
       FLYWAY_PASSWORD: ${PGPASSWORD}
       FLYWAY_CONNECT_RETRIES: 10
+      # For afterMigrate.sql, which grants the rights of both accounts.
+      FLYWAY_INIT_SQL: SELECT set_config('pointer.app','${APP_PGUSER:-}',false),set_config('pointer.backup','${BACKUP_PGUSER:-}',false)
     volumes:
       - ../db/migrations:/flyway/sql:ro
   api:
@@ -74,7 +85,7 @@ services:
       start_period: 10s
   # Keep the target outside this host, for example on a mounted share.
   backup:
-    image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    <<: *backup
     restart: unless-stopped
     entrypoint: [/bin/sh, /backup.sh]
     command: [schedule]
@@ -82,19 +93,26 @@ services:
       PGHOST: ${PGHOST:-db}
       PGPORT: ${PGPORT:-5432}
       PGDATABASE: ${PGDATABASE:-pointer}
-      PGUSER: ${PGUSER:-pointer}
-      PGPASSWORD: ${PGPASSWORD}
+      PGUSER: ${BACKUP_PGUSER:-${PGUSER:-pointer}}
+      PGPASSWORD: ${BACKUP_PGPASSWORD:-${PGPASSWORD}}
       PGSSLMODE: ${PGSSLMODE:-disable}
       BACKUP_AT: ${BACKUP_AT:-02:30,14:30}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
-    volumes:
-      - ${BACKUP_DIR:?set BACKUP_DIR}:/backups
-      - ./backup.sh:/backup.sh:ro
-    # The image declares a volume here, which this service does not use.
-    tmpfs: [/var/lib/postgresql/data]
     depends_on:
       migrate:
         condition: service_completed_successfully
+  # Runs on demand only, since it needs the owner of the database.
+  restore:
+    <<: *backup
+    profiles: [restore]
+    entrypoint: [/bin/sh, /backup.sh, restore]
+    environment:
+      PGHOST: ${PGHOST:-db}
+      PGPORT: ${PGPORT:-5432}
+      PGDATABASE: ${PGDATABASE:-pointer}
+      PGUSER: ${PGUSER:-pointer}
+      PGPASSWORD: ${PGPASSWORD}
+      PGSSLMODE: ${PGSSLMODE:-disable}
   worker:
     <<: *server
     profiles: [split]

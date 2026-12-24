@@ -152,12 +152,12 @@ func TestDecisions(t *testing.T) {
 	resend, skip := c.waiting("one", "C1", "pending", -time.Hour), c.waiting("two", "C1", "sending", 0)
 	c.exec("INSERT INTO backup_run(file) VALUES('x.dump')")
 	// The sessions stay for this test.
-	c.exec("CREATE TABLE kept AS SELECT * FROM web_session")
+	kept := testapi.Value[string](c.api, "SELECT jsonb_agg(w)::text FROM web_session w")
 	c.exec("UPDATE installation SET database='another'")
 	if err := recovery.Guard(c.Context(), c.api.DB); err != nil {
 		t.Fatal(err)
 	}
-	c.exec("INSERT INTO web_session SELECT * FROM kept")
+	c.exec("INSERT INTO web_session SELECT * FROM jsonb_populate_recordset(NULL::web_session,$1::text::jsonb)", kept)
 
 	list := c.api.Root.Do("GET", "recovery/deliveries", nil, 200)["items"].([]any)
 	if len(list) != 2 || testapi.Get(list[0], "id") != fmt.Sprint(skip) {

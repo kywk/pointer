@@ -14,7 +14,8 @@ import (
 
 // New copies the database named by TEST_TEMPLATE on the server that the usual
 // PG variables select. Without that variable the test is skipped. The
-// acceptance script always sets it.
+// acceptance script always sets it. With APP_PGUSER the test has only the rights
+// of the service, and the usual variables name who creates the copy.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	template := os.Getenv("TEST_TEMPLATE")
@@ -30,7 +31,14 @@ func New(t *testing.T) *pgxpool.Pool {
 	if _, err = admin.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE "+pgx.Identifier{template}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
-	db, err := pgxpool.New(ctx, "dbname="+name)
+	config, err := pgxpool.ParseConfig("dbname=" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user := os.Getenv("APP_PGUSER"); user != "" {
+		config.ConnConfig.User, config.ConnConfig.Password = user, os.Getenv("APP_PGPASSWORD")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}
