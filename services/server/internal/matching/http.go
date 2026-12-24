@@ -72,7 +72,7 @@ func assessment(c *identity.Call) (any, error) {
    FROM assessment h WHERE h.component_id=a.component_id AND h.vulnerability_id=a.vulnerability_id),
  'reviews',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',w.id,'conclusion',w.conclusion,'rationale',w.rationale,'reviewedBy',w.reviewed_by,
    'reviewedAt',w.reviewed_at,'applies',w.basis=a.basis) ORDER BY w.id DESC),'[]')
-   FROM assessment_review w WHERE w.vulnerability_id=a.vulnerability_id AND w.service_id=b.service_id AND w.identity=c.identity)),a.component_id`+
+   FROM assessment_review w WHERE w.vulnerability_id IN (SELECT a.vulnerability_id UNION ALL SELECT id FROM vulnerability WHERE merged_into=a.vulnerability_id) AND w.service_id=b.service_id AND w.identity=c.identity)),a.component_id`+
 		assessmentTables+"WHERE a.id=$2 AND b.service_id IN (SELECT id FROM visible_services($1))", c.AccountID, c.ID()).Scan(&item, &component)
 	if err != nil {
 		return nil, err

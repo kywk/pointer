@@ -18,11 +18,12 @@ import (
 // shop is a service whose only build contains ledger 1.4.
 type shop struct {
 	*testing.T
-	api *testapi.Server
+	api   *testapi.Server
+	owner *testapi.Client
 }
 
 func open(t *testing.T, product bool) shop {
-	api := testapi.New(t, testdb.New(t), func(m *http.ServeMux, auth *identity.Server) { inventory.Register(m, auth, 1<<20) })
+	api := testapi.New(t, testdb.New(t), func(m *http.ServeMux, auth *identity.Server) { inventory.Register(m, auth, 1<<20) }, matching.Register)
 	team := api.Root.Create("teams", map[string]any{"name": "付款組"})
 	owner := api.Member("owner", team, "team_owner")
 	project := owner.Create("projects", map[string]any{"name": "商城", "teamId": team})
@@ -31,7 +32,7 @@ func open(t *testing.T, product bool) shop {
 	if product {
 		testdb.Exec(t, api.DB, "UPDATE component_occurrence SET package_key=NULL,product_key='cpe/example/ledger' WHERE name LIKE '%ledger'")
 	}
-	return shop{t, api}
+	return shop{t, api, owner}
 }
 
 func (s shop) receive(kind, raw string) {
@@ -140,6 +141,10 @@ func TestReviewOutlivesMerge(t *testing.T) {
 	s.want("CVE-2026-0001 not_affected reviewed, alerts 0")
 	if key := testapi.Value[string](s.api, "SELECT v.key FROM assessment_review w JOIN vulnerability v ON v.id=w.vulnerability_id"); key != ghsa {
 		t.Errorf("the review now names %s", key)
+	}
+	id := testapi.Value[int64](s.api, "SELECT id FROM assessment WHERE superseded_at IS NULL AND vulnerability_id IS NOT NULL")
+	if shown := s.owner.Do("GET", fmt.Sprintf("assessments/%d", id), nil, 200); testapi.Get(shown, "reviews.0.applies") != "true" {
+		t.Errorf("the page hides the review: %v", shown["reviews"])
 	}
 	if opened := testapi.Value[int](s.api, "SELECT count(*) FROM notice"); opened != 1 {
 		t.Errorf("%d notices after the merges", opened)
