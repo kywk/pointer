@@ -250,17 +250,25 @@ func TestStalledSourceTimesOut(t *testing.T) {
 	old := fetchIdle
 	fetchIdle = 200 * time.Millisecond
 	t.Cleanup(func() { fetchIdle = old })
-	for kind, part := range map[string]string{"kev": `{"count":`, "cve": `[{"fetchTime":"2026-12-20T00:00:00Z",`, "osv": "2026-12-20T00:00:00Z,T-1\n2026-1"} {
-		id := c.add(t, kind, s.url()+"/"+kind)
-		testdb.Exec(t, c.db, `UPDATE source SET position='{"through":"2026-12-19T00:00:00Z"}' WHERE id=$1`, id)
-		s.set("/"+kind, "stall "+part)
-		s.set("/osv/modified_id.csv", "stall "+part)
-		began := time.Now()
-		want(t, c.sync(t, id), "failed 0/0/0/0 timeout")
-		if spent := time.Since(began); spent > 5*time.Second {
-			t.Errorf("%s took %s", kind, spent)
-		}
+	for _, tc := range []struct{ kind, path, part string }{
+		{"kev", "/kev", `{"count":`},
+		{"cve", "/cve", `[{"fetchTime":"2026-12-20T00:00:00Z",`},
+		{"osv", "/osv/modified_id.csv", "2026-12-20T00:00:00Z,T-1\n2026-1"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			id := c.add(t, tc.kind, s.url()+"/"+tc.kind)
+			testdb.Exec(t, c.db, `UPDATE source SET position='{"through":"2026-12-19T00:00:00Z"}' WHERE id=$1`, id)
+			s.set(tc.path, "stall "+tc.part)
+			began := time.Now()
+			want(t, c.sync(t, id), "failed 0/0/0/0 timeout")
+			if spent := time.Since(began); spent > 5*time.Second {
+				t.Errorf("%s took %s", tc.kind, spent)
+			}
+		})
 	}
+}
+
+func TestDownloadTimeBounds(t *testing.T) {
 	if small, large := fetchTime(recordLimit), fetchTime(archiveLimit); small > 5*time.Minute || large > 3*time.Hour {
 		t.Errorf("downloads may take %s and %s", small, large)
 	}
