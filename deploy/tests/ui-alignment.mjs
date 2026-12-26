@@ -82,9 +82,9 @@ async function exercise(browser, width, height) {
   await page.goto(origin)
   await link('使用企業帳號登入').waitFor()
   await page.locator('.poster img').evaluate(img => img.decode())
-  assert.equal(await page.getByLabel('帳號', { exact: true }).evaluate(el => el.offsetHeight), 48)
-  await check('login')
   const name = page.getByLabel('帳號', { exact: true })
+  assert.equal(await name.evaluate(el => el.offsetHeight), 48)
+  await check('login')
   for (const user of ['invalid', 'demo']) {
     await name.fill(user)
     await page.getByLabel('密碼').fill('fixture')
@@ -107,12 +107,17 @@ async function exercise(browser, width, height) {
   await page.keyboard.press('Tab')
   assert.ok(await link('登入安全').evaluate(el => el === document.activeElement))
   await check('menu')
-  await page.keyboard.press('Escape')
-  assert.ok(await menu.evaluate(el => el === document.activeElement))
-  await menu.click()
-  await page.locator('h1').click({ position: { x: 4, y: 8 } })
+  if (width === 1024) await page.setViewportSize({ width: 1280, height })
+  else await page.keyboard.press('Escape')
   await link('登入安全').waitFor({ state: 'hidden' })
   assert.ok(await menu.evaluate(el => el === document.activeElement))
+  if (width === 1024) await page.setViewportSize({ width, height })
+  if (width === 1440 || width === 390) {
+    await menu.click()
+    await page.locator('h1').click({ position: { x: 4, y: 8 } })
+    await link('登入安全').waitFor({ state: 'hidden' })
+    assert.ok(await menu.evaluate(el => el === document.activeElement))
+  }
   if (width < 1120) {
     await primary.click()
     await check('nav')

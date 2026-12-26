@@ -32,16 +32,20 @@ function outside(event: Event) {
 }
 const wide = matchMedia('(min-width: 1120px)')
 function close() { open.value = undefined }
+function closeOnResize() {
+  if (open.value === 'account' && account.value?.parentElement?.contains(document.activeElement)) dismiss()
+  else close()
+}
 watch(() => route.fullPath, close)
 onMounted(() => {
   document.addEventListener('click', outside, true)
   document.addEventListener('focusin', outside)
-  wide.addEventListener('change', close)
+  wide.addEventListener('change', closeOnResize)
 })
 onUnmounted(() => {
   document.removeEventListener('click', outside, true)
   document.removeEventListener('focusin', outside)
-  wide.removeEventListener('change', close)
+  wide.removeEventListener('change', closeOnResize)
 })
 </script>
 
