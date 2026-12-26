@@ -34,6 +34,7 @@ async function exercise(browser, width, height) {
   let signedIn = false
   let roles = ['system_admin']
   let acknowledged = false
+  let failSearch = true
   await page.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -59,8 +60,15 @@ async function exercise(browser, width, height) {
         teams: [{ team: { id: 1, name: '範例團隊' }, unfinished: 0, immediate: 0, waiting: 0, accepted: 0, before: 0 }],
       } : overview)
       case 'notifications/status': return reply({ unread: 3, popups: 0 })
+      case 'articles': case 'documents': case 'vulnerabilities':
+      case 'components': case 'deliveries': case 'assessments':
       case 'sources': case 'digests': case 'alerts/1/activities': return reply(list())
-      case 'alerts': return reply(list(url.searchParams.get('q') ? alerts.slice(0, 1) : alerts))
+      case 'alerts':
+        if (url.searchParams.get('q') && failSearch) {
+          failSearch = false
+          return reply({ message: '查詢暫時失敗。' }, 503)
+        }
+        return reply(list(url.searchParams.get('q') ? alerts.slice(0, 1) : alerts))
       case 'alerts/1': return reply({ ...alerts[0], actions: acknowledged ? ['start'] : ['acknowledge'],
         state: acknowledged ? 'acknowledged' : 'open', version: 1, requests: [], blockers: [{ code: 'still_affected' }], conflicts: [] })
       case 'alerts/1/actions': acknowledged = request.postDataJSON().action === 'acknowledge'; return reply({})
@@ -127,10 +135,25 @@ async function exercise(browser, width, height) {
   }
   await link('告警與處理').click()
   await page.getByText('共 3 筆告警').waitFor()
+  if (width <= 640) {
+    const timing = await page.getByLabel('處理時機').boundingBox()
+    const kind = await page.getByLabel('類型').boundingBox()
+    assert.equal(timing.y, kind.y)
+    assert.ok((await button('篩選').boundingBox()).width >= timing.width + kind.width)
+  }
   await check('alerts')
   await page.getByLabel('漏洞編號').fill(alerts[0].vulnerability.key)
   await button('篩選').click()
+  await page.getByText('查詢暫時失敗。').waitFor()
+  assert.equal(await page.locator('article.record').count(), 0)
+  await button('重試查詢').click()
   await page.getByText('共 1 筆告警').waitFor()
+  await link('清除條件').click()
+  await page.getByText('共 3 筆告警').waitFor()
+  assert.equal(await page.getByLabel('漏洞編號').inputValue(), '')
+  await page.goBack()
+  await page.getByText('共 1 筆告警').waitFor()
+  assert.equal(await page.getByLabel('漏洞編號').inputValue(), alerts[0].vulnerability.key)
   await page.locator('article.record a').click()
   await button('接手').waitFor()
   assert.equal(await link('告警').getAttribute('aria-current'), 'true')
@@ -139,6 +162,20 @@ async function exercise(browser, width, height) {
   await button('開始處理').waitFor()
   await link('Pointer').click()
   await page.locator('h1').getByText('總覽').waitFor()
+  if (width === 1440 || width === 390) {
+    for (const [path, unit] of [
+      ['news', '篇'], ['vulnerabilities', '個漏洞'], ['kev', '個漏洞'],
+      ['intelligence', '筆情資'], ['components', '個元件'], ['deliveries', '筆派送'],
+      ['assessments?service=7&verdict=suspected', '筆判定'],
+    ]) {
+      await page.goto(origin + '/' + path)
+      await page.getByText('共 0 ' + unit, { exact: true }).waitFor()
+      await check(path.split('?')[0])
+    }
+    await link('清除條件').click()
+    await page.waitForURL(origin + '/assessments?service=7')
+    await page.getByText('只顯示指定的服務。').waitFor()
+  }
   if (width === 1440) {
     await page.goto(origin + '/retention')
     await button('儲存').click()

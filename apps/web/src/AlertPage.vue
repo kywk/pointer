@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ListStatus from './ListStatus.vue'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { urgencies } from './assessment'
@@ -8,7 +9,7 @@ import { kinds, standings, states, type AlertItem } from './alert'
 
 const route = useRoute()
 const router = useRouter()
-const { page, items, busy, error, load, more } = usePaged<AlertItem>('alerts')
+const { page, items, busy, load, more, status } = usePaged<AlertItem>('alerts')
 const read = (name: string) => String(route.query[name] ?? '')
 const query = shallowRef('')
 const state = shallowRef('')
@@ -38,12 +39,11 @@ function search() {
 
 <template>
   <h1>告警與處理</h1>
-  <p v-if="error" role="alert">{{ error }}</p>
   <section>
     <search>
       <form class="row filters" @submit.prevent="search">
-        <label>漏洞編號<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
-        <label>處理狀態<select v-model="state"><option value="active">未結案</option><option value="all">全部</option>
+        <label class="full">漏洞編號<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
+        <label class="full">處理狀態<select v-model="state"><option value="active">未結案</option><option value="all">全部</option>
           <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option></select></label>
         <label>處理時機<select v-model="urgency"><option value="">全部</option>
           <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
@@ -55,9 +55,11 @@ function search() {
       </form>
     </search>
     <p v-if="route.query.service" class="muted">只顯示指定的服務。<RouterLink to="/alerts">查看全部</RouterLink></p>
-    <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆告警</p>
+    <ListStatus v-bind="status" unit="筆告警">
+      <RouterLink v-if="filtered" to="/alerts">清除條件</RouterLink>
+    </ListStatus>
     <template v-if="page && !page.total">
-      <p v-if="filtered">沒有符合篩選條件的告警。<RouterLink to="/alerts">清除條件</RouterLink></p>
+      <p v-if="filtered">沒有符合篩選條件的告警。</p>
       <p v-else>{{ read('state') === 'all' ? '目前沒有任何告警。' : '目前沒有未結案的告警。' }}尚未匯入清冊的服務，風險尚未評估。</p>
     </template>
     <article v-for="a in items" :key="a.id" class="record">
@@ -78,5 +80,9 @@ function search() {
 </template>
 
 <style scoped>
-.filters .check { flex: 0 0 auto; padding-block: .6rem; }
+@media (max-width: 640px) {
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters .full, .filters button { grid-column: 1 / -1; }
+  .filters button { min-height: 40px; }
+}
 </style>

@@ -1,5 +1,16 @@
-export const time = (value?: string | null) => value ? new Date(value).toLocaleString('zh-TW', { hour12: false }) : '無紀錄'
-export const day = (value?: string | null) => value ? new Date(value).toLocaleDateString('zh-TW') : '未註明'
+const dateTime = new Intl.DateTimeFormat('zh-TW', {
+  year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false,
+})
+const dateOnly = new Intl.DateTimeFormat('zh-TW')
+
+function format(value: string, formatter: Intl.DateTimeFormat) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? date.toString() : formatter.format(date)
+}
+
+export const time = (value?: string | null) => value ? format(value, dateTime) : '無紀錄'
+export const day = (value?: string | null) => value ? format(value, dateOnly) : '未註明'
 
 export const documentKinds: Record<string, string> = { vulnerability: '漏洞公告', kev: '已遭利用', article: '新聞與文章' }
 export const sourceKinds: Record<string, string> = {

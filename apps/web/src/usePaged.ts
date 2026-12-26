@@ -1,4 +1,4 @@
-import { computed, shallowRef } from 'vue'
+import { computed, onScopeDispose, shallowRef } from 'vue'
 import { useSession, type Page } from './session'
 import { messageOf } from './useTask'
 
@@ -12,31 +12,56 @@ export function usePaged<T>(path: string, limit = 20) {
   const busy = shallowRef(false)
   const error = shallowRef('')
   const items = computed(() => page.value?.items ?? [])
-  let applied: Filters = {}
-  let latest = 0
+  const defaults = { limit: String(limit) }
+  let applied = new URLSearchParams(defaults).toString()
+  let failedCursor: string | undefined
+  let pending: AbortController | undefined
+  let disposed = false
+  onScopeDispose(() => {
+    disposed = true
+    pending?.abort()
+  })
 
   async function fetchPage(cursor?: string) {
-    const turn = ++latest
-    const params = new URLSearchParams({ limit: String(limit) })
-    for (const [name, value] of Object.entries(applied)) if (value) params.set(name, String(value))
+    if (disposed) return
+    pending?.abort()
+    pending = new AbortController()
+    const { signal } = pending
+    const params = new URLSearchParams(applied)
     if (cursor) params.set('cursor', cursor)
     busy.value = true
     error.value = ''
     try {
-      const next = await session.api<Page<T>>(path + '?' + params)
-      if (turn === latest) page.value = cursor ? { ...next, items: [...items.value, ...next.items] } : next
+      const next = await session.getPage<T>(path + '?' + params, signal)
+      if (!signal.aborted) page.value = cursor ? { ...next, items: [...items.value, ...next.items] } : next
     } catch (e) {
-      if (turn === latest) error.value = messageOf(e)
+      if (!signal.aborted) {
+        failedCursor = cursor
+        error.value = messageOf(e)
+      }
     } finally {
-      if (turn === latest) busy.value = false
+      if (!signal.aborted) {
+        pending = undefined
+        busy.value = false
+      }
     }
   }
-  function load(filters: Filters = applied) {
-    applied = { ...filters }
+  function load(filters?: Filters) {
+    if (filters) {
+      const params = new URLSearchParams(defaults)
+      for (const [name, value] of Object.entries(filters)) if (value) params.set(name, String(value))
+      const query = params.toString()
+      if (query !== applied) page.value = undefined
+      applied = query
+    }
     return fetchPage()
   }
   async function more() {
-    if (page.value?.nextCursor) await fetchPage(page.value.nextCursor)
+    if (!busy.value && page.value?.nextCursor) await fetchPage(page.value.nextCursor)
   }
-  return { page, items, busy, error, load, more }
+  function retry() {
+    if (error.value) return fetchPage(failedCursor)
+  }
+  const status = computed(() => ({ page: page.value, busy: busy.value, error: error.value, onRetry: retry }))
+  return { page, items, busy, error, load, more, retry, status }
 }

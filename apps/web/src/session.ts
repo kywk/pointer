@@ -33,10 +33,12 @@ export const useSession = defineStore('session', () => {
   const admits = (page?: Admin) => !page || admin.value || page === 'any' && security.value
   const owners = computed(() => user.value?.memberships.filter(m => m.role === 'team_owner').map(m => m.teamId) ?? [])
 
-  async function api<T>(path: string, method = 'GET', data?: unknown, token = user.value?.csrf, key?: string): Promise<T> {
+  async function request<T>(path: string, method: string, data?: unknown,
+    { token = user.value?.csrf, key, signal }: { token?: string; key?: string; signal?: AbortSignal } = {}): Promise<T> {
     const form = data instanceof FormData
     // A bundle of public intelligence can take long on a slow network.
     const file = data instanceof Blob
+    const timeout = AbortSignal.timeout(file ? 30 * 60000 : form ? 60000 : 15000)
     const res = await fetch('/api/v1/' + path, {
       method,
       headers: {
@@ -45,13 +47,20 @@ export const useSession = defineStore('session', () => {
         ...(key ? { 'Idempotency-Key': key } : {}),
       },
       body: form || file ? data : data == null ? undefined : JSON.stringify(data),
-      signal: AbortSignal.timeout(file ? 30 * 60000 : form ? 60000 : 15000),
+      signal: signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, signal]) : timeout,
     })
     if (res.status === 401) user.value = undefined
     if (!res.headers.get('content-type')?.includes('application/json')) throw Error('暫時無法連線。')
     const result = await res.json()
     if (!res.ok) throw new Refusal(result.message, result.code)
     return result
+  }
+
+  function api<T>(path: string, method = 'GET', data?: unknown, token?: string, key?: string) {
+    return request<T>(path, method, data, { token, key })
+  }
+  function getPage<T>(path: string, signal: AbortSignal) {
+    return request<Page<T>>(path, 'GET', undefined, { signal })
   }
 
   async function list<T>(path: string): Promise<T[]> {
@@ -87,5 +96,5 @@ export const useSession = defineStore('session', () => {
     await api('sessions/current', 'DELETE')
     user.value = undefined
   }
-  return { user, notice, admin, security, admits, owners, refresh, logout, api, list, start, finished }
+  return { user, notice, admin, security, admits, owners, refresh, logout, api, getPage, list, start, finished }
 })

@@ -3,6 +3,7 @@ import { shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
+import ListStatus from './ListStatus.vue'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { channels, deliveryStates, noticeKinds, problemOf, type Delivery } from './notification'
@@ -12,7 +13,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSession()
 const { run, busy: sending, error: failure } = useTask()
-const { page, items, busy, error, load, more } = usePaged<Delivery>('deliveries')
+const { page, items, busy, load, more, status } = usePaged<Delivery>('deliveries')
 const state = shallowRef('')
 const channel = shallowRef('')
 const opened = shallowRef<number>()
@@ -39,7 +40,7 @@ function retry(d: Delivery) {
 
 <template>
   <h1>派送紀錄</h1>
-  <p v-if="error || failure" role="alert">{{ error || failure }}</p>
+  <p v-if="failure" role="alert">{{ failure }}</p>
   <section>
     <form class="row filters" @submit.prevent="search">
       <label>結果<select v-model="state"><option value="">全部</option><option value="problem">需要處理</option>
@@ -47,7 +48,7 @@ function retry(d: Delivery) {
       <label>管道<select v-model="channel"><option value="">全部</option><option v-for="(name, value) in channels" :key="value" :value="value">{{ name }}</option></select></label>
       <button :disabled="busy">篩選</button>
     </form>
-    <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆派送</p>
+    <ListStatus v-bind="status" unit="筆派送" />
     <article v-for="d in items" :key="d.id" class="record">
       <div class="row spread">
         <strong>{{ channels[d.channel] }} · {{ d.target }}</strong>

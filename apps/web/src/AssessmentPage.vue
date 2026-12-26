@@ -2,6 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
+import ListStatus from './ListStatus.vue'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { categories } from './inventory'
@@ -11,7 +12,7 @@ import BatchReview from './BatchReview.vue'
 const route = useRoute()
 const router = useRouter()
 const session = useSession()
-const { page, items, busy, error, load, more } = usePaged<Assessment>('assessments')
+const { page, items, busy, load, more, status } = usePaged<Assessment>('assessments')
 const read = (name: string) => String(route.query[name] ?? '')
 const query = shallowRef('')
 const verdict = shallowRef('')
@@ -35,7 +36,6 @@ function search() {
 
 <template>
   <h1>風險判定</h1>
-  <p v-if="error" role="alert">{{ error }}</p>
   <section>
     <search>
       <form class="row filters" @submit.prevent="search">
@@ -48,7 +48,9 @@ function search() {
       </form>
     </search>
     <p v-if="route.query.service || route.query.sbom" class="muted">只顯示指定的{{ route.query.sbom ? '清冊' : '服務' }}。<RouterLink to="/assessments">查看全部</RouterLink></p>
-    <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆判定</p>
+    <ListStatus v-bind="status" unit="筆判定">
+      <RouterLink v-if="route.query.q || route.query.verdict || route.query.urgency" :to="{ query: { service: route.query.service, sbom: route.query.sbom } }">清除條件</RouterLink>
+    </ListStatus>
     <p v-if="page && !page.total">目前沒有符合的判定。尚未匯入清冊的服務，風險尚未評估。</p>
     <p v-if="reviewing && page?.total" class="muted">勾選相同情況的判定，可一次覆核。先以漏洞編號篩選較容易核對。</p>
     <BatchReview v-if="reviewing && selected.length" :ids="selected" @saved="selected = []; load()" />

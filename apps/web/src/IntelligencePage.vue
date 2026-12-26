@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ListStatus from './ListStatus.vue'
 import { usePaged } from './usePaged'
 import { day, documentKinds } from './labels'
 
@@ -10,7 +11,7 @@ type Document = {
 }
 const route = useRoute()
 const router = useRouter()
-const { page, items, busy, error, load, more } = usePaged<Document>('documents')
+const { page, items, busy, load, more, status } = usePaged<Document>('documents')
 const query = shallowRef('')
 const kind = shallowRef('')
 
@@ -27,7 +28,6 @@ function search() {
 
 <template>
   <h1>原始文件</h1>
-  <p v-if="error" role="alert">{{ error }}</p>
   <section>
     <search>
       <form class="row filters" @submit.prevent="search">
@@ -41,7 +41,7 @@ function search() {
     </search>
     <p class="muted">各來源的公告、已遭利用紀錄與報導原文，由新到舊。</p>
     <p v-if="route.query.vulnerability">僅列出 {{ route.query.vulnerability }} 的情資。<RouterLink to="/intelligence">顯示全部</RouterLink></p>
-    <p v-if="page" class="muted" role="status">共 {{ page.total }} 筆情資</p>
+    <ListStatus v-bind="status" unit="筆情資" />
     <p v-if="page && !page.total">{{ route.query.q || route.query.kind ? '找不到符合的情資。' : '尚未取得情資，請系統管理者啟用來源。' }}</p>
     <article v-for="item in items" :key="item.id" class="record">
       <RouterLink :to="'/intelligence/' + item.id"><strong>{{ item.title }}</strong></RouterLink>
