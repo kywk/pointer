@@ -498,6 +498,16 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
 加上 `LOAD=1` 會在功能驗收後，用同一組映像執行參考負載，另需約 50 分鐘、20 GB 磁碟與 11 個以上的處理器核心，例如 `LOAD=1 bash deploy/check.sh T14`。資料為 1,000 個服務、500 萬筆元件與 50 萬筆漏洞。50 人同時操作 30 分鐘，期間加入命中 1、100、1,000 個服務的公告，核對速度、命中的服務及首次派送。結果在 `evidence/load.json`。
 
 
+### 快速定位退化
+
+在隔離副本中先跑 [Vue 單元測試、建置與獨立 UI 回歸](../DESIGN.md#驗收與聯動)。這些檢查獨立於 `check.sh`。以下 Go 測量在 `services/server` 執行，使用獨立的 TMPDIR、GOPATH、GOCACHE，無須資料庫。
+
+```sh
+go test ./internal/intelligence -run '^TestIdentities$' -bench '^BenchmarkIdentities$' -benchmem -count=5 -cpu=1
+```
+
+三組測資分別為同一份公告提供 1、200、5,000 個相異 CVE。對照每次耗時及配置位元組，保留主機、工具鏈與負載條件。這項測量不含資料庫、網路、版本判定與派送。清冊和公告兩種比對範圍另由含資料庫的 `TestGatherScopesInventoryButNotAdvisory` 驗證，端到端時間仍依參考負載判定。
+
 ### 如何分辨連線等待與查詢耗時
 
 驗收用的 `tests/load/limits.yaml` 只在負載 API 開啟 `POINTER_LOAD_TIMING=1`。一般部署預設關閉。回應標頭 `Server-Timing` 的 `pool` 以毫秒表示取得 PostgreSQL 連線的時間，包含建立新連線的成本。查看 `load.json` 中的 `pool`、`slowestAcquisitions` 及 `slowestRequests`，再依 `at`（Unix 毫秒）對照資料庫活動。上游耗時包含取得連線、授權和回應處理，無法直接當作 SQL 執行時間。

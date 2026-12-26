@@ -38,7 +38,7 @@ Pointer 部署在企業內網。系統把公開情資帶入內網，再對照公
 
 ## 程式與模組
 
-前端採 Vue 3、TypeScript、Vite、Vue Router 與 Pinia。使用 PrimeVue 與共用樣式。原設計選用 Apache ECharts，目前以 Vue [ChartFrame](../../apps/web/src/ChartFrame.vue) 呈現趨勢與數值表，重建時須保留[圖表操作與表格檢視](../requirements/experience.md#版面與互動)。
+前端採 Vue 3、TypeScript、Vite、Vue Router 與 Pinia。使用 PrimeVue 與共用樣式。以 Vue [ChartFrame](../../apps/web/src/ChartFrame.vue) 呈現趨勢與數值表，重建時須保留[圖表操作與表格檢視](../requirements/experience.md#版面與互動)。
 
 ```text
 pointer/
@@ -47,6 +47,10 @@ pointer/
 │   ├── cmd/                  伺服器與獨立 pointer-cli 執行入口
 │   └── internal/
 │       ├── intelligence/     情資來源、蒐集與匯入
+│       ├── mirror/           連網端下載與建立離線鏡像
+│       ├── coordinate/       套件座標與版本範圍
+│       ├── overview/         依角色彙整首頁
+│       ├── watch/            關注清單與訂閱
 │       ├── inventory/        建置版本、SBOM 與相依關係
 │       ├── deployment/       部署證據與有效部署版本
 │       ├── matching/         元件及版本比對

@@ -15,6 +15,28 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 | 如何與既有前端、CD 及離線工具互通？ | [OpenAPI](../../contracts/openapi.yaml) 定義 HTTP 路徑與資料格式，[介面契約](../architecture/interfaces.md)補充操作語意與 CLI，部署參數見[手冊](../../deploy/README.md) |
 | 何時可發布？ | 同一候選版須通過[連網、隔離、負載及復原驗收 R01～R11](release.md)。模擬端點無法證明實機整合成功。 |
 
+## 重建順序與交付檢查
+
+以本頁和 [DESIGN.md](../../DESIGN.md) 為入口。下列路徑是瀏覽器網址，後端 HTTP 路徑與欄位以 OpenAPI 為準。歷史任務的截圖、計時和決策編號供追溯。
+
+1. **先建資料與授權。** 空庫以 [Flyway](../../db/migrations/) 依序升到 V22，保留 V19 空號。採 [Go 模組邊界](../architecture/overview.md#程式與模組)與[交易規則](../architecture/mechanisms.md)。準備兩隊、各隊成員、純系統管理者與資安管理者，逐種驗證可見範圍。
+2. **建立可離線閱讀的情報站。** 同源提供前端與 `/api/v1`，保留直接開啟詳情與重新整理。未登入先顯示登入表單。登入後讀取身分，只有獲授權者可開啟資料。先用沒有清冊、AI 停用與外網中斷的組合驗收。
+3. **接上判定、告警和通知。** 走完下方付款案例，再用 [MVP](mvp.md) 補驗風險接受、來源衝突與版本未知。分別測試匯入單份清冊與公告改版。前者只重評指定清冊，後者須重評所有相關有效清冊，包含需撤銷舊判定者。
+4. **復原與發布。** 以 [S01～S16](security-operations.md) 驗證失敗路徑，再按 [R01～R11](release.md) 記錄同一候選版的功能、容量與外部整合證據。只有本機合成測試時維持未驗證項目。
+
+### 網址與權限對照
+
+| 區域 | 清單與詳情 | 必須保留 |
+| --- | --- | --- |
+| 總覽與個人安全 | `/`、`/security` | 角色順序、未評估警示、MFA |
+| 威脅情報 | `/news`、`/daily[/數字]`、`/vulnerabilities`、`/kev`、`/vulnerabilities/:key`、`/watchlists[/數字]`、`/intelligence[/數字]`、`/sources`、`/imports` | 新聞與公告雙向追查、關注範圍、來源信任與離線匯入權限 |
+| 軟體資產 | `/services[/數字]`、`/projects/:id`、`/components[/數字]`、`/sboms/:id`、`/services/:id/{sboms,deployments,comparison}` | 專案歸屬、相依路徑、兩版比較及部署快照 |
+| 告警與處理 | `/alerts[/數字]`、`/assessments[/數字]` | 可分享篩選、判定證據、版本與歷程。告警依回傳的 `actions` 顯示可執行操作，送出時帶目前版本 |
+| 通知中心 | `/notifications[/數字]`、`/notification-policies` | 未讀屬於個人，收件設定按管理範圍限制 |
+| 系統管理 | `/accounts`、`/integrations`、`/notification-settings`、`/ai`、`/deliveries`、`/recovery`、`/retention`、`/audit` | 系統管理者可進入全部管理頁。僅具資安管理角色者可進入資料保存。無管理權限的深連結顯示原因與回總覽入口 |
+
+方括號代表可選路段，大括號擇一。未列出的網址回總覽。導覽只決定入口，API 仍須逐次檢查角色與服務授權。一般成員、協作團隊和管理者的資料範圍依 [MVP](mvp.md) 核對。
+
 ## 核心行為
 
 同版交付 Vue 3／TypeScript 網站、Go API 與背景工作、離線打包工具 `pointer-cli`。Docker Compose 可搭配隨附或既有 PostgreSQL，資料庫同時承擔搜尋、工作佇列與待送通知。
