@@ -201,24 +201,12 @@ type facts struct {
 func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts, error) {
 	f := &facts{components: map[int64]component{}, statements: map[int64][]statement{}, scores: map[int64][]score{},
 		kev: map[int64][]int64{}, reviews: map[scope]review{}, current: map[pair]current{}}
-	var p pair
-	var c component
-	err := each(ctx, tx, `WITH named AS MATERIALIZED (
-  SELECT DISTINCT l.vulnerability_id,a.package_key,a.name FROM document_vulnerability l`+trusted+`JOIN affected_package a ON a.revision_id=r.id WHERE l.vulnerability_id=ANY($1)
- ), found AS (
-  SELECT n.vulnerability_id,c.id FROM named n JOIN component_occurrence c ON c.package_key=n.package_key
-  UNION SELECT n.vulnerability_id,c.id FROM named n JOIN component_occurrence c ON c.product_key=n.package_key
-  UNION SELECT n.vulnerability_id,c.id FROM named n JOIN component_occurrence c ON lower(c.name)=n.name AND c.package_key IS NULL AND c.product_key IS NULL
-  UNION SELECT vulnerability_id,component_id FROM assessment WHERE vulnerability_id=ANY($1) AND superseded_at IS NULL
- ) SELECT f.vulnerability_id,c.id,c.revision_id,b.service_id,c.category,c.kind,c.name,c.identity,coalesce(c.package_key,''),coalesce(c.product_key,''),c.release,c.match_version
- FROM found f JOIN component_occurrence c ON c.id=f.id JOIN build b ON b.revision_id=c.revision_id
- JOIN service s ON s.id=b.service_id AND s.disabled_at IS NULL WHERE $2::bigint=0 OR c.revision_id=$2 ORDER BY f.vulnerability_id,c.id`, []any{ids, revision},
-		[]any{&p.vulnerability, &c.ID, &c.Revision, &c.Service, &c.Category, &c.Kind, &c.Name, &c.Identity, &c.Package, &c.Product, &c.Release, &c.Version},
-		func() { p.component = c.ID; f.pairs = append(f.pairs, p); f.components[c.ID] = c })
+	err := f.collectCandidates(ctx, tx, ids, revision)
 	if err != nil || len(f.pairs) == 0 {
 		return f, err
 	}
-	var keys, names []string
+	keys := make([]string, 0, 2*len(f.components))
+	var names []string
 	components := make([]int64, 0, len(f.components))
 	for id, c := range f.components {
 		components = append(components, id)
@@ -265,11 +253,40 @@ func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts
 	if err != nil {
 		return nil, err
 	}
+	var p pair
 	var old current
 	err = each(ctx, tx, `SELECT component_id,vulnerability_id,id,digest FROM assessment
  WHERE vulnerability_id=ANY($1) AND component_id=ANY($2) AND superseded_at IS NULL`, []any{ids, components},
 		[]any{&p.component, &p.vulnerability, &old.id, &old.digest}, func() { f.current[p] = old; old = current{} })
 	return f, err
+}
+
+func (f *facts) collectCandidates(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) error {
+	var p pair
+	var c component
+	// An inventory import only needs its own candidates. Restrict all branches
+	// before UNION deduplicates them, even for packages shared by many builds.
+	// Keep advisory jobs unfiltered so they can use the global package indexes.
+	args := []any{ids}
+	scopeSQL := ""
+	if revision != 0 {
+		scopeSQL = " AND revision_id=$2"
+		args = append(args, revision)
+	}
+	return each(ctx, tx, `WITH candidates AS NOT MATERIALIZED (
+  SELECT * FROM component_occurrence WHERE true`+scopeSQL+`
+ ), named AS MATERIALIZED (
+  SELECT DISTINCT l.vulnerability_id,a.package_key,a.name FROM document_vulnerability l`+trusted+`JOIN affected_package a ON a.revision_id=r.id WHERE l.vulnerability_id=ANY($1)
+ ), found AS (
+  SELECT n.vulnerability_id,c.id FROM named n JOIN candidates c ON c.package_key=n.package_key
+  UNION SELECT n.vulnerability_id,c.id FROM named n JOIN candidates c ON c.product_key=n.package_key
+  UNION SELECT n.vulnerability_id,c.id FROM named n JOIN candidates c ON lower(c.name)=n.name AND c.package_key IS NULL AND c.product_key IS NULL
+  UNION SELECT vulnerability_id,component_id FROM assessment WHERE vulnerability_id=ANY($1) AND superseded_at IS NULL`+scopeSQL+`
+ ) SELECT f.vulnerability_id,c.id,c.revision_id,b.service_id,c.category,c.kind,c.name,c.identity,coalesce(c.package_key,''),coalesce(c.product_key,''),c.release,c.match_version
+ FROM found f JOIN candidates c ON c.id=f.id JOIN build b ON b.revision_id=c.revision_id
+ JOIN service s ON s.id=b.service_id AND s.disabled_at IS NULL ORDER BY f.vulnerability_id,c.id`, args,
+		[]any{&p.vulnerability, &c.ID, &c.Revision, &c.Service, &c.Category, &c.Kind, &c.Name, &c.Identity, &c.Package, &c.Product, &c.Release, &c.Version},
+		func() { p.component = c.ID; f.pairs = append(f.pairs, p); f.components[c.ID] = c })
 }
 
 func each(ctx context.Context, tx pgx.Tx, query string, args, into []any, fn func()) error {

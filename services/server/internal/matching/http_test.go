@@ -331,3 +331,41 @@ func TestAssessmentRoutes(t *testing.T) {
 	testdb.Exec(t, c.api.DB, "UPDATE build SET retired_at=now(),retired_by=1,retirement_evidence='合成下架單'")
 	exempt("true")
 }
+
+func TestGatherScopesInventoryButNotAdvisory(t *testing.T) {
+	c := start(t)
+	c.build("1.4")
+	c.build("1.5")
+	published := c.publish(advisory{source: "vendor", trust: "A", spans: below("1.5"), base: 9})
+	c.current()
+	c.work()
+	id := testapi.Value[int64](c.api, "SELECT id FROM vulnerability WHERE key='CVE-2026-0001'")
+	revision := testapi.Value[int64](c.api, "SELECT revision_id FROM build WHERE name='b1.4'")
+	tx, err := c.api.DB.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context())
+	for _, rev := range []int64{revision, 0} {
+		want := 1
+		if rev == 0 {
+			want = 2
+		}
+		f, err := gather(t.Context(), tx, []int64{id}, rev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if statements := f.statements[id]; len(statements) != 1 || statements[0].Revision != published {
+			t.Fatalf("revision %d: statements %v", rev, statements)
+		}
+		if scores := f.scores[id]; len(scores) != 1 || scores[0].Revision != published || scores[0].Base != 9 {
+			t.Fatalf("revision %d: scores %v", rev, scores)
+		}
+		if len(f.pairs) != want || len(f.current) != want {
+			t.Fatalf("revision %d: pairs %v, current %v", rev, f.pairs, f.current)
+		}
+		if rev != 0 && f.components[f.pairs[0].component].Revision != rev {
+			t.Fatal("selected another inventory")
+		}
+	}
+}
