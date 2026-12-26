@@ -276,15 +276,18 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
   ON CONFLICT (alias) DO UPDATE SET vulnerability_id=excluded.vulnerability_id`, name, find(name))
 	}
 	for i, r := range records {
-		linked := []int64{}
-		for _, name := range append(slices.Clone(groups[i]), related[i]...) {
-			if id := find(name); !slices.Contains(linked, id) {
-				linked = append(linked, id)
-				// News relates to a vulnerability without being evidence for matching.
-				if r.Kind == "article" {
-					news[id] = true
-				} else {
-					touched[id] = true
+		// Aliases may now resolve to the same id. Keep the first occurrence.
+		linked := make([]int64, 0, len(groups[i])+len(related[i]))
+		seen := make(map[int64]bool, cap(linked))
+		target := touched
+		if r.Kind == "article" {
+			target = news
+		}
+		for _, names := range [][]string{groups[i], related[i]} {
+			for _, name := range names {
+				if id := find(name); !seen[id] {
+					seen[id], target[id] = true, true
+					linked = append(linked, id)
 				}
 			}
 		}
@@ -309,18 +312,33 @@ func link(ctx context.Context, tx pgx.Tx, records []record, documents []int64) (
 // identities separates names of one vulnerability from vulnerabilities that a
 // document merely covers, such as the CVEs behind a distribution advisory.
 func identities(r record) (same, related []string) {
-	var cves, others []string
+	// A single identifier needs neither classification nor deduplication.
+	if len(r.Names) == 1 && len(r.Upstream) == 0 && len(r.Mentions) == 0 {
+		if name := r.Names[0]; name != "" && len(name) <= 200 {
+			return []string{name}, nil
+		}
+		return nil, nil
+	}
+	var others []string
+	cves := make([]string, 0, len(r.Names))
+	seen := make(map[string]bool, len(r.Names)+len(r.Upstream)+len(r.Mentions))
 	for _, name := range r.Names {
-		switch {
-		case isCVE(name) && !slices.Contains(cves, name):
+		if name == "" || len(name) > 200 || seen[name] {
+			continue
+		}
+		seen[name] = true
+		if isCVE(name) {
 			cves = append(cves, name)
-		case !isCVE(name) && name != "" && len(name) <= 200 && !slices.Contains(others, name):
+		} else {
 			others = append(others, name)
 		}
 	}
-	for _, name := range append(slices.Clone(r.Upstream), r.Mentions...) {
-		if isCVE(name) && !slices.Contains(related, name) && !slices.Contains(cves, name) {
-			related = append(related, name)
+	for _, names := range [][]string{r.Upstream, r.Mentions} {
+		for _, name := range names {
+			if !seen[name] && isCVE(name) {
+				seen[name] = true
+				related = append(related, name)
+			}
 		}
 	}
 	switch {

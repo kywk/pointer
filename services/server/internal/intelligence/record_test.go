@@ -1,6 +1,7 @@
 package intelligence
 
 import (
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -168,16 +169,38 @@ func TestIdentities(t *testing.T) {
 		in            record
 		same, related string
 	}{
+		{record{Names: []string{"CVE-2026-0001"}}, "CVE-2026-0001", ""},
+		{record{Names: []string{"GHSA-1"}}, "GHSA-1", ""},
+		{record{Names: []string{""}}, "", ""},
+		{record{Names: []string{strings.Repeat("x", 201)}}, "", ""},
 		{record{Names: []string{"GHSA-1", "CVE-2026-0001"}}, "CVE-2026-0001 GHSA-1", ""},
 		{record{Names: []string{"GHSA-1", "PYSEC-1"}}, "GHSA-1 PYSEC-1", ""},
 		{record{Names: []string{"GHSA-1", "CVE-2026-0001", "CVE-2026-0002"}}, "", "CVE-2026-0001 CVE-2026-0002"},
 		{record{Names: []string{"DSA-1"}, Upstream: []string{"CVE-2026-0001"}}, "", "CVE-2026-0001"},
-		{record{Mentions: []string{"CVE-2026-0001"}}, "", "CVE-2026-0001"},
+		{record{Names: []string{"GHSA-1", "GHSA-1", "", strings.Repeat("x", 201), "CVE-2026-0001", "CVE-2026-0001"},
+			Upstream: []string{"CVE-2026-0003", "CVE-2026-0001"}, Mentions: []string{"CVE-2026-0003", "CVE-2026-0002", "other"}},
+			"CVE-2026-0001 GHSA-1", "CVE-2026-0003 CVE-2026-0002"},
+		{record{Mentions: []string{"CVE-2026-0001", "CVE-2026-0001"}}, "", "CVE-2026-0001"},
 		{record{}, "", ""},
 	} {
 		same, related := identities(c.in)
 		if strings.Join(same, " ") != c.same || strings.Join(related, " ") != c.related {
 			t.Errorf("%+v: %v %v", c.in, same, related)
 		}
+	}
+}
+
+func BenchmarkIdentities(b *testing.B) {
+	for _, n := range []int{1, 200, 5000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var r record
+			for i := range n {
+				r.Names = append(r.Names, fmt.Sprintf("CVE-2026-%04d", i))
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				identities(r)
+			}
+		})
 	}
 }
