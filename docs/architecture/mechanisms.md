@@ -72,6 +72,11 @@
 5. 還原後先隔離備份內待送項目，重查告警、收件範圍、可用回執及目前有效性。可證明未送且仍有效才補送。已送或失效者略過，無法確認者列入站內人工核對。核對決定留稽核紀錄。
 6. 依[安全與維運規格](../requirements/security-operations.md)檢查保存例外後才清理資料。有效部署、未結案及稽核保留所需的證據不可被例行清理移除。清除清冊前先鎖定服務，再查一次保留條件，避免與同時到達的部署回報或告警衝突。
 
+現有實作的擴充點
+
+- [工作佇列](../../services/server/internal/platform/queue.go)以 `platform.Enqueue` 排入、`platform.Lane` 登記處理函式、`job.Write` 核對租約後寫入。新增工作或通知種類時，同步檢查資料庫的 `job.kind`、`notification.kind` 限制。
+- [復原檢查](../../services/server/internal/recovery/recovery.go) `Guard` 完成後才可啟動背景派送。[送出前](../../services/server/internal/notification/send.go)以 `delivery_obstacle` 重查資格，`held` 項目只能由復原對帳流程處理。
+
 ## 6　觀測與失敗邊界
 
 服務、備份與遷移使用不同的資料庫帳號。服務帳號不能刪除稽核紀錄，逾期清理只能透過資料庫函式 `remove_audit_events`。

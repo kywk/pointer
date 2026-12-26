@@ -1,6 +1,6 @@
 # Pointer 第一版開發計畫
 
-Q01～Q54 與以下六個里程碑已確認。分批交付，初始狀態為 T01 可開工。從[交接文件](handoff.md)進入，依[任務分工表](tasks.md)更新進度。任務列出的前置項目表示相依關係。發布前仍須逐項通過[上線驗收表](requirements/release.md)。
+依[第一版規格](requirements/spec.md)分六批交付。下表為原始計畫 T01～T14，M6 追加的 T15 審查修正與目前進度見[任務表](tasks.md)。接續工作見[交接](handoff.md)。
 
 ## 第一版界線
 

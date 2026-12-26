@@ -2,7 +2,7 @@
 
 Pointer 部署在企業內網。系統把公開情資帶入內網，再對照公司的軟體清冊。即使外部網路或 AI 暫時無法使用，也能用已取得的情資判定影響、查看告警及處理修復。
 
-本文件記錄已確認的架構設計。下列目錄與執行模式是實作目標。業務規則與驗收情境見[第一版需求](../requirements/mvp.md)。
+本文件記錄已確認的架構設計。目錄列出主要模組，完整決策見 [ADR](../adr/)。業務規則與驗收情境見[第一版需求](../requirements/mvp.md)。
 
 可離線開啟[系統架構圖](pointer-system.html)。另見[四張業務流程圖](flows.md)、[核心機制與資料模型](mechanisms.md)、[API 與 CLI 介面契約](interfaces.md)。
 
@@ -38,7 +38,7 @@ Pointer 部署在企業內網。系統把公開情資帶入內網，再對照公
 
 ## 程式與模組
 
-前端採 Vue 3、TypeScript、Vite、Vue Router 與 Pinia。管理表單和表格使用 PrimeVue，圖表使用 Apache ECharts。
+前端採 Vue 3、TypeScript、Vite、Vue Router 與 Pinia。使用 PrimeVue 與共用樣式。原設計選用 Apache ECharts，目前以 Vue [ChartFrame](../../apps/web/src/ChartFrame.vue) 呈現趨勢與數值表，重建時須保留[圖表操作與表格檢視](../requirements/experience.md#版面與互動)。
 
 ```text
 pointer/
@@ -53,6 +53,11 @@ pointer/
 │       ├── alerts/           告警、修復與風險接受
 │       ├── notification/     收件人、通知派送及重試
 │       ├── ai/               公開情資的 AI 串接
+│       ├── exposure/         跨清冊比較與服務影響
+│       ├── bundle/           離線情資包格式與簽章
+│       ├── recovery/         還原與派送對帳
+│       ├── retention/        保存與清理
+│       ├── platform/         共用工作佇列與連線
 │       └── identity/         登入、角色與團隊權限
 ├── contracts/                前後端及整合 API 契約
 ├── db/migrations/            Flyway 資料庫變更
