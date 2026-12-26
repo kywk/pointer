@@ -27,7 +27,7 @@ export VERSION="pointer-$(basename "$w" | tr '.' '-' | tr '[:upper:]' '[:lower:]
 export TLS_DIR="$w/docker/tls" BACKUP_DIR="$w/docker" PGPASSWORD="$(openssl rand -hex 24)"
 export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8443
 mkdir "$TLS_DIR"
-rsync -rlt --exclude=.git --exclude=node_modules --exclude=dist --exclude=.env ./ "$w/src/"
+rsync -rlt --exclude=.git --exclude=/local/ --exclude=node_modules --exclude=dist --exclude=.env ./ "$w/src/"
 cd "$w/src"
 
 server_tests() {

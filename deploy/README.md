@@ -2,6 +2,88 @@
 
 使用本機 Docker Compose（實測 Engine 29.8.2、Compose 5.5.0），建置階段需能下載公開映像與 npm、Go 模組。兩個映像共用同一個不可重用的 VERSION。建置環境為 Go 1.27.5、Node 24.21.0。Vue 3.5 與 Vite 7 的實際版次以鎖檔為準。資料庫使用 PostgreSQL 17.12（Alpine 3.25）、Flyway 13.15.0。
 
+## 手動發布與本機 CI
+
+**目前尚不可正式發布。** 先依[上線驗收表](../docs/requirements/release.md)取得同一候選版的通過證據與核准。以下入口使用 Python 3.9+、本機 Docker Compose 與既有 YAML，不會排程或自動發布。
+
+### 免容器檢查
+
+在儲存庫根目錄執行。先將 `TMPDIR` 指向已確認的專屬工作區絕對路徑。需要 OpenSSL 與支援 `!reset` 的 Compose。測試建立短效合成憑證，自動清除，使用無效 Docker socket 解析四種組合，發布參數只交給替身。
+
+```bash
+bash -n deploy/check.sh && sh -n deploy/backup.sh && sh -n deploy/roles.sh &&
+  TMPDIR="${TMPDIR:?請先指定測試目錄}" python3 -B deploy/tests/release.py
+```
+
+完整驗收另見[重跑驗收](#重跑驗收)，會建置映像及啟動容器。
+
+### 設定與預檢
+
+依 [.env.example](.env.example) 由受管環境注入已匯出的變數。使用乾淨的 shell，勿開啟命令追蹤。腳本忽略 `.env` 與 `COMPOSE_*`，請先核對 Docker context 指向本機。專案名稱固定且獨占，升級沿用原名、資料庫及 Worker 拓撲。下例用外部資料庫、合併 Worker。
+
+- `VERSION` 使用唯一映像標籤，勿沿用範例值。`PUBLIC_ORIGIN` 填 HTTPS 來源，不帶路徑或尾斜線。OIDC 三欄一起填或全留空。
+- `MASTER_KEY` 為 32 個隨機位元組的標準 Base64，只在首次安裝產生，另行託管。明填 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGSSLMODE`。三組帳號與密碼各自不同，帳號用小寫英數、底線或連字號，以小寫字母或底線開頭。
+- 外部庫先[分帳](#分開資料庫帳號)，使用 DNS 名稱（保留 db 給內建庫）與 `verify-full`。先在隔離環境確認 Go、Flyway、備份與還原工具都信任簽發者，私有 CA 需另配信任鏈。內建庫改用 `bundled`，設定 db、5432、disable，另備 `PGDATA_DIR`。
+- `TLS_DIR` 放入 site.crt 與未加密的 site.key，限制私鑰讀權。`BACKUP_DIR` 使用專屬異機儲存。掛載目錄須先建立，使用互不包含、無符號連結的絕對路徑。
+
+```bash
+project=pointer
+options=(--project "$project" --database external)
+files=(-f deploy/compose.yaml)
+# 內建庫將上方 external 換成 bundled，並啟用下一行
+# files+=(-f deploy/postgres.yaml)
+# 分離 Worker 時再啟用下兩行
+# options+=(--split)
+# files+=(-f deploy/split.yaml)
+pointer_compose() {
+  docker compose --env-file /dev/null -p "$project" "${files[@]}" "$@"
+}
+python3 -B deploy/release.py check "${options[@]}"
+```
+
+預檢只讀設定、目錄與憑證配對，執行 `compose config --quiet`。不建置、不拉映像、不連服務、不寫入資料。憑證效期與主機名、實際權限、空間、選用參數、備份可還原性與映像身分仍需另驗。
+
+### 核准後操作
+
+1. 在建置端以相同設定執行 `pointer_compose build api web`，掃描並保存映像 ID、程式版次與對應遷移檔。部署端先載入已驗收的兩個映像與 Compose 固定摘要的相依映像，逐一比對。使用同一版原始碼。保留上一版映像、設定、主金鑰與遷移檔。
+2. 升級時先封鎖流量與外部寫入，依舊版設定停止 web、api 及分離的 worker。等排程備份結束，執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認成功、異機副本及校驗檔，停止 backup。核對[升級注意事項](#從-v15-升級到-v22)。首次安裝使用空庫。
+3. 切到核准版設定。從核准紀錄獨立填入 `APPROVED_VERSION`。腳本只比對標籤，授權與映像核對由操作人負責。執行下列命令，任一步失敗即停止，維持流量關閉。
+
+```bash
+python3 -B deploy/release.py apply "${options[@]}" --approved-version "${APPROVED_VERSION:?}" &&
+  pointer_compose ps -a &&
+  curl -fsS --max-time 10 "$PUBLIC_ORIGIN/health/ready" &&
+  curl -fsS --max-time 10 "$PUBLIC_ORIGIN/api/v1/status"
+```
+
+確認 migrate 成功退出、兩個端點回 200 與 ready、status 的 version 及網頁版本符合核准版。再核對登入、Worker 心跳、來源更新、備份紀錄與通知佇列，才恢復流量。Compose 等待上限 180 秒，逾時不代表遷移已停止。
+
+**失敗回復**　先用 `pointer_compose logs --tail 100 migrate api web backup` 查核，分離時另查 worker。確認遷移已停止，阻止新舊程序同時寫入。只有確認資料與舊版相容且遷移未變時，才可用舊版設定、映像與核准版號重新執行上述操作。其餘情況保留原庫，依[從備份還原](#從備份還原)用舊版檔案還原到新空庫、執行 migrate 與 recover，將該節啟動步驟換成上述 apply，核對待送通知與中斷後資料再切流。禁止直接降版 schema 或清除原資料目錄。
+
+## 部署改善待辦
+
+依[開發交接](../docs/handoff.md)安排優先順序，進度統一記在[上線驗收表](../docs/requirements/release.md#發布條件與證據)。同一候選版的 R01～R11 全數通過並取得核准後才能發布。
+
+**驗證界線**　本次發布入口僅驗過腳本語法、合成設定、Compose 靜態解析與命令替身。未建置映像、啟動容器或部署，未重跑 Go、資料庫、OpenAPI、瀏覽器、健康探針及下列實機驗收。舊版數據僅供比較。
+
+### P0　正式發布前完成
+
+| 風險 | 驗收條件 |
+| --- | --- |
+| **負載與派送延遲**　[T15](../docs/tasks.md#t15) 主機受干擾，列表與首頁 P95 分別為 3.177、4.613 秒，千服務首次派送耗時 70.1 秒。 | 依[參考負載](../docs/requirements/release.md#可重現的參考負載)，確認主機閒置率達 80% 後，以獨立壓測端模擬 50 人並行 30 分鐘。記錄錯誤並核對命中集合，列表與首頁 P95 分別 ≤ 2、3 秒，比對 ≤ 5 分鐘，首次實際派送 ≤ 60 秒。另追查千份清冊載入從 353 增至 1,437 秒的原因。 |
+| **映像弱點與帳號越權**　T14 的 36 項高風險、1 項重大尚未裁決。直接使用 Compose 可能沿用擁有者密碼。 | [重掃候選映像](#部署前掃描映像)，逐項修補並複驗或留下風險裁決。依[分帳設定](#分開資料庫帳號)驗證三組帳密各異，保留應用帳號修改稽核紀錄及備份帳號寫入業務資料遭拒的證據。 |
+| **升級停機與資料復原**　V15 鎖表及[後續重算](#從-v15-升級到-v22)可能超出維護窗，小量還原無法推估正式規模。 | 用正式規模副本量測 WAL、磁碟峰值與停機時間，確認容量及維護窗足夠，核對舊清冊重新匯入結果。由另一人依[還原流程](#從備份還原)將異機備份還原到空庫，核對主金鑰、資料、待送通知及重新登入，實測 RPO ≤ 24 小時、RTO ≤ 4 小時。 |
+| **實機整合**　模擬端點無法證明身分隔離、實際送達及資料外送範圍。 | 兩環境用同批映像從空機部署。連網端逐一驗證來源直連與代理、企業 OIDC、授權收件端及通知內容，對照 AI 停用、OpenAI 相容 API、Corgi 的判定與外送內容。隔離端斷網驗證完整及增量匯入、比對、通知與還原對帳。同版重驗 R03、R04、R09，逐項保存去識別化證據。 |
+
+### P1　判定與維運
+
+- **公告未涵蓋的版本**可能影響疑似清單。由產品負責人確認[列入與覆核規則](../docs/requirements/mvp.md#如何判定影響)，以合成案例核對[判定畫面](#查看風險判定)能區分版本未涵蓋、資料不足、明確排除與比對失敗。
+- **背景作業停擺**時，網站探針仍可能正常，備份排程查詢失敗也會略過該輪。為 Worker 心跳、來源延遲、通知佇列、異機備份距上次成功時間與磁碟餘量設定外部告警。演練停擺及主要通知管道失效，確認值班人員仍能收到告警並核對恢復時間。
+
+### P2　交付追溯
+
+Web 建置會更新套件，僅比對標籤可能誤用重建映像。將候選版、映像 ID、遷移檔及驗收結果列入同一份核准紀錄，抽查能逐一對回部署產物。若將[免容器檢查](#免容器檢查)納入合併條件，驗證失敗時會阻擋合併，通過後仍須[人工核准發布](#核准後操作)。
+
 ## 在空白環境啟動
 
 以下從儲存庫根目錄執行，使用全新專屬目錄與自簽測試憑證。正式內網須改用企業簽發的 TLS 憑證、受管密鑰及固定資料路徑，設定對應的 BIND_ADDRESS 和防火牆。請勿把密鑰或實際設定檔放進儲存庫。
