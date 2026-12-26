@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SuccessNotice from './SuccessNotice.vue'
 import { onMounted, shallowRef } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -65,7 +66,7 @@ function reset(account: RecordAccount) {
     @close="editing = undefined" @saved="run(load)" @reset="editing && reset(editing)" />
   <section>
     <div class="row spread"><h2>帳號清單</h2><button @click="editing = null">新增帳號</button></div>
-    <p v-if="notice">{{ notice }}</p>
+    <SuccessNotice v-model="notice" />
     <DataTable :value="accounts" data-key="id">
       <Column header="帳號"><template #body="{data}">{{ data.name }} <small>#{{ data.id }}</small><div v-if="data.email" class="muted">{{ data.email }}</div></template></Column>
       <Column header="登入"><template #body="{data}">{{ !data.enabled ? '停用' : data.oidc ? 'OIDC' : data.totpEnrolled ? '本機 + TOTP' : '本機' }}<div v-if="data.locked">登入已鎖定</div></template></Column>

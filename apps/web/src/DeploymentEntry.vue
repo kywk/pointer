@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SuccessNotice from './SuccessNotice.vue'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
@@ -62,7 +63,7 @@ onMounted(async () => {
   <section>
     <h2 id="entry">手動登錄部署</h2>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <SuccessNotice v-model="notice" />
     <form aria-labelledby="entry" @submit.prevent="send" @input="changed">
       <label>環境<input v-model.trim="environment" list="environments" maxlength="160" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required /></label>
       <datalist id="environments"><option v-for="name in environments" :key="name" :value="name" /></datalist>

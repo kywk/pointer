@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SuccessNotice from './SuccessNotice.vue'
 import { shallowRef, useTemplateRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
@@ -10,13 +11,15 @@ const session = useSession()
 const { run, busy, error } = useTask()
 const form = useTemplateRef('form')
 const notice = shallowRef('')
+const progress = shallowRef('')
 const historical = shallowRef(false)
 // The same key is reused until an answer arrives, so a retry cannot import twice.
 let key = crypto.randomUUID()
 
 function send() {
   run(async () => {
-    notice.value = '上傳並檢查中…'
+    notice.value = ''
+    progress.value = '上傳並檢查中…'
     const data = new FormData(form.value!)
     data.set('historical', String(historical.value))
     for (const name of ['imageDigest', 'retirementEvidence']) if (!data.get(name)) data.delete(name)
@@ -24,11 +27,13 @@ function send() {
       const { jobId } = await session.start('services/' + serviceId + '/sboms', key, data)
       key = crypto.randomUUID()
       const job = await session.finished(jobId)
+      progress.value = ''
       notice.value = job.state === 'succeeded' ? '匯入完成。' : ''
       if (job.state !== 'succeeded') throw Error('匯入失敗，' + reasonOf(job.errorCode) + '。原有清冊不受影響。')
       form.value?.reset()
       historical.value = false
     } catch (e) {
+      progress.value = ''
       notice.value = ''
       throw e
     } finally {
@@ -46,7 +51,8 @@ function changed() {
   <section>
     <h2 id="upload">匯入 CycloneDX 清冊</h2>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="progress" role="status">{{ progress }}</p>
+    <SuccessNotice v-model="notice" />
     <form ref="form" aria-labelledby="upload" @submit.prevent="send" @input="changed">
       <label>清冊檔案（JSON 1.6 或 1.7）<input name="file" type="file" accept=".json,application/json" required /></label>
       <label>建置識別碼<input name="buildId" maxlength="160" autocorrect="off" spellcheck="false" required /></label>

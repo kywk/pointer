@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SuccessNotice from './SuccessNotice.vue'
 import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
@@ -35,7 +36,7 @@ function save() {
 <template>
   <h1>AI 助理</h1>
   <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="notice" role="status">{{ notice }}</p>
+  <SuccessNotice v-model="notice" />
   <section v-if="saved">
     <form aria-label="AI 供應端" @submit.prevent="save">
       <p class="muted">AI 只收到公開公告與新聞的文字，用於翻譯、摘要與分類。公司的清冊、服務、版本及告警不會送出。比對、告警與通知不使用 AI，停用或中斷都不受影響。</p>

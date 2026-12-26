@@ -30,16 +30,9 @@ function signOut() {
 
 <template>
   <a class="skip" href="#content" @click.prevent="main?.focus()">跳到主內容</a>
-  <header>
-    <div class="brand"><strong>Pointer</strong> 資安前線情報站</div>
-    <div v-if="session.user" class="row">{{ session.user.name }}
-      <RouterLink to="/security">登入安全</RouterLink>
-      <button class="quiet" @click="signOut">登出</button>
-    </div>
-  </header>
-  <SiteNavigation v-if="session.user" :key="'nav' + session.user.id" />
+  <SiteNavigation @sign-out="signOut" v-if="session.user" :key="'nav' + session.user.id" />
   <p class="announcer" aria-live="polite">{{ announced }}</p>
-  <main id="content" ref="main" tabindex="-1">
+  <main :class="{ guest: !session.user }" id="content" ref="main" tabindex="-1">
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="ready">
       <StaleNotice v-if="session.user" :key="'stale' + session.user.id" />
@@ -52,7 +45,7 @@ function signOut() {
 </template>
 
 <style scoped>
-.skip { position: absolute; top: -10rem; left: .5rem; z-index: 1; padding: .6rem .95rem; background: white; border-radius: .4rem; }
+.skip { position: absolute; top: -10rem; left: .5rem; z-index: 10; padding: .6rem .95rem; background: white; border-radius: .4rem; }
 .skip:focus { top: .5rem; }
 .announcer { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

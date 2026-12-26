@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import UiIcon from './UiIcon.vue'
 import { Refusal, useSession } from './session'
 import { useTask } from './useTask'
 
@@ -9,6 +10,7 @@ const options = shallowRef<{ csrf: string; oidc: boolean }>()
 const name = shallowRef('')
 const password = shallowRef('')
 const code = shallowRef('')
+const verification = useTemplateRef('verification')
 const challenge = shallowRef(false)
 // The server forgets a verified password after three minutes.
 const patience = 180000
@@ -37,6 +39,8 @@ function login() {
       )
       if (result.mfaRequired) {
         challenge.value = true
+        await nextTick()
+        verification.value?.focus()
         deadline = Date.now() + patience
         timer = setTimeout(expire, patience)
       } else await session.refresh()
@@ -52,28 +56,61 @@ function login() {
 </script>
 
 <template>
-  <section class="login">
-    <h1>{{ challenge ? '兩步驟驗證' : '登入情報站' }}</h1>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="session.notice" role="status">{{ session.notice }}</p>
-    <form v-if="options" @submit.prevent="login">
-      <template v-if="challenge">
-        <label>驗證器的六位數代碼<input v-model="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required autofocus /></label>
-      </template>
-      <template v-else>
-        <label>帳號<input v-model.trim="name" autocomplete="username" required /></label>
-        <label>密碼<input v-model="password" type="password" autocomplete="current-password" required /></label>
-      </template>
-      <button :disabled="busy">{{ challenge ? '驗證' : '登入' }}</button>
-      <button v-if="challenge" type="button" class="quiet" @click="run(prepare)">返回登入</button>
-      <a v-else-if="options.oidc" class="quiet" href="/api/v1/oidc/start">使用企業帳號登入</a>
-    </form>
-    <button v-else-if="!busy" @click="run(prepare)">重新連線</button>
-  </section>
+  <div class="login">
+    <div class="poster">
+      <img src="/brand/login-art.png" alt="" />
+      <strong>Pointer</strong>
+      <span>資安情報與軟體資產</span>
+    </div>
+    <div class="panel">
+      <h1>{{ challenge ? '兩步驟驗證' : '登入情報站' }}</h1>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-else-if="session.notice" role="status">{{ session.notice }}</p>
+      <form v-if="options" @submit.prevent="login">
+        <template v-if="challenge">
+          <label>驗證器的六位數代碼<input ref="verification" v-model="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required /></label>
+        </template>
+        <template v-else>
+          <label>帳號<span class="field"><UiIcon name="user" /><input v-model.trim="name" autocomplete="username" required /></span></label>
+          <label>密碼<span class="field"><UiIcon name="lock" /><input v-model="password" type="password" autocomplete="current-password" required /></span></label>
+        </template>
+        <button :disabled="busy">{{ challenge ? '驗證' : '登入' }}</button>
+        <button v-if="challenge" type="button" class="quiet" @click="run(prepare)">返回登入</button>
+        <a v-else-if="options.oidc" class="quiet" href="/api/v1/oidc/start"><UiIcon name="office" />使用企業帳號登入</a>
+      </form>
+      <button v-else-if="!busy" @click="run(prepare)">重新連線</button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.login { max-width: 25rem; margin: 9vh auto 2rem; padding: clamp(1.25rem, 4vw, 2.6rem); }
-.login h1 { margin-bottom: 1.6rem; }
-.login .quiet { text-align: center; }
+.login { display: grid; grid-template-columns: 55% 45%; min-height: calc(100svh - 56px); }
+.poster {
+  display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px;
+  background: linear-gradient(145deg, #fcf8f8, var(--color-brand-subtle)); color: var(--ink); font-size: 18px;
+}
+.poster img { width: 100%; max-width: 670px; height: min(50svh, 430px); object-fit: contain; mix-blend-mode: multiply; }
+.poster strong { font: bold 54px/1.1 Arial, sans-serif; letter-spacing: -2px; }
+.panel { width: min(400px, 100% - 48px); margin: auto; padding-block: 32px; }
+h1 { margin-bottom: 24px; font-size: 28px; }
+form { gap: 20px; }
+.login input, .login button, .login .quiet { min-height: 48px; font-size: 16px; }
+.field { display: block; position: relative; }
+.field svg { position: absolute; left: 14px; top: 14px; color: var(--color-text-secondary); }
+.field input { padding-left: 44px; }
+.quiet { display: flex; align-items: center; justify-content: center; gap: 8px; }
+@media (max-width: 800px) {
+  .login { grid-template-columns: 100%; grid-template-rows: auto 1fr; }
+  .poster { gap: 4px; font-size: 15px; }
+  .poster strong { font-size: 34px; }
+  .poster img { height: min(24svh, 220px); }
+}
+@media (max-height: 720px) and (max-width: 800px), (max-height: 480px) {
+  .login { display: block; }
+  .poster { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; }
+  .poster img { display: none; }
+  .poster strong { font-size: 24px; }
+  .panel { padding-block: 16px; }
+  form { gap: 12px; }
+}
 </style>

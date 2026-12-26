@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SuccessNotice from './SuccessNotice.vue'
 import { onMounted, reactive, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
@@ -12,6 +13,7 @@ const current = shallowRef<Retention>()
 const form = reactive<Limits>({ inventories: 0, articles: 0, digests: 0, alerts: 0, audit: 0, notifications: 0, runs: 0 })
 const sources = shallowRef<Retention['sources']>([])
 const notice = shallowRef('')
+const progress = shallowRef('')
 async function load() {
   const next = await session.api<Retention>('admin/retention')
   for (const { name } of limits) form[name] = next[name]
@@ -30,13 +32,16 @@ function save() {
 function clean() {
   if (!window.confirm('依已儲存的期限立即清理？清除後只能從備份取回。')) return
   run(async () => {
-    notice.value = '清理中…'
+    notice.value = ''
+    progress.value = '清理中…'
     try {
       const { jobId } = await session.start('admin/retention/runs', crypto.randomUUID())
       const job = await session.finished(jobId)
       if (job.state !== 'succeeded') throw Error('清理未完成，請查看伺服器日誌後重試。')
+      progress.value = ''
       notice.value = '清理完成。'
     } catch (e) {
+      progress.value = ''
       notice.value = ''
       throw e
     } finally {
@@ -49,7 +54,8 @@ function clean() {
 <template>
   <h1>資料保存</h1>
   <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="notice" role="status">{{ notice }}</p>
+  <p v-if="progress" role="status">{{ progress }}</p>
+  <SuccessNotice v-model="notice" />
   <section v-if="current" aria-labelledby="limits">
     <form @submit.prevent="save">
       <h2 id="limits">保存天數</h2>

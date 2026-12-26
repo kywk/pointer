@@ -4,13 +4,35 @@ import { states } from './alert'
 import type { Overview } from './reading'
 
 const { progress } = defineProps<{ progress: NonNullable<Overview['progress']> }>()
-const counts = computed(() => Object.keys(states).filter(s => progress.states[s]).map(s => states[s] + ' ' + progress.states[s]))
+const colors = ['#d54b50', '#e99b37', 'var(--accent)', '#2ba798', '#6950ad', '#326894']
+const counts = computed(() => Object.keys(states).map((key, index) => ({
+  key, name: states[key], count: progress.states[key] ?? 0, color: colors[index] ?? '#58677a',
+})).filter(item => item.count > 0))
+const total = computed(() => counts.value.reduce((sum, item) => sum + item.count, 0))
+const ring = computed(() => {
+  let end = 0
+  return counts.value.map(item => {
+    const start = end
+    end += item.count / total.value * 100
+    return item.color + ' ' + start + '% ' + end + '%'
+  }).join(', ')
+})
 </script>
 
 <template>
   <section>
     <h2>修復及部署進度</h2>
-    <p>{{ counts.length ? '未結案：' + counts.join('、') : '沒有未結案的告警。' }}</p>
+    <div v-if="total" class="summary">
+      <div class="ring" :style="{ background: 'conic-gradient(' + ring + ')' }">
+        <div><strong>{{ total }}</strong>未結案</div>
+      </div>
+      <dl>
+        <div v-for="item in counts" :key="item.key">
+          <dt><i :style="{ background: item.color }" />{{ item.name }}</dt><dd>{{ item.count }}</dd>
+        </div>
+      </dl>
+    </div>
+    <p v-else>沒有未結案的告警。</p>
     <article v-for="a in progress.items" :key="a.id" class="record">
       <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
       <div class="row tags"><span class="tag">{{ states[a.state] }}</span><span>{{ a.environment ? '正式環境 ' + a.environment : '建置版本預警' }}</span>
@@ -19,3 +41,15 @@ const counts = computed(() => Object.keys(states).filter(s => progress.states[s]
     </article>
   </section>
 </template>
+
+<style scoped>
+.summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; margin: 20px 0; }
+.ring { width: 144px; height: 144px; border-radius: 50%; padding: 16px; }
+.ring div { display: grid; place-content: center; text-align: center; height: 100%; background: white; border-radius: 50%; }
+.ring strong { font-size: 28px; }
+dl { flex: 1 0 132px; margin: 0; }
+dl div { display: flex; justify-content: space-between; padding-block: 6px; }
+dt { font-size: 14px; }
+dd { font-weight: 650; }
+i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+</style>

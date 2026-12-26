@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SuccessNotice from './SuccessNotice.vue'
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
@@ -50,7 +51,7 @@ function save() {
 <template>
   <div class="row spread"><h1>通知設定</h1><RouterLink to="/deliveries">派送紀錄</RouterLink></div>
   <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="notice" role="status">{{ notice }}</p>
+  <SuccessNotice v-model="notice" />
   <section v-if="saved">
     <form aria-label="通知設定" @submit.prevent="save">
       <h2>電子郵件</h2>
