@@ -1,4 +1,4 @@
-import { nextTick, onMounted, onUnmounted, shallowRef, type ShallowRef } from 'vue'
+import { nextTick, onUnmounted, shallowRef, watch, type ShallowRef } from 'vue'
 import { START_LOCATION, useRouter } from 'vue-router'
 
 // The heading of a page names it, also when the name of a record arrives later.
@@ -7,14 +7,16 @@ import { START_LOCATION, useRouter } from 'vue-router'
 export function usePageFocus(main: Readonly<ShallowRef<HTMLElement | null>>) {
   const router = useRouter()
   const announced = shallowRef('')
+  const heading = shallowRef('')
   let moved = false
   function retitle() {
-    const heading = main.value?.querySelector('h1')?.textContent?.trim() ?? ''
-    document.title = heading ? heading + ' · Pointer' : 'Pointer'
-    if (moved) announced.value = heading
+    const text = main.value?.querySelector('h1')?.textContent?.trim() ?? ''
+    heading.value = text
+    document.title = text ? text + ' · Pointer' : 'Pointer'
+    if (moved) announced.value = text
   }
   const observer = new MutationObserver(retitle)
-  const stop = router.afterEach((to, from, failure) => {
+  const stopRouter = router.afterEach((to, from, failure) => {
     if (failure || from === START_LOCATION || to.path === from.path) return
     moved = true
     announced.value = ''
@@ -23,13 +25,19 @@ export function usePageFocus(main: Readonly<ShallowRef<HTMLElement | null>>) {
       retitle()
     })
   })
-  onMounted(() => {
-    observer.observe(main.value!, { subtree: true, childList: true, characterData: true })
-    retitle()
-  })
-  onUnmounted(() => {
+  const stopMain = watch(main, (el) => {
     observer.disconnect()
-    stop()
+    if (!el) {
+      heading.value = ''
+      return
+    }
+    observer.observe(el, { subtree: true, childList: true, characterData: true })
+    retitle()
+  }, { immediate: true, flush: 'post' })
+  onUnmounted(() => {
+    stopMain()
+    observer.disconnect()
+    stopRouter()
   })
-  return { announced }
+  return { announced, heading }
 }

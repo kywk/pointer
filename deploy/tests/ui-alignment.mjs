@@ -59,7 +59,7 @@ async function exercise(browser, width, height) {
         inventory: { ...overview.inventory, comparison: 'missing', missing: 3 },
         teams: [{ team: { id: 1, name: '範例團隊' }, unfinished: 0, immediate: 0, waiting: 0, accepted: 0, before: 0 }],
       } : overview)
-      case 'notifications/status': return reply({ unread: 3, popups: 0 })
+      case 'notifications/status': return reply({ unread: 120, popups: 0 })
       case 'articles': case 'documents': case 'vulnerabilities':
       case 'components': case 'deliveries': case 'assessments':
       case 'sources': case 'digests': case 'alerts/1/activities': return reply(list())
@@ -81,6 +81,11 @@ async function exercise(browser, width, height) {
   const link = name => page.getByRole('link', { name, exact: true })
   const menu = button('更多功能')
   const primary = button('主要導覽')
+  const collapse = button('收合側欄')
+  const expand = button('展開側欄')
+  const rail = page.locator('.rail')
+  const sidebarNav = page.locator('#sidebar-nav')
+  const mobile = width <= 960
   async function check(scene) {
     await page.evaluate(() => document.fonts.ready)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), scene + width)
@@ -108,31 +113,106 @@ async function exercise(browser, width, height) {
   await button('驗證').click()
   await page.getByText('待處理告警', { exact: true }).waitFor()
   await page.locator('.count').waitFor({ state: 'attached' })
+  assert.ok((await page.locator('.count').innerText()).includes('99+'))
   assert.equal(await page.locator('.ring strong').innerText(), '3')
   await check('home')
-  await menu.focus()
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Tab')
-  assert.ok(await link('登入安全').evaluate(el => el === document.activeElement))
-  await check('menu')
-  if (width === 1024) await page.setViewportSize({ width: 1280, height })
-  else await page.keyboard.press('Escape')
-  await link('登入安全').waitFor({ state: 'hidden' })
-  assert.ok(await menu.evaluate(el => el === document.activeElement))
-  if (width === 1024) await page.setViewportSize({ width, height })
-  if (width === 1440 || width === 390) {
+
+  if (mobile) {
+    await sidebarNav.waitFor({ state: 'hidden' })
+    assert.equal(await primary.getAttribute('aria-expanded'), 'false')
+    await page.evaluate(() => localStorage.setItem('pointer.sidebar', 'compact'))
+    await primary.click()
+    await sidebarNav.waitFor({ state: 'visible' })
+    assert.equal(await primary.getAttribute('aria-expanded'), 'true')
+    assert.equal(await page.evaluate(() => localStorage.getItem('pointer.sidebar')), 'compact')
+    await check('nav')
+
+    await menu.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    assert.ok(await link('登入安全').evaluate(el => el === document.activeElement))
+    await check('menu')
+    // Esc closes #personal first without closing the modal drawer, restoring focus to 更多功能.
+    await page.keyboard.press('Escape')
+    await link('登入安全').waitFor({ state: 'hidden' })
+    assert.ok(await menu.evaluate(el => el === document.activeElement))
+    await sidebarNav.waitFor({ state: 'visible' })
+    // Second Esc closes the modal drawer and restores focus to 主要導覽.
+    await page.keyboard.press('Escape')
+    await sidebarNav.waitFor({ state: 'hidden' })
+    assert.equal(await primary.getAttribute('aria-expanded'), 'false')
+    assert.ok(await primary.evaluate(el => el === document.activeElement))
+    assert.equal(await page.evaluate(() => localStorage.getItem('pointer.sidebar')), 'compact')
+    await page.evaluate(() => localStorage.removeItem('pointer.sidebar'))
+
+    if (width === 960 || width === 390) {
+      await primary.click()
+      await sidebarNav.waitFor({ state: 'visible' })
+      await page.setViewportSize({ width: 1280, height })
+      await page.locator('dialog.rail-drawer[open]').waitFor({ state: 'detached' })
+      await page.setViewportSize({ width, height })
+    }
+  } else {
+    const initialBox = await rail.boundingBox()
+    const activeBorder = await page.locator('.side-link.current').evaluate(el => getComputedStyle(el).borderLeftWidth)
+    assert.equal(activeBorder, '0px')
+    if (width >= 1280) {
+      assert.equal(Math.round(initialBox.width), 248)
+      assert.equal(await collapse.getAttribute('aria-expanded'), 'true')
+      await collapse.click()
+      assert.equal(Math.round((await rail.boundingBox()).width), 68)
+      assert.equal(await page.evaluate(() => localStorage.getItem('pointer.sidebar')), 'compact')
+      if (width === 1440 || width === 1280) {
+        await page.reload()
+        await expand.waitFor()
+        assert.equal(Math.round((await rail.boundingBox()).width), 68)
+      }
+      await expand.click()
+      assert.equal(Math.round((await rail.boundingBox()).width), 248)
+      assert.equal(await page.evaluate(() => localStorage.getItem('pointer.sidebar')), 'expanded')
+      await page.evaluate(() => localStorage.removeItem('pointer.sidebar'))
+    } else {
+      assert.equal(Math.round(initialBox.width), 68)
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
+      const alertsLink = link('告警與處理')
+      assert.equal(await alertsLink.getAttribute('aria-label'), '告警與處理')
+      assert.equal(await alertsLink.getAttribute('title'), '告警與處理')
+      await alertsLink.hover()
+      assert.equal(await alertsLink.evaluate(el => getComputedStyle(el, '::after').content), '"告警與處理"')
+      await link('軟體資產').focus()
+      await page.keyboard.press('Tab')
+      assert.ok(await alertsLink.evaluate(el => el === document.activeElement))
+      assert.equal(await alertsLink.evaluate(el => getComputedStyle(el, '::after').content), '"告警與處理"')
+      await check('collapsed')
+    }
+
+    await menu.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    assert.ok(await link('登入安全').evaluate(el => el === document.activeElement))
+    await check('menu')
+    if (width === 1024) await page.setViewportSize({ width: 1280, height })
+    else await page.keyboard.press('Escape')
+    await link('登入安全').waitFor({ state: 'hidden' })
+    assert.ok(await menu.evaluate(el => el === document.activeElement))
+    if (width === 1024) await page.setViewportSize({ width, height })
+  }
+
+  if (width === 1440) {
     await menu.click()
     await page.locator('h1').click({ position: { x: 4, y: 8 } })
     await link('登入安全').waitFor({ state: 'hidden' })
     assert.ok(await menu.evaluate(el => el === document.activeElement))
   }
-  if (width < 1120) {
+  if (width === 390) {
     await primary.click()
-    await check('nav')
-    await page.keyboard.press('Escape')
-    assert.equal(await primary.getAttribute('aria-expanded'), 'false')
-    await primary.click()
+    await sidebarNav.waitFor({ state: 'visible' })
+    await page.mouse.click(340, 200)
+    await sidebarNav.waitFor({ state: 'hidden' })
+    assert.ok(await primary.evaluate(el => el === document.activeElement))
   }
+
+  if (mobile) await primary.click()
   await link('告警與處理').click()
   await page.getByText('共 3 筆告警').waitFor()
   if (width <= 640) {
@@ -160,6 +240,7 @@ async function exercise(browser, width, height) {
   await check('detail')
   await button('接手').click()
   await button('開始處理').waitFor()
+  if (mobile) await primary.click()
   await link('Pointer').click()
   await page.locator('h1').getByText('總覽').waitFor()
   if (width === 1440 || width === 390) {
@@ -175,6 +256,9 @@ async function exercise(browser, width, height) {
     await link('清除條件').click()
     await page.waitForURL(origin + '/assessments?service=7')
     await page.getByText('只顯示指定的服務。').waitFor()
+    await page.goto(origin + '/security')
+    await page.getByRole('heading', { name: '登入安全' }).waitFor()
+    assert.equal((await page.locator('.topbar-title').innerText()).trim(), '登入安全')
   }
   if (width === 1440) {
     await page.goto(origin + '/retention')
@@ -191,16 +275,25 @@ async function exercise(browser, width, height) {
     assert.equal(await page.getByText('目前沒有待處理的告警。').count(), 0)
     await page.getByRole('cell', { name: '範例團隊' }).waitFor()
     await check('security')
-    if (width < 1120) await primary.click()
+    if (mobile) await primary.click()
     assert.equal(await link('系統管理').getAttribute('href'), '/retention')
     roles = []
     await page.reload()
-    await menu.waitFor()
-    if (width < 1120) await primary.click()
+    if (mobile) {
+      await primary.waitFor()
+      await primary.click()
+    } else {
+      await menu.waitFor()
+    }
     assert.equal(await link('系統管理').count(), 0)
+    if (mobile) {
+      await page.keyboard.press('Escape')
+      await sidebarNav.waitFor({ state: 'hidden' })
+    }
     await page.goto(origin + '/accounts')
     await page.getByText('無管理權限。').waitFor()
   }
+  if (mobile) await primary.click()
   await menu.click()
   await button('登出').click()
   await name.waitFor()
@@ -211,7 +304,7 @@ async function exercise(browser, width, height) {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
 try {
-  for (const [w, h] of [[1440,900],[390,844],[1920,1080],[1280,800],[1024,768],[640,400],[320,568]]) {
+  for (const [w, h] of [[1440,900],[390,844],[1920,1080],[1280,800],[1024,768],[960,700],[640,400],[320,568]]) {
     await exercise(browser, w, h)
   }
 } finally { await browser.close() }

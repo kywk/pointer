@@ -7,6 +7,9 @@ declare module 'vue-router' {
 export type Admin = boolean | 'any'
 export type Section = { id: string; name: string; pages: { to: string; name: string; admin?: Admin }[] }
 
+export const SIDEBAR_PREFERENCE_KEY = 'pointer.sidebar'
+export type SidebarPreference = 'expanded' | 'compact'
+
 // The first page of a section is where its name leads.
 export const sections: Section[] = [
   { id: 'overview', name: '總覽', pages: [{ to: '/', name: '總覽' }] },
@@ -23,3 +26,15 @@ export const sections: Section[] = [
     { to: '/recovery', name: '備份與復原', admin: true }, { to: '/retention', name: '資料保存', admin: 'any' }, { to: '/audit', name: '稽核紀錄', admin: true },
   ] },
 ]
+
+export function visibleSections(admits: (admin?: Admin) => boolean | undefined): Section[] {
+  return sections
+    .map(s => ({ ...s, pages: s.pages.filter(p => admits(p.admin)) }))
+    .filter(s => s.pages.length > 0)
+}
+
+export function isPageActive(to: string, path: string, listMeta?: string): 'page' | 'true' | undefined {
+  if (path === to) return 'page'
+  if (path.startsWith(to + '/') || listMeta === to) return 'true'
+  return undefined
+}

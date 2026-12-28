@@ -15,7 +15,7 @@ const router = useRouter()
 const { run, error } = useTask()
 const ready = shallowRef(false)
 const main = useTemplateRef('main')
-const { announced } = usePageFocus(main)
+const { announced, heading } = usePageFocus(main)
 onMounted(async () => {
   try { await session.refresh() } catch { /* LoginPanel checks availability. */ }
   ready.value = true
@@ -30,15 +30,22 @@ function signOut() {
 
 <template>
   <a class="skip" href="#content" @click.prevent="main?.focus()">跳到主內容</a>
-  <SiteNavigation @sign-out="signOut" v-if="session.user" :key="'nav' + session.user.id" />
   <p class="announcer" aria-live="polite">{{ announced }}</p>
-  <main :class="{ guest: !session.user }" id="content" ref="main" tabindex="-1">
+  <SiteNavigation v-if="session.user" :key="'nav' + session.user.id" :heading="heading" @sign-out="signOut">
+    <main id="content" ref="main" tabindex="-1">
+      <p v-if="error" role="alert">{{ error }}</p>
+      <template v-if="ready">
+        <StaleNotice :key="'stale' + session.user.id" />
+        <p v-if="!session.admits(route.meta.admin)">無管理權限。<RouterLink to="/">回到總覽</RouterLink></p>
+        <RouterView v-else :key="session.user.id + route.path" />
+      </template>
+      <footer><StatusPanel /></footer>
+    </main>
+  </SiteNavigation>
+  <main v-else class="guest" id="content" ref="main" tabindex="-1">
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="ready">
-      <StaleNotice v-if="session.user" :key="'stale' + session.user.id" />
-      <LoginPanel v-if="!session.user" />
-      <p v-else-if="!session.admits(route.meta.admin)">無管理權限。<RouterLink to="/">回到總覽</RouterLink></p>
-      <RouterView v-else :key="session.user.id + route.path" />
+      <LoginPanel />
     </template>
     <footer><StatusPanel /></footer>
   </main>

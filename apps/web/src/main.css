@@ -81,6 +81,8 @@ button, .quiet { transition: background-color 180ms; }
 tbody tr:hover { background: var(--color-background); }
 dialog { width: min(95%, 36rem); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: var(--gutter); }
 dialog::backdrop { background: #09162966; }
+html:has(.topbar) { scroll-padding-top: calc(var(--header-height) + 16px); }
+body:has(.rail-drawer[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }

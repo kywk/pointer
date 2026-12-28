@@ -15,6 +15,16 @@ onUnmounted(() => clearInterval(timer))
 </template>
 
 <style scoped>
-.count { margin-left: .4rem; padding: .05rem .5rem; border-radius: 1rem; background: #b3311d; color: white; font-size: .78rem; font-weight: 650; }
+.count {
+  margin-left: .25rem;
+  padding: .1rem .45rem;
+  border-radius: 1rem;
+  background: #b3311d;
+  color: white;
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

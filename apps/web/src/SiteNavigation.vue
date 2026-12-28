@@ -1,132 +1,697 @@
 <script setup lang="ts">
-import UiIcon from './UiIcon.vue'
 import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useSession } from './session'
-import { sections } from './navigation'
+import { useInbox } from './inbox'
 import InboxCount from './InboxCount.vue'
+import {
+  isPageActive,
+  SIDEBAR_PREFERENCE_KEY,
+  visibleSections,
+  type SidebarPreference,
+} from './navigation'
+import { useSession } from './session'
+import UiIcon from './UiIcon.vue'
+
+const { heading = '' } = defineProps<{ heading?: string }>()
+const emit = defineEmits<{ signOut: [] }>()
 
 const session = useSession()
+const inbox = useInbox()
 const route = useRoute()
-const visible = computed(() => sections.map(s => ({ ...s, pages: s.pages.filter(p => session.admits(p.admin)) })).filter(s => s.pages.length))
+
+const visible = computed(() => visibleSections(session.admits))
 const current = computed(() => visible.value.find(s => s.id === route.meta.section))
 // A record keeps the mark of the list that it belongs to.
-const mark = (to: string) => route.path === to ? 'page' : route.path.startsWith(to + '/') || route.meta.list === to ? 'true' : undefined
+const mark = (to: string) => isPageActive(to, route.path, route.meta.list)
+const subpageName = computed(() => {
+  if (!current.value || current.value.pages.length <= 1) return undefined
+  return current.value.pages.find(p => mark(p.to))?.name
+})
+const inboxLabel = computed(() =>
+  inbox.unread ? `未讀通知 ${inbox.unread > 99 ? '99+' : inbox.unread} 則` : '未讀通知',
+)
 
-defineEmits<{ signOut: [] }>()
-const open = shallowRef<'primary' | 'account'>()
-const primary = useTemplateRef('primary')
-const account = useTemplateRef('account')
-const trigger = computed(() => open.value === 'primary' ? primary.value : account.value)
-function dismiss() {
-  if (!open.value) return
-  trigger.value?.focus({ preventScroll: true })
-  open.value = undefined
+const mobileRail = matchMedia('(max-width: 960px)')
+const wideRail = matchMedia('(min-width: 1280px)')
+function readPreference(): SidebarPreference | null {
+  try {
+    const value = localStorage.getItem(SIDEBAR_PREFERENCE_KEY)
+    return value === 'expanded' || value === 'compact' ? value : null
+  } catch {
+    return null
+  }
 }
+
+const mobile = shallowRef(mobileRail.matches)
+const wide = shallowRef(wideRail.matches)
+const mode = shallowRef<SidebarPreference | null>(readPreference())
+const compact = computed(() => !mobile.value && (mode.value === 'compact' || (!mode.value && !wide.value)))
+
+const drawerOpen = shallowRef(false)
+const accountOpen = shallowRef(false)
+const railHost = useTemplateRef<HTMLElement>('railHost')
+const primary = useTemplateRef<HTMLButtonElement>('primary')
+const account = useTemplateRef<HTMLButtonElement>('account')
+const accountWrap = useTemplateRef<HTMLElement>('accountWrap')
+let skipDrawerFocusRestore = false
+
+function toggleDesktopRail() {
+  if (mobile.value) return
+  const next: SidebarPreference = compact.value ? 'expanded' : 'compact'
+  mode.value = next
+  try {
+    localStorage.setItem(SIDEBAR_PREFERENCE_KEY, next)
+  } catch {
+    /* Keep preference in memory when storage is unavailable. */
+  }
+}
+
+function openDrawer() {
+  if (!mobile.value || !(railHost.value instanceof HTMLDialogElement)) return
+  if (!railHost.value.open) railHost.value.showModal()
+  drawerOpen.value = true
+}
+
+function closeDrawer(restoreFocus = true) {
+  accountOpen.value = false
+  skipDrawerFocusRestore = !restoreFocus
+  if (railHost.value instanceof HTMLDialogElement && railHost.value.open) {
+    railHost.value.close()
+  }
+  drawerOpen.value = false
+}
+
+function onDrawerClose() {
+  const shouldRestore = !skipDrawerFocusRestore
+  skipDrawerFocusRestore = false
+  drawerOpen.value = false
+  accountOpen.value = false
+  if (shouldRestore && mobile.value) {
+    primary.value?.focus({ preventScroll: true })
+  }
+}
+
+function onDrawerCancel(event: Event) {
+  event.preventDefault()
+  if (accountOpen.value) {
+    dismissAccount(true)
+    return
+  }
+  closeDrawer(true)
+}
+
+function onBackdropClick(event: MouseEvent) {
+  if (mobile.value && event.target === railHost.value) {
+    closeDrawer(true)
+  }
+}
+
+function toggleAccount() {
+  accountOpen.value = !accountOpen.value
+}
+
+function dismissAccount(restoreFocus = true) {
+  if (!accountOpen.value) return
+  accountOpen.value = false
+  if (restoreFocus) {
+    account.value?.focus({ preventScroll: true })
+  }
+}
+
+function onRailKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  if (accountOpen.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    dismissAccount(true)
+    return
+  }
+  if (mobile.value && drawerOpen.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    closeDrawer(true)
+  }
+}
+
 function outside(event: Event) {
-  if (!open.value || trigger.value?.parentElement?.contains(event.target as Node)) return
+  if (!accountOpen.value) return
+  const target = event.target as Node | null
+  if (target && accountWrap.value?.contains(target)) return
   // The main landmark is programmatically focusable, including on a click in blank space.
-  if (event.type === 'focusin' && event.target === document.querySelector('main')) return
-  if (event.type === 'click' && document.activeElement?.matches('body, main')) dismiss()
-  else open.value = undefined
+  if (event.type === 'focusin' && target === document.querySelector('main')) return
+  if (event.type === 'click' && document.activeElement?.matches('body, main')) dismissAccount(true)
+  else dismissAccount(false)
 }
-const wide = matchMedia('(min-width: 1120px)')
-function close() { open.value = undefined }
-function closeOnResize() {
-  if (open.value === 'account' && account.value?.parentElement?.contains(document.activeElement)) dismiss()
-  else close()
+
+function onMobileChange() {
+  const nextMobile = mobileRail.matches
+  if (!nextMobile && railHost.value instanceof HTMLDialogElement && railHost.value.open) {
+    closeDrawer(false)
+  }
+  mobile.value = nextMobile
+  if (accountOpen.value) {
+    const hadFocus = accountWrap.value?.contains(document.activeElement)
+    dismissAccount(Boolean(hadFocus))
+  }
 }
-watch(() => route.fullPath, close)
+
+function onWideChange() {
+  wide.value = wideRail.matches
+  if (accountOpen.value) {
+    const hadFocus = accountWrap.value?.contains(document.activeElement)
+    dismissAccount(Boolean(hadFocus))
+  }
+}
+
+function onNavClick(event: MouseEvent, navigate: (e?: MouseEvent) => void) {
+  dismissAccount(false)
+  if (mobile.value) closeDrawer(false)
+  navigate(event)
+}
+
+function onAccountLink() {
+  dismissAccount(false)
+  if (mobile.value) closeDrawer(false)
+}
+
+function onSignOut() {
+  dismissAccount(false)
+  if (mobile.value) closeDrawer(false)
+  emit('signOut')
+}
+
+watch(() => route.fullPath, () => {
+  dismissAccount(false)
+  if (mobile.value && drawerOpen.value) closeDrawer(false)
+})
+
 onMounted(() => {
   document.addEventListener('click', outside, true)
   document.addEventListener('focusin', outside)
-  wide.addEventListener('change', closeOnResize)
+  mobileRail.addEventListener('change', onMobileChange)
+  wideRail.addEventListener('change', onWideChange)
 })
 onUnmounted(() => {
   document.removeEventListener('click', outside, true)
   document.removeEventListener('focusin', outside)
-  wide.removeEventListener('change', closeOnResize)
+  mobileRail.removeEventListener('change', onMobileChange)
+  wideRail.removeEventListener('change', onWideChange)
 })
 </script>
 
 <template>
-  <header @keydown.esc="dismiss">
-    <RouterLink class="brand" to="/"><img src="/brand/mark.svg" alt="" width="38" height="38" />Pointer</RouterLink>
-    <div class="primary">
-      <button ref="primary" class="toggle" aria-label="主要導覽" aria-controls="sections" :aria-expanded="open === 'primary'"
-        @click="open = open === 'primary' ? undefined : 'primary'"><UiIcon name="menu" /></button>
-      <nav id="sections" aria-label="主要導覽" :class="{ expanded: open === 'primary' }">
-        <RouterLink v-for="s in visible" :key="s.id" :to="s.pages[0]!.to" custom v-slot="{ href, navigate }">
-          <a :href="href" :class="{ current: s === current }"
-            :aria-current="s !== current ? undefined : s.pages.length > 1 ? 'true' : mark(s.pages[0]!.to) ?? 'true'"
-            @click="dismiss(); navigate($event)">
-            <UiIcon :name="s.id" />{{ s.name }}<InboxCount v-if="s.id === 'notifications'" />
-          </a>
+  <div class="app-shell" :class="{ compact }">
+    <component
+      :is="mobile ? 'dialog' : 'div'"
+      ref="railHost"
+      :class="mobile ? 'rail-drawer' : 'rail-host'"
+      :aria-label="mobile ? '主要導覽' : undefined"
+      @cancel="onDrawerCancel"
+      @close="onDrawerClose"
+      @click="onBackdropClick"
+      @keydown="onRailKeydown"
+    >
+      <aside class="rail">
+        <div class="rail-brand">
+          <RouterLink class="brand" to="/" aria-label="Pointer" :title="compact ? 'Pointer' : undefined" @click="onAccountLink">
+            <img src="/brand/mark.svg" alt="" width="38" height="38" />
+            <span v-if="!compact">Pointer</span>
+          </RouterLink>
+          <button v-if="mobile" type="button" class="rail-close" aria-label="關閉導覽" @click="closeDrawer(true)">
+            <UiIcon name="close" :size="20" />
+          </button>
+        </div>
+
+        <nav id="sidebar-nav" class="side-nav" aria-label="主要導覽">
+          <RouterLink v-for="s in visible" :key="s.id" :to="s.pages[0]!.to" custom v-slot="{ href, navigate }">
+            <a
+              class="side-link"
+              :class="{ current: s === current }"
+              :href="href"
+              :aria-label="s.name"
+              :title="compact ? s.name : undefined"
+              :aria-current="s !== current ? undefined : s.pages.length > 1 ? 'true' : mark(s.pages[0]!.to) ?? 'true'"
+              @click="onNavClick($event, navigate)"
+            >
+              <UiIcon :name="s.id" :size="compact ? 22 : 20" />
+              <span v-if="!compact" class="side-label">{{ s.name }}</span>
+            </a>
+          </RouterLink>
+        </nav>
+
+        <div ref="accountWrap" class="rail-tools">
+          <button
+            ref="account"
+            type="button"
+            class="utility-trigger"
+            aria-label="更多功能"
+            :title="compact ? '更多功能' : undefined"
+            aria-controls="personal"
+            :aria-expanded="accountOpen"
+            @click="toggleAccount"
+          >
+            <span class="avatar" aria-hidden="true">{{ Array.from(session.user?.name ?? '')[0] }}</span>
+            <span v-if="!compact" class="name">{{ session.user?.name }}</span>
+            <UiIcon v-if="!compact" class="utility-chevron" :name="accountOpen ? 'down' : 'up'" :size="16" />
+          </button>
+
+          <div v-show="accountOpen" id="personal" class="utility-panel">
+            <strong>{{ session.user?.name }}</strong>
+            <small>個人</small>
+            <RouterLink to="/security" @click="onAccountLink"><UiIcon name="lock" />登入安全</RouterLink>
+            <RouterLink to="/notifications" @click="onAccountLink"><UiIcon name="notifications" />通知</RouterLink>
+            <button type="button" @click="onSignOut"><UiIcon name="logout" />登出</button>
+          </div>
+        </div>
+      </aside>
+    </component>
+
+    <div class="shell-body">
+      <header class="topbar">
+        <button
+          v-if="mobile"
+          ref="primary"
+          type="button"
+          class="topbar-toggle"
+          aria-label="主要導覽"
+          aria-controls="sidebar-nav"
+          :aria-expanded="drawerOpen"
+          @click="openDrawer"
+        >
+          <UiIcon name="menu" :size="22" />
+        </button>
+        <button
+          v-else
+          type="button"
+          class="topbar-toggle"
+          :aria-label="compact ? '展開側欄' : '收合側欄'"
+          :title="compact ? '展開側欄' : '收合側欄'"
+          aria-controls="sidebar-nav"
+          :aria-expanded="!compact"
+          @click="toggleDesktopRail"
+        >
+          <UiIcon :name="compact ? 'panel-open' : 'panel-close'" :size="22" />
+        </button>
+
+        <nav class="topbar-title" aria-label="目前頁面">
+          <template v-if="current">{{ current.name }}</template>
+          <template v-if="subpageName">
+            <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ subpageName }}
+          </template>
+          <template v-else-if="heading && heading !== current?.name">
+            <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ heading }}
+          </template>
+        </nav>
+
+        <RouterLink to="/notifications" class="topbar-inbox" :aria-label="inboxLabel">
+          <UiIcon name="notifications" :size="20" />
+          <InboxCount />
         </RouterLink>
+      </header>
+
+      <nav v-if="current && current.pages.length > 1" class="pages" :aria-label="current.name">
+        <ul>
+          <li v-for="p in current.pages" :key="p.to">
+            <RouterLink :to="p.to" custom v-slot="{ href, navigate }">
+              <a :href="href" :class="{ current: mark(p.to) }" :aria-current="mark(p.to)" @click="navigate">{{ p.name }}</a>
+            </RouterLink>
+          </li>
+        </ul>
       </nav>
+
+      <slot />
     </div>
-    <div class="account">
-      <button ref="account" aria-label="更多功能" aria-controls="personal" :aria-expanded="open === 'account'"
-        @click="open = open === 'account' ? undefined : 'account'">
-        <span class="avatar">{{ Array.from(session.user?.name ?? '')[0] }}</span>
-        <span class="name">{{ session.user?.name }}</span><UiIcon name="down" />
-      </button>
-      <div v-show="open === 'account'" id="personal">
-        <strong>{{ session.user?.name }}</strong>
-        <small>個人</small>
-        <RouterLink to="/security" @click="dismiss"><UiIcon name="lock" />登入安全</RouterLink>
-        <RouterLink to="/notifications" @click="dismiss"><UiIcon name="notifications" />通知</RouterLink>
-        <button @click="dismiss(); $emit('signOut')"><UiIcon name="logout" />登出</button>
-      </div>
-    </div>
-  </header>
-  <nav v-if="current && current.pages.length > 1" class="pages" :aria-label="current.name">
-    <ul><li v-for="p in current.pages" :key="p.to"><RouterLink :to="p.to" custom v-slot="{ href, navigate }">
-      <a :href="href" :class="{ current: mark(p.to) }" :aria-current="mark(p.to)" @click="navigate">{{ p.name }}</a></RouterLink></li></ul>
-  </nav>
+  </div>
 </template>
 
 <style scoped>
-header {
-  position: relative; display: flex; align-items: center; gap: 16px; min-height: var(--header-height);
-  padding-inline: clamp(16px, 2.5vw, 40px); background: var(--ink); color: white; font-size: 15px;
+.app-shell {
+  --rail-inset: 14px;
+  --utility-bottom: 14px;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-block-size: 100dvh;
+  transition: grid-template-columns 180ms ease;
 }
-a, button { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; min-height: 40px; }
-button, header nav a, #personal a { background: transparent; padding: 4px 10px; border-radius: var(--radius-sm); }
-header :focus-visible { outline-color: white; }
-header nav { display: flex; gap: 4px; }
-header nav a:hover, button:hover, button[aria-expanded=true], header .current { background: #ffffff25; }
-.current { font-weight: 650; }
-.brand { font: bold 21px Arial, sans-serif; letter-spacing: -.6px; margin-right: 8px; }
-.account { margin-left: auto; }
-.avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--accent); background: var(--color-brand-subtle); }
-.name { max-width: 8vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.toggle { display: none; }
-#personal, .expanded {
-  position: absolute; z-index: 5; top: calc(100% + 6px); right: 16px; width: min(264px, 100% - 32px);
-  max-height: calc(100dvh - 84px); overflow: auto; box-shadow: 0 10px 32px #16243826;
-  padding: 8px; border-radius: var(--radius-md); background: var(--ink);
+.app-shell.compact {
+  --rail-inset: 8px;
+  grid-template-columns: var(--sidebar-collapsed-width) minmax(0, 1fr);
 }
-#personal { background: white; border: 1px solid var(--rule); color: var(--color-text-primary); }
-#personal strong, #personal small { display: block; padding: 8px 10px; }
-#personal strong { border-bottom: 1px solid var(--rule); }
-#personal button { color: var(--accent); width: 100%; border-top: 1px solid var(--rule); }
-#personal :focus-visible { outline-color: var(--accent); }
-#personal a:hover, #personal button:hover { background: var(--color-brand-subtle); }
-.pages { background: white; border-bottom: 1px solid var(--rule); padding-inline: var(--gutter); }
-ul { display: flex; flex-wrap: wrap; gap: 0 20px; margin: auto; max-width: var(--content); padding: 0; list-style: none; }
-.pages a { min-height: 44px; color: var(--color-text-secondary); border-bottom: 3px solid transparent; }
-.pages .current, .pages a:hover { color: var(--accent); border-color: currentColor; }
-@media (max-width: 1119.98px) {
-  .toggle { display: flex; }
-  header nav { display: none; }
-  header nav.expanded { display: grid; }
-  .primary { margin-left: auto; }
-  .account { margin-left: 0; }
-  .name { max-width: 28vw; }
+.rail-host {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  z-index: 4;
 }
-@media (max-width: 540px) {
-  header { gap: 4px; }
-  .name { display: none; }
+.rail-drawer {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  width: min(var(--sidebar-width), 90vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: var(--ink);
+  color: #ffffff;
+  overflow: visible;
+}
+.rail-drawer::backdrop {
+  background: #09162966;
+}
+.rail-drawer[open] {
+  transition: translate 180ms ease;
+  @starting-style {
+    translate: -100% 0;
+  }
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 0 var(--rail-inset) var(--utility-bottom);
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 15px;
+  overflow: visible;
+}
+.rail :focus-visible,
+.rail-drawer :focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: -2px;
+}
+.rail #personal :focus-visible,
+.rail-drawer #personal :focus-visible,
+.topbar :focus-visible,
+.pages :focus-visible {
+  outline: 3px solid #245fba;
+  outline-offset: 2px;
+}
+.rail-brand {
+  min-height: var(--header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.compact .rail-brand {
+  justify-content: center;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  color: #ffffff;
+  text-decoration: none;
+  font: bold 21px/1 Arial, sans-serif;
+  letter-spacing: -0.6px;
+  white-space: nowrap;
+}
+.brand img {
+  display: block;
+  flex-shrink: 0;
+}
+.compact .brand {
+  padding-inline: 0;
+  justify-content: center;
+}
+.side-nav {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 0;
+  scrollbar-width: thin;
+}
+.side-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: #e6edf6;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.side-link svg {
+  flex-shrink: 0;
+}
+.side-link:hover {
+  background: #ffffff1a;
+  color: #ffffff;
+}
+.side-link.current {
+  background: #ffffff25;
+  box-shadow: inset 0 0 0 1px #ffffff38;
+  color: #ffffff;
+  font-weight: 650;
+}
+.compact .side-link {
+  justify-content: center;
+  padding-inline: 0;
+}
+.rail-tools {
+  position: relative;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #ffffff33;
+  flex-shrink: 0;
+}
+.utility-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #ffffff;
+  font-weight: 550;
+  text-align: left;
+}
+.utility-trigger:hover,
+.utility-trigger[aria-expanded="true"] {
+  background: #ffffff1a;
+}
+.utility-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.compact .utility-trigger {
+  justify-content: center;
+  padding-inline: 0;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--color-brand-subtle);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.utility-panel {
+  position: fixed;
+  z-index: 6;
+  left: var(--rail-inset);
+  bottom: calc(var(--utility-bottom) + 3.25rem);
+  width: min(240px, calc(100vw - 2 * var(--rail-inset)));
+  max-height: calc(100dvh - var(--utility-bottom) - 4.25rem);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 10px 32px #16243826;
+}
+.compact .utility-panel {
+  left: calc(var(--sidebar-collapsed-width) + 8px);
+  bottom: var(--utility-bottom);
+}
+.utility-panel strong,
+.utility-panel small {
+  display: block;
+  padding: 8px 10px;
+}
+.utility-panel strong {
+  border-bottom: 1px solid var(--rule);
+}
+.utility-panel a,
+.utility-panel button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-decoration: none;
+  font-weight: 500;
+  text-align: left;
+}
+.utility-panel button {
+  color: var(--accent);
+  border-top: 1px solid var(--rule);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  margin-top: 4px;
+  font-weight: 550;
+}
+.utility-panel a:hover,
+.utility-panel button:hover {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-hover);
+}
+.compact :is(.brand, .side-link, .utility-trigger:not([aria-expanded="true"])):is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: fixed;
+  left: calc(var(--sidebar-collapsed-width) + 8px);
+  z-index: 6;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-text-primary);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px #09162933;
+}
+.shell-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--header-height);
+  padding: 8px var(--gutter);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--rule);
+}
+.topbar-toggle,
+.rail-close {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  flex-shrink: 0;
+}
+.topbar-toggle {
+  color: var(--color-text-primary);
+}
+.topbar-toggle:hover {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-hover);
+}
+.rail-close {
+  color: #ffffff;
+}
+.rail-close:hover {
+  background: #ffffff25;
+}
+.topbar-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-sep {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+.topbar-inbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.topbar-inbox:hover {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-hover);
+}
+.pages {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--rule);
+  padding-inline: var(--gutter);
+  min-width: 0;
+}
+.pages ul {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0 20px;
+  margin: auto;
+  max-width: var(--content);
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pages a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+.pages .current,
+.pages a:hover {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.pages .current {
+  font-weight: 650;
+}
+@media (max-width: 960px) {
+  .app-shell {
+    --utility-bottom: max(10px, env(safe-area-inset-bottom));
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
