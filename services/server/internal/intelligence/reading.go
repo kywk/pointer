@@ -69,6 +69,12 @@ func vulnerabilities(c *identity.Call) (any, error) {
 	if q.Get("kev") == "true" {
 		query += " AND v.kev"
 	}
+	if major := q.Get("major"); major != "" {
+		if major != "true" {
+			return nil, identity.Invalid
+		}
+		query += " AND v.major_at IS NOT NULL AND NOT v.withdrawn"
+	}
 	if list != "" {
 		query += " AND v.id IN (SELECT id FROM watched_vulnerabilities(" + list + "))"
 	}

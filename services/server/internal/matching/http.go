@@ -47,7 +47,20 @@ func assessments(c *identity.Call) (any, error) {
 	f.Add("verdict", "a.verdict=$?")
 	f.Add("reason", "a.reason=$?")
 	f.Add("urgency", "a.urgency=$?")
-	f.Add("codeUsage", "EXISTS(SELECT FROM code_usage_assessment cu WHERE cu.assessment_id=a.id AND cu.superseded_at IS NULL AND cu.verdict=$?)")
+	verdicts, includeUnanalyzed, err := alerts.ParseCodeUsageFilter(c.Req.URL.Query().Get("codeUsage"))
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case len(verdicts) > 0 && includeUnanalyzed:
+		f.Args = append(f.Args, verdicts)
+		f.Query += fmt.Sprintf(" AND (EXISTS(SELECT FROM code_usage_assessment cu WHERE cu.assessment_id=a.id AND cu.superseded_at IS NULL AND cu.verdict=ANY($%d::text[])) OR NOT EXISTS(SELECT FROM code_usage_assessment cu WHERE cu.assessment_id=a.id AND cu.superseded_at IS NULL))", len(f.Args))
+	case len(verdicts) > 0:
+		f.Args = append(f.Args, verdicts)
+		f.Query += fmt.Sprintf(" AND EXISTS(SELECT FROM code_usage_assessment cu WHERE cu.assessment_id=a.id AND cu.superseded_at IS NULL AND cu.verdict=ANY($%d::text[]))", len(f.Args))
+	case includeUnanalyzed:
+		f.Query += " AND NOT EXISTS(SELECT FROM code_usage_assessment cu WHERE cu.assessment_id=a.id AND cu.superseded_at IS NULL)"
+	}
 	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
 		f.Args = append(f.Args, intelligence.Names(q), q)
 		f.Query += fmt.Sprintf(` AND (a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=ANY($%[1]d) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($%[1]d)))
@@ -59,7 +72,7 @@ func assessments(c *identity.Call) (any, error) {
 func assessment(c *identity.Call) (any, error) {
 	var item map[string]any
 	var component *int64
-	err := c.Row("SELECT "+assessmentItem+`||jsonb_build_object('ruleVersion',a.rule_version,'supersededAt',a.superseded_at,'closedReason',a.closed_reason,
+	err := c.Row("SELECT "+assessmentItem+`||jsonb_build_object('canWork',vs.can_work,'ruleVersion',a.rule_version,'supersededAt',a.superseded_at,'closedReason',a.closed_reason,
  'codeUsage',`+alerts.CodeUsageSelectSQL("cu", "b")+`,
  'evidence',(SELECT coalesce(jsonb_agg(jsonb_build_object('role',e->>'role','reason',e->>'reason','package',e->>'package','span',e->'span',
    'document',CASE WHEN d.id IS NOT NULL THEN jsonb_build_object('id',d.id,'title',coalesce(x.title,y.title),'url',coalesce(x.url,y.url),
@@ -79,7 +92,7 @@ func assessment(c *identity.Call) (any, error) {
  'reviews',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',w.id,'conclusion',w.conclusion,'rationale',w.rationale,'reviewedBy',w.reviewed_by,
    'reviewedAt',w.reviewed_at,'applies',w.basis=a.basis) ORDER BY w.id DESC),'[]')
    FROM assessment_review w WHERE w.vulnerability_id IN (SELECT a.vulnerability_id UNION ALL SELECT id FROM vulnerability WHERE merged_into=a.vulnerability_id) AND w.service_id=b.service_id AND w.identity=c.identity)),a.component_id`+
-		assessmentTables+"WHERE a.id=$2 AND b.service_id IN (SELECT id FROM visible_services($1))", c.AccountID, c.ID()).Scan(&item, &component)
+		assessmentTables+"JOIN visible_services($1) vs ON vs.id=b.service_id WHERE a.id=$2", c.AccountID, c.ID()).Scan(&item, &component)
 	if err != nil {
 		return nil, err
 	}

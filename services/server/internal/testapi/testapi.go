@@ -179,6 +179,37 @@ func (c *Client) Do(method, path string, data any, status int, headers ...string
 	return out
 }
 
+// DoRaw sends one request and returns raw headers and body without JSON decoding.
+func (c *Client) DoRaw(method, path string, data any, status int, headers ...string) (http.Header, []byte) {
+	c.t.Helper()
+	upload, ok := data.(Upload)
+	if !ok {
+		upload.Type = "application/json"
+		if data != nil {
+			upload.Body, _ = json.Marshal(data)
+		}
+	}
+	req := httptest.NewRequestWithContext(c.t.Context(), method, "/api/v1/"+path, &body{bytes.NewReader(upload.Body), upload.During})
+	req.Header.Set("Content-Type", upload.Type)
+	req.Header.Set("Origin", origin)
+	req.Header.Set("X-CSRF-Token", c.csrf)
+	for name, value := range c.cookies {
+		req.AddCookie(&http.Cookie{Name: name, Value: value})
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	res := httptest.NewRecorder()
+	c.mux.ServeHTTP(res, req)
+	if res.Code != status {
+		c.t.Fatalf("%s %s got %d, want %d: %.300s", method, path, res.Code, status, res.Body)
+	}
+	for _, cookie := range res.Result().Cookies() {
+		c.cookies[cookie.Name] = cookie.Value
+	}
+	return res.Header().Clone(), res.Body.Bytes()
+}
+
 // Create posts an object and returns its new id.
 func (c *Client) Create(path string, body any) int64 {
 	c.t.Helper()

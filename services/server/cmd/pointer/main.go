@@ -29,6 +29,7 @@ import (
 	"pointer/server/internal/platform"
 	"pointer/server/internal/reachability"
 	"pointer/server/internal/recovery"
+	"pointer/server/internal/report"
 	"pointer/server/internal/retention"
 	"pointer/server/internal/surface"
 	"pointer/server/internal/watch"
@@ -173,6 +174,7 @@ func run() error {
 		watch.Register(mux, auth)
 		overview.Register(mux, auth)
 		exposure.Register(mux, auth)
+		report.Register(mux, auth)
 		assistant.Register(mux)
 		surface.Register(mux, auth)
 		reach.Register(mux)

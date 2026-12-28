@@ -536,3 +536,46 @@ func TestCodeUsageExclusionAndDowngradeAggregation(t *testing.T) {
 	}
 	c.want("build promoted affected immediate 9.8 b-two=affected; production open affected watch 7.2 b-two=affected")
 }
+
+func TestAlertFiltersAndCanWork(t *testing.T) {
+	c := start(t)
+	c.build("b14", "1.4")
+	// Before production deployment, a build alert (high, 7.5) is not auto-dispatched -> codeUsageVerdict IS NULL ('unanalyzed').
+	c.publish("vendor", "1.5", 7.5)
+
+	c.is(c.owner.Do("GET", "alerts/1", nil, 200), "canWork", "true")
+	c.is(c.developer.Do("GET", "alerts/1", nil, 200), "canWork", "true")
+	c.is(c.viewer.Do("GET", "alerts/1", nil, 200), "canWork", "false")
+	c.is(c.security.Do("GET", "alerts/1", nil, 200), "canWork", "true")
+
+	// Severity filtering & 422 on invalid value.
+	c.is(c.viewer.Do("GET", "alerts?state=active&severity=high", nil, 200), "total", "1")
+	c.is(c.viewer.Do("GET", "alerts?state=active&severity=critical", nil, 200), "total", "0")
+	c.is(c.viewer.Do("GET", "alerts?state=active&severity=medium", nil, 200), "total", "0")
+	c.is(c.viewer.Do("GET", "alerts?state=active&severity=low", nil, 200), "total", "0")
+	c.is(c.viewer.Do("GET", "alerts?state=active&severity=unscored", nil, 200), "total", "0")
+	c.viewer.Do("GET", "alerts?severity=huge", nil, 422)
+
+	// Multi-token codeUsage filtering including 'unanalyzed' + 422 invalid.
+	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=unanalyzed", nil, 200), "total", "1")
+	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=used,possibly_used", nil, 200), "total", "0")
+	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=not_used,undetermined,pending,unanalyzed", nil, 200), "total", "1")
+	c.viewer.Do("GET", "alerts?codeUsage=bogus", nil, 422)
+	c.viewer.Do("GET", "alerts?codeUsage=used,bogus", nil, 422)
+	c.viewer.Do("GET", "alerts?codeUsage=used,", nil, 422)
+
+	// Deploy to production and raise to 9.8 (critical) -> auto-dispatches undetermined(missing_coordinates); then override to 'used'.
+	c.deploy(true, "b14")
+	c.publish("vendor", "1.5", 9.8)
+	c.is(c.viewer.Do("GET", "alerts?state=active&severity=critical", nil, 200), "total", "1")
+	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=undetermined", nil, 200), "total", "1")
+
+	assessID := testapi.Value[int64](c.api, "SELECT assessment_id FROM alert_version WHERE alert_id=2 LIMIT 1")
+	buildID := testapi.Value[int64](c.api, "SELECT id FROM build WHERE name='b14'")
+	vulnID := testapi.Value[int64](c.api, "SELECT id FROM vulnerability WHERE key='CVE-2026-0001'")
+	testdb.Exec(c.T, c.api.DB, `INSERT INTO code_usage_assessment(assessment_id,build_id,vulnerability_id,verdict) VALUES($1,$2,$3,'used')
+ ON CONFLICT (assessment_id) WHERE superseded_at IS NULL DO UPDATE SET verdict='used',failure_reason=''`, assessID, buildID, vulnID)
+
+	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=used,possibly_used", nil, 200), "total", "1")
+	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=unanalyzed", nil, 200), "total", "0")
+}

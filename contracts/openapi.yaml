@@ -1071,7 +1071,7 @@ paths:
         - {in: query, name: verdict, schema: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}}
         - {in: query, name: reason, schema: {type: string}}
         - {in: query, name: urgency, schema: {type: string, enum: [immediate, daily, watch]}}
-        - {in: query, name: codeUsage, schema: {type: string, enum: [used, possibly_used, not_used, undetermined, pending]}}
+        - {in: query, name: codeUsage, schema: {type: string, pattern: '^(used|possibly_used|not_used|undetermined|pending|unanalyzed)(,(used|possibly_used|not_used|undetermined|pending|unanalyzed))*$'}}
         - {in: query, name: q, schema: {type: string}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
@@ -1258,7 +1258,8 @@ paths:
         - {in: query, name: state, schema: {type: string, enum: [active, open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}}
         - {in: query, name: urgency, schema: {type: string, enum: [immediate, daily, watch]}}
         - {in: query, name: kind, schema: {type: string, enum: [production, build]}}
-        - {in: query, name: codeUsage, schema: {type: string, enum: [used, possibly_used, not_used, undetermined, pending]}}
+        - {in: query, name: severity, schema: {type: string, enum: [critical, high, medium, low, unscored]}}
+        - {in: query, name: codeUsage, schema: {type: string, pattern: '^(used|possibly_used|not_used|undetermined|pending|unanalyzed)(,(used|possibly_used|not_used|undetermined|pending|unanalyzed))*$'}}
         - {in: query, name: mine, schema: {type: string, description: 有值時只列本人負責}}
         - {in: query, name: pending, schema: {type: string, description: 有值時只列等待核准接受風險}}
         - {in: query, name: q, schema: {type: string}}
@@ -1283,6 +1284,24 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AlertDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts/{id}/report:
+    get:
+      summary: 單一告警的兩段式影響評估報告（JSON、Markdown 或 PDF）
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: format, schema: {type: string, enum: [json, markdown, pdf], default: json}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AlertReport'}
+            text/markdown:
+              schema: {type: string}
+            application/pdf:
+              schema: {type: string, format: binary}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/alerts/{id}/activities:
     get:
@@ -1662,6 +1681,7 @@ paths:
         - {in: query, name: q, schema: {type: string, maxLength: 200}}
         - {in: query, name: severity, schema: {type: string, enum: [low, medium, high, critical], description: 此等級以上}}
         - {in: query, name: kev, schema: {type: string, enum: [true]}}
+        - {in: query, name: major, schema: {type: string, enum: [true]}}
         - {in: query, name: watchlist, schema: {type: integer, description: 只列符合這份關注清單的情資，清單須為本人或所屬團隊所有}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
@@ -1684,6 +1704,24 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/VulnerabilityDetail'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/vulnerabilities/{key}/report:
+    get:
+      summary: 單一漏洞的兩段式影響評估報告（JSON、Markdown 或 PDF）
+      security: [{Session: []}]
+      parameters:
+        - {in: path, name: key, required: true, schema: {type: string, maxLength: 200}, description: CVE 編號或其他別名}
+        - {in: query, name: format, schema: {type: string, enum: [json, markdown, pdf], default: json}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VulnerabilityReport'}
+            text/markdown:
+              schema: {type: string}
+            application/pdf:
+              schema: {type: string, format: binary}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/articles:
     get:
@@ -3335,7 +3373,7 @@ components:
     AssessmentDetail:
       type: object
       additionalProperties: false
-      required: [id, verdict, reason, disputed, urgency, score, kev, category, exempt, createdAt, current, codeUsageVerdict, codeUsage, service, build, sbomId, component, vulnerability, ruleVersion, supersededAt, closedReason, evidence, scores, history, reviews, paths, parents]
+      required: [id, verdict, reason, disputed, urgency, score, kev, category, exempt, createdAt, current, canWork, codeUsageVerdict, codeUsage, service, build, sbomId, component, vulnerability, ruleVersion, supersededAt, closedReason, evidence, scores, history, reviews, paths, parents]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         verdict: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}
@@ -3348,6 +3386,7 @@ components:
         exempt: {type: boolean, description: 已標為歷史並登錄停止運行證據，免發預警}
         createdAt: {type: string, format: date-time}
         current: {type: boolean}
+        canWork: {type: boolean}
         codeUsageVerdict: {type: string, nullable: true, enum: [used, possibly_used, not_used, undetermined, pending, null]}
         codeUsage: {nullable: true, allOf: [{$ref: '#/components/schemas/CodeUsageAssessment'}]}
         service: {$ref: '#/components/schemas/ServiceName'}
@@ -3529,7 +3568,7 @@ components:
     AlertDetail:
       type: object
       additionalProperties: false
-      required: [id, kind, state, standing, urgency, score, kev, version, openedAt, closedAt, acceptedUntil, codeUsageVerdict, service, vulnerability, environment, assignee, pending, waitingSince, versions, conflicts, predecessor, successor, requests, blockers, actions]
+      required: [id, kind, state, standing, urgency, score, kev, version, openedAt, closedAt, acceptedUntil, canWork, codeUsageVerdict, service, vulnerability, environment, assignee, pending, waitingSince, versions, conflicts, predecessor, successor, requests, blockers, actions]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         kind: {type: string, enum: [production, build]}
@@ -3542,6 +3581,7 @@ components:
         openedAt: {type: string, format: date-time}
         closedAt: {type: string, format: date-time, nullable: true}
         acceptedUntil: {type: string, format: date-time, nullable: true}
+        canWork: {type: boolean}
         codeUsageVerdict: {type: string, nullable: true, enum: [used, possibly_used, not_used, undetermined, pending, null]}
         service: {$ref: '#/components/schemas/ServiceName'}
         vulnerability: {type: object, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
@@ -3727,7 +3767,7 @@ components:
     AlertLine:
       type: object
       additionalProperties: false
-      required: [id, state, urgency, score, kev, openedAt, closedAt, acceptedUntil, vulnerability, service, environment, assignee]
+      required: [id, state, urgency, score, kev, openedAt, closedAt, acceptedUntil, codeUsageVerdict, severity, vulnerability, service, environment, assignee]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}
@@ -3737,6 +3777,8 @@ components:
         openedAt: {type: string, format: date-time}
         closedAt: {type: string, format: date-time, nullable: true}
         acceptedUntil: {type: string, format: date-time, nullable: true}
+        codeUsageVerdict: {type: string, nullable: true, enum: [used, possibly_used, not_used, undetermined, pending, null]}
+        severity: {type: string, enum: [critical, high, medium, low, unscored]}
         vulnerability: {type: object, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         service: {$ref: '#/components/schemas/ServiceName'}
         environment: {type: string, nullable: true}
@@ -4045,12 +4087,58 @@ components:
         kind: {type: string, enum: [major, related], description: 近 7 天的重大情資，或與獲授權服務所用元件相關的情資}
         vulnerabilities: {type: array, items: {$ref: '#/components/schemas/Vulnerability'}}
         articles: {type: array, items: {$ref: '#/components/schemas/Article'}}
+    OverviewHealthIssue:
+      type: object
+      additionalProperties: false
+      required: [kind, severity, message, target]
+      properties:
+        kind: {type: string, enum: [comparison, inventory, source, agent]}
+        severity: {type: string, enum: [warning, critical]}
+        message: {type: string}
+        target: {type: string}
+    OverviewHealth:
+      type: object
+      additionalProperties: false
+      required: [status, agentMode, agentUndetermined, agentFailed, issues]
+      properties:
+        status: {type: string, enum: [healthy, warning, critical]}
+        agentMode: {type: string, enum: [off, webhook, corgi]}
+        agentUndetermined: {type: integer, minimum: 0}
+        agentFailed: {type: integer, minimum: 0}
+        issues: {type: array, items: {$ref: '#/components/schemas/OverviewHealthIssue'}}
+    OverviewFunnel:
+      type: object
+      additionalProperties: false
+      required: [publicMajor, versionConfirmed, used, possiblyUsed, codeUsed, notUsed, pendingAnalysis]
+      properties:
+        publicMajor: {type: integer, minimum: 0}
+        versionConfirmed: {type: integer, minimum: 0}
+        used: {type: integer, minimum: 0}
+        possiblyUsed: {type: integer, minimum: 0}
+        codeUsed: {type: integer, minimum: 0}
+        notUsed: {type: integer, minimum: 0}
+        pendingAnalysis: {type: integer, minimum: 0}
+    OverviewSeverityBands:
+      type: object
+      additionalProperties: false
+      required: [total, immediate, critical, high, medium, low, unscored]
+      properties:
+        total: {type: integer, minimum: 0}
+        immediate: {type: integer, minimum: 0}
+        critical: {type: integer, minimum: 0}
+        high: {type: integer, minimum: 0}
+        medium: {type: integer, minimum: 0}
+        low: {type: integer, minimum: 0}
+        unscored: {type: integer, minimum: 0}
     Overview:
       type: object
       additionalProperties: false
-      required: [role, alerts, inventory, unconfirmed, sources, news, teams, expiring, upgrades, progress]
+      required: [role, health, funnel, severityBands, alerts, inventory, unconfirmed, sources, news, teams, expiring, upgrades, progress]
       properties:
         role: {type: string, enum: [security, team]}
+        health: {$ref: '#/components/schemas/OverviewHealth'}
+        funnel: {$ref: '#/components/schemas/OverviewFunnel'}
+        severityBands: {$ref: '#/components/schemas/OverviewSeverityBands'}
         alerts: {type: object, required: [immediate, other, waiting, assigned, items], additionalProperties: false, properties: {immediate: {type: integer, minimum: 0}, other: {type: integer, minimum: 0}, waiting: {type: integer, minimum: 0}, assigned: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}}}
         inventory: {type: object, required: [services, missing, incomplete, assessed, comparison, items], additionalProperties: false, properties: {services: {type: integer, minimum: 0}, missing: {type: integer, minimum: 0}, incomplete: {type: integer, minimum: 0}, assessed: {type: boolean, description: 獲授權服務的有效清冊都已比對完成，等同 comparison 為 done}, comparison: {type: string, enum: [missing, pending, failed, done], description: 清冊比對狀態。missing 沒有清冊，pending 比對中，failed 比對失敗且系統會自動重試，done 全部比對完成}, items: {type: array, items: {type: object, required: [service, build, version, sbomId, updatedAt, gaps], additionalProperties: false, properties: {service: {type: object, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}, build: {type: string, nullable: true}, version: {type: string, nullable: true}, sbomId: {type: integer, format: int64, minimum: 1, nullable: true}, updatedAt: {type: string, format: date-time, nullable: true}, gaps: {type: array, items: {type: string}}}}}}}
         unconfirmed: {type: object, required: [total, items], additionalProperties: false, properties: {total: {type: integer, minimum: 0}, items: {type: array, items: {$ref: '#/components/schemas/Article'}}}}
@@ -4063,7 +4151,7 @@ components:
     WorkLine:
       type: object
       additionalProperties: false
-      required: [id, state, urgency, score, kev, openedAt, closedAt, acceptedUntil, vulnerability, service, environment, assignee, affected, exited]
+      required: [id, state, urgency, score, kev, openedAt, closedAt, acceptedUntil, codeUsageVerdict, severity, vulnerability, service, environment, assignee, affected, exited]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}
@@ -4073,6 +4161,8 @@ components:
         openedAt: {type: string, format: date-time}
         closedAt: {type: string, format: date-time, nullable: true}
         acceptedUntil: {type: string, format: date-time, nullable: true}
+        codeUsageVerdict: {type: string, nullable: true, enum: [used, possibly_used, not_used, undetermined, pending, null]}
+        severity: {type: string, enum: [critical, high, medium, low, unscored]}
         vulnerability: {type: object, required: [id, key], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, key: {type: string}}}
         service: {$ref: '#/components/schemas/ServiceName'}
         environment: {type: string, nullable: true}
@@ -4136,11 +4226,12 @@ components:
     Impact:
       type: object
       additionalProperties: false
-      required: [service, project, team, alerts, environments, hits, total]
+      required: [service, project, team, canWork, alerts, environments, hits, total]
       properties:
         service: {$ref: '#/components/schemas/ServiceName'}
         project: {$ref: '#/components/schemas/ServiceName'}
         team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        canWork: {type: boolean}
         alerts: {type: array, items: {$ref: '#/components/schemas/AlertLine'}, description: 最多 10 筆，未結者在前}
         environments: {type: array, items: {type: object, required: [id, name, production, state, completeAt, versions], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, production: {type: boolean}, state: {$ref: '#/components/schemas/DeploymentState'}, completeAt: {type: string, format: date-time, nullable: true}, versions: {type: array, items: {$ref: '#/components/schemas/ImpactVersion'}}}}}
         hits: {type: array, items: {$ref: '#/components/schemas/ImpactHit'}, description: 最多 20 筆，正式環境運行中的建置在前}
@@ -4761,3 +4852,167 @@ components:
         decision: {type: string, enum: [resend, skip]}
         reason: {type: string, minLength: 1, maxLength: 1000}
         evidence: {type: string, minLength: 1, maxLength: 1000}
+    ReportVulnerability:
+      type: object
+      additionalProperties: false
+      required: [id, key, title, aliases, score, severity, immediate, kev, confirmed, withdrawn, publishedAt, updatedAt, description, exploitation, affectedPackages]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        key: {type: string}
+        title: {type: string, nullable: true}
+        aliases: {type: array, items: {type: string}}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        severity: {type: string, enum: [critical, high, medium, low, unscored]}
+        immediate: {type: boolean}
+        kev: {type: boolean}
+        confirmed: {type: boolean}
+        withdrawn: {type: boolean}
+        publishedAt: {type: string, format: date-time, nullable: true}
+        updatedAt: {type: string, format: date-time}
+        description: {type: object, nullable: true, required: [text, documentId, source], additionalProperties: false, properties: {text: {type: string}, documentId: {type: integer, format: int64, minimum: 1}, source: {type: string}}}
+        exploitation: {type: object, nullable: true, required: [documentId, listedAt, action, dueDate], additionalProperties: false, properties: {documentId: {type: integer, format: int64, minimum: 1}, listedAt: {type: string, format: date-time, nullable: true}, action: {type: string, nullable: true}, dueDate: {type: string, nullable: true}}}
+        affectedPackages: {type: array, maxItems: 100, items: {type: object, required: [package, release, otherwise, conditional, spans, documentId, source, trust, fixed], additionalProperties: false, properties: {package: {type: string}, release: {type: string}, otherwise: {type: string, enum: [affected, unaffected, unknown]}, conditional: {type: boolean}, spans: {type: array, items: {$ref: '#/components/schemas/Span'}}, documentId: {type: integer, format: int64, minimum: 1}, source: {type: string}, trust: {type: string, enum: [A, B, C]}, fixed: {type: array, items: {type: string}}}}}
+    ReportAlert:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, standing, urgency, score, severity, immediate, kev, codeUsageVerdict, openedAt, closedAt, acceptedUntil, service, project, team, environment, assignee, blockers, conflicts, requests, activities]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [production, build]}
+        state: {type: string, enum: [open, acknowledged, working, fixed, accepted, review, closed, excluded, promoted]}
+        standing: {type: string, enum: [affected, disputed, cleared]}
+        urgency: {type: string, enum: [immediate, daily, watch]}
+        score: {type: number, nullable: true, minimum: 0, maximum: 10}
+        severity: {type: string, enum: [critical, high, medium, low, unscored]}
+        immediate: {type: boolean}
+        kev: {type: boolean}
+        codeUsageVerdict: {type: string, nullable: true, enum: [used, possibly_used, not_used, undetermined, pending, null]}
+        openedAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time, nullable: true}
+        acceptedUntil: {type: string, format: date-time, nullable: true}
+        service: {$ref: '#/components/schemas/ServiceName'}
+        project: {$ref: '#/components/schemas/ServiceName'}
+        team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        environment: {type: object, nullable: true, required: [id, name, state, completeAt], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, state: {$ref: '#/components/schemas/DeploymentState'}, completeAt: {type: string, format: date-time, nullable: true}}}
+        assignee: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        blockers: {type: array, items: {$ref: '#/components/schemas/Blocker'}}
+        conflicts: {type: array, items: {$ref: '#/components/schemas/DeploymentConflict'}}
+        requests: {type: array, items: {$ref: '#/components/schemas/RiskRequest'}}
+        activities: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/Activity'}}
+    ReportServiceHit:
+      type: object
+      additionalProperties: false
+      required: [assessmentId, build, sbomId, verdict, reason, urgency, exempt, component, path, parents, running]
+      properties:
+        assessmentId: {type: integer, format: int64, minimum: 1}
+        build: {$ref: '#/components/schemas/BuildName'}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        verdict: {type: string, enum: [confirmed, suspected, undetermined]}
+        reason: {type: string}
+        urgency: {type: string, enum: [immediate, daily, watch, none]}
+        exempt: {type: boolean}
+        component: {type: object, required: [id, softwareId, name, version, category], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, softwareId: {type: integer, format: int64, minimum: 1}, name: {type: string}, version: {type: string}, category: {type: string, enum: [subject, base_image, os, runtime, direct, indirect, unlinked]}}}
+        path: {type: array, nullable: true, items: {$ref: '#/components/schemas/Step'}}
+        parents: {type: integer, minimum: 0}
+        running: {type: array, items: {$ref: '#/components/schemas/Running'}}
+    ReportServiceImpact:
+      type: object
+      additionalProperties: false
+      required: [service, project, team, alerts, environments, hits, totalHits]
+      properties:
+        service: {$ref: '#/components/schemas/ServiceName'}
+        project: {$ref: '#/components/schemas/ServiceName'}
+        team: {type: object, nullable: true, required: [id, name], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        alerts: {type: array, items: {$ref: '#/components/schemas/AlertLine'}}
+        environments: {type: array, items: {type: object, required: [id, name, production, state, completeAt, versions], additionalProperties: false, properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}, production: {type: boolean}, state: {$ref: '#/components/schemas/DeploymentState'}, completeAt: {type: string, format: date-time, nullable: true}, versions: {type: array, items: {$ref: '#/components/schemas/ImpactVersion'}}}}}
+        hits: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/ReportServiceHit'}}
+        totalHits: {type: integer, minimum: 0}
+    ReportUnlistedBuild:
+      type: object
+      additionalProperties: false
+      required: [service, build, sbomId, component, reason]
+      properties:
+        service: {$ref: '#/components/schemas/ServiceName'}
+        build: {$ref: '#/components/schemas/BuildName'}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        component: {type: string}
+        reason: {type: string, enum: [unlisted_version]}
+    ReportAlertAssessment:
+      type: object
+      additionalProperties: false
+      required: [id, verdict, reason, component, path, parents, running]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        verdict: {type: string}
+        reason: {type: string}
+        component: {type: string}
+        path: {type: array, nullable: true, items: {$ref: '#/components/schemas/Step'}}
+        parents: {type: integer, minimum: 0}
+        running: {type: array, items: {$ref: '#/components/schemas/Running'}}
+    ReportAlertVersion:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, state, changedAt, sbomId, count, status, assessment]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        version: {type: string}
+        state: {type: string, enum: [affected, exited, excluded]}
+        changedAt: {type: string, format: date-time}
+        sbomId: {type: integer, format: int64, minimum: 1, nullable: true}
+        count: {type: integer, minimum: 0, nullable: true}
+        status: {type: string, nullable: true, enum: [running, removal_reported, null]}
+        assessment: {nullable: true, allOf: [{$ref: '#/components/schemas/ReportAlertAssessment'}]}
+    ReportCodeUsageEntry:
+      type: object
+      additionalProperties: false
+      required: [service, build, assessmentId, component, source, codeUsage]
+      properties:
+        service: {$ref: '#/components/schemas/ServiceName'}
+        build: {$ref: '#/components/schemas/BuildName'}
+        assessmentId: {type: integer, format: int64, minimum: 1}
+        component: {type: string}
+        source: {nullable: true, allOf: [{$ref: '#/components/schemas/SourceCoordinates'}]}
+        codeUsage: {nullable: true, allOf: [{$ref: '#/components/schemas/CodeUsageAssessment'}]}
+    VulnerabilityReportStage1:
+      type: object
+      additionalProperties: false
+      required: [services, unlistedUnknownBuilds]
+      properties:
+        services: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReportServiceImpact'}}
+        unlistedUnknownBuilds: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/ReportUnlistedBuild'}}
+    AlertReportStage1:
+      type: object
+      additionalProperties: false
+      required: [versions, unlistedUnknownBuilds]
+      properties:
+        versions: {type: array, items: {$ref: '#/components/schemas/ReportAlertVersion'}}
+        unlistedUnknownBuilds: {type: array, items: {$ref: '#/components/schemas/ReportUnlistedBuild'}}
+    ReportStage2:
+      type: object
+      additionalProperties: false
+      required: [surfaces, codeUsageEntries]
+      properties:
+        surfaces: {$ref: '#/components/schemas/SurfaceStatus'}
+        codeUsageEntries: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/ReportCodeUsageEntry'}}
+    VulnerabilityReport:
+      type: object
+      additionalProperties: false
+      required: [generatedAt, truncated, totalServices, vulnerability, stage1, stage2]
+      properties:
+        generatedAt: {type: string, format: date-time}
+        truncated: {type: boolean}
+        totalServices: {type: integer, minimum: 0}
+        vulnerability: {$ref: '#/components/schemas/ReportVulnerability'}
+        stage1: {$ref: '#/components/schemas/VulnerabilityReportStage1'}
+        stage2: {$ref: '#/components/schemas/ReportStage2'}
+    AlertReport:
+      type: object
+      additionalProperties: false
+      required: [generatedAt, vulnerability, alert, stage1, stage2]
+      properties:
+        generatedAt: {type: string, format: date-time}
+        vulnerability: {$ref: '#/components/schemas/ReportVulnerability'}
+        alert: {$ref: '#/components/schemas/ReportAlert'}
+        stage1: {$ref: '#/components/schemas/AlertReportStage1'}
+        stage2: {$ref: '#/components/schemas/ReportStage2'}

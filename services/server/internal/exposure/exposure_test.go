@@ -108,8 +108,13 @@ func TestImpact(t *testing.T) {
 		"items.0.environments.0.state": "confirmed", "items.0.environments.0.versions.0.build": "b1.4", "items.0.environments.0.versions.0.verdict": "confirmed", "items.0.environments.0.versions.0.count": "2",
 		"items.0.environments.0.versions.1.verdict": "none", "items.0.total": "1", "items.0.hits.0.component.version": "1.4", "items.0.hits.0.running.0.count": "2",
 		"items.0.hits.0.path.0.name": "b1.4", "items.0.hits.0.path.1.name": "org.example/web", "items.0.hits.0.path.2.name": "org.example/core", "items.0.hits.0.path.3": "missing",
-		"items.1.service.name": "退款", "items.1.hits.0.path": "<nil>", "items.1.hits.0.component.category": "unlinked", "items.1.environments.0": "missing"})
-	c.is(c.security.Do("GET", path, nil, 200), map[string]string{"total": "2"})
+		"items.1.service.name": "退款", "items.1.hits.0.path": "<nil>", "items.1.hits.0.component.category": "unlinked", "items.1.environments.0": "missing",
+		"items.0.canWork": "false"})
+	c.is(c.owner.Do("GET", path, nil, 200), map[string]string{"items.0.canWork": "true"})
+	payTeamID := testapi.Value[int64](c.api, "SELECT id FROM team WHERE name='付款組'")
+	dev := c.api.Member("dev", payTeamID, "developer")
+	c.is(dev.Do("GET", path, nil, 200), map[string]string{"items.0.canWork": "true"})
+	c.is(c.security.Do("GET", path, nil, 200), map[string]string{"total": "2", "items.0.canWork": "true"})
 	c.is(c.helper.Do("GET", path, nil, 200), map[string]string{"total": "0"})
 	c.is(c.stranger.Do("GET", path, nil, 200), map[string]string{"total": "0", "items.0": "missing"})
 	c.reader.Do("GET", "vulnerabilities/CVE-2026-9999/impact", nil, 404)

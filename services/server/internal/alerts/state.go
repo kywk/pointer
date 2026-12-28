@@ -420,30 +420,32 @@ func (f *facts) promote() {
 	}
 }
 
-// blocker names what still keeps an alert from being closed as fixed.
-type blocker struct {
+// Blocker names what still keeps an alert from being closed as fixed.
+type Blocker struct {
 	Code   string   `json:"code"`
 	Builds []string `json:"builds"`
 }
 
+type blocker = Blocker
+
 // blockers checks the proof for closing. In production a complete listing must
 // show that every affected version left, and every version that runs instead
 // needs an inventory that excludes the vulnerability.
-func (f *facts) blockers(a *alert) []blocker {
+func (f *facts) blockers(a *alert) []Blocker {
 	found := map[string][]string{}
 	for id, state := range a.Versions {
 		if state == affected {
 			found["still_affected"] = append(found["still_affected"], f.builds[id].Name)
 		}
 	}
-	out := []blocker{}
+	out := []Blocker{}
 	if a.Environment != nil {
 		p := f.places[*a.Environment]
 		switch p.State {
 		case "partial":
-			out = append(out, blocker{"no_snapshot", []string{}})
+			out = append(out, Blocker{"no_snapshot", []string{}})
 		case "unconfirmed":
-			out = append(out, blocker{"deployment_conflict", []string{}})
+			out = append(out, Blocker{"deployment_conflict", []string{}})
 		}
 		for _, d := range p.Versions {
 			if d.Gap != "" {
@@ -467,7 +469,7 @@ func (f *facts) blockers(a *alert) []blocker {
 	}
 	for _, code := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[code])
-		out = append(out, blocker{code, found[code]})
+		out = append(out, Blocker{code, found[code]})
 	}
 	return out
 }

@@ -41,10 +41,11 @@ func impact(c *identity.Call) (any, error) {
    FROM assessment a JOIN build b ON b.revision_id=a.revision_id
    WHERE a.vulnerability_id=$2 AND a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected','undetermined') GROUP BY b.service_id),
   matter AS (SELECT service_id,bool_or(closed_at IS NULL) AS open,bool_or(closed_at IS NULL AND environment_id IS NOT NULL) AS production FROM alert WHERE vulnerability_id=$2 GROUP BY service_id)
- SELECT s.id,row_number() OVER (ORDER BY coalesce(m.production,false) DESC,coalesce(m.open,false) DESC,coalesce(h.confirmed,false) DESC,coalesce(h.likely,false) DESC,lower(s.name) COLLATE "C",s.id) AS place
+ SELECT s.id,s.can_work,row_number() OVER (ORDER BY coalesce(m.production,false) DESC,coalesce(m.open,false) DESC,coalesce(h.confirmed,false) DESC,coalesce(h.likely,false) DESC,lower(s.name) COLLATE "C",s.id) AS place
  FROM visible_services($1) s LEFT JOIN hit h ON h.service_id=s.id LEFT JOIN matter m ON m.service_id=s.id WHERE h.service_id IS NOT NULL OR m.service_id IS NOT NULL`,
 		`SELECT jsonb_build_object('service',jsonb_build_object('id',s.id,'name',s.name),'project',jsonb_build_object('id',p.id,'name',p.name),
  'team',CASE WHEN t.id IS NOT NULL THEN jsonb_build_object('id',t.id,'name',t.name) END,
+ 'canWork',batch.can_work,
  'alerts',(SELECT coalesce(jsonb_agg(item ORDER BY closed,id DESC),'[]') FROM (SELECT a.id,a.closed_at IS NOT NULL AS closed,`+alerts.Line+` AS item FROM alert a`+alerts.LineTables+`
    WHERE a.service_id=batch.id AND a.vulnerability_id=$2 AND a.state<>'promoted' ORDER BY a.closed_at IS NOT NULL,a.id DESC LIMIT 10) x),
  'environments',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'production',e.production,'state',e.state,'completeAt',e.complete_at,'versions',`+versions+`) ORDER BY e.production DESC,e.name),'[]')

@@ -66,6 +66,30 @@ type Call struct {
 // Action answers one request. See Call.Transact for its commit rule.
 type Action func(*Call) (any, error)
 
+// Attachment is a raw binary or text file response returned by an Action.
+type Attachment struct {
+	ContentType string
+	Filename    string
+	Body        []byte
+}
+
+func sanitizeFilename(name string) string {
+	var b strings.Builder
+	for i := 0; i < len(name); i++ {
+		ch := name[i]
+		if (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '-' {
+			b.WriteByte(ch)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	clean := strings.TrimLeft(b.String(), ".-")
+	if clean == "" {
+		return "report"
+	}
+	return clean
+}
+
 const bodyLimit = 32 << 10
 
 // Route registers an endpoint below /api/v1/. Access is public, login, cd,
@@ -124,6 +148,13 @@ func (s *Server) route(m *http.ServeMux, method, path, access string, limit int6
 		}
 		if p, ok := body.(Problem); ok {
 			platform.Error(w, p.Status, p.Code, p.Message)
+		} else if att, ok := body.(Attachment); ok {
+			w.Header().Set("Content-Type", att.ContentType)
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeFilename(att.Filename)))
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(c.Status)
+			_, _ = w.Write(att.Body)
 		} else if c.location != "" && c.Status == http.StatusOK {
 			w.Header().Set("Cache-Control", "no-store")
 			http.Redirect(w, r, c.location, http.StatusSeeOther)

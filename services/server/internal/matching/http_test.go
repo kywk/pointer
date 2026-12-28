@@ -277,6 +277,18 @@ func TestAssessmentRoutes(t *testing.T) {
 	expect(item, "evidence.0.span.before", "1.5")
 	expect(item, "evidence.0.document.trust", "A")
 	expect(item, "scores.0.base", "9.8")
+	expect(item, "canWork", "false")
+	expect(c.owner.Do("GET", path, nil, 200), "canWork", "true")
+	payTeamID := testapi.Value[int64](c.api, "SELECT id FROM team WHERE name='付款組'")
+	dev := c.api.Member("dev", payTeamID, "developer")
+	expect(dev.Do("GET", path, nil, 200), "canWork", "true")
+	expect(c.security.Do("GET", path, nil, 200), "canWork", "true")
+	expect(c.reader.Do("GET", "assessments?q=cve-2026-0001&codeUsage=unanalyzed", nil, 200), "total", "1")
+	expect(c.reader.Do("GET", "assessments?q=cve-2026-0001&codeUsage=used,unanalyzed", nil, 200), "total", "1")
+	expect(c.reader.Do("GET", "assessments?codeUsage=unanalyzed", nil, 200), "total", "4")
+	expect(c.reader.Do("GET", "assessments?codeUsage=used,possibly_used", nil, 200), "total", "0")
+	c.reader.Do("GET", "assessments?codeUsage=bogus", nil, 422)
+	c.reader.Do("GET", "assessments?codeUsage=used,", nil, 422)
 
 	for _, client := range []*testapi.Client{c.other, c.api.Root} {
 		expect(client.Do("GET", "assessments", nil, 200), "total", "0")

@@ -152,4 +152,11 @@ func TestSummaries(t *testing.T) {
 		t.Errorf("saw %v", seen)
 	}
 	api.Root.Do("GET", path+"&cursor=x", nil, 422)
+
+	// major=true selects non-withdrawn major vulnerabilities (matching funnel.publicMajor).
+	want(t, testapi.Get(api.Root.Do("GET", "vulnerabilities?major=true", nil, 200), "total"), "2")
+	testdb.Exec(t, c.db, "UPDATE vulnerability SET withdrawn=true WHERE key='CVE-2026-2'")
+	want(t, testapi.Get(api.Root.Do("GET", "vulnerabilities?major=true", nil, 200), "total"), "1")
+	want(t, testapi.Get(api.Root.Do("GET", "vulnerabilities?major=true", nil, 200), "items.0.key"), "CVE-2020-1")
+	api.Root.Do("GET", "vulnerabilities?major=false", nil, 422)
 }

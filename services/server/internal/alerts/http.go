@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -63,12 +64,44 @@ func CodeUsageSelectSQL(cu, b string) string {
  'updatedAt',%[1]s.updated_at) END`, cu)
 }
 
+// SeveritySQL computes the four-tier severity label (plus unscored) from a.score.
+const SeveritySQL = `CASE WHEN a.score IS NULL OR a.score<=0 THEN 'unscored'
+ WHEN a.score>=9.0 THEN 'critical'
+ WHEN a.score>=7.0 THEN 'high'
+ WHEN a.score>=4.0 THEN 'medium'
+ ELSE 'low' END`
+
 const alertCodeUsageVerdict = `(SELECT CASE min(CASE cu.verdict
   WHEN 'used' THEN 1 WHEN 'possibly_used' THEN 2 WHEN 'pending' THEN 3 WHEN 'undetermined' THEN 4 WHEN 'not_used' THEN 5
  END)
  WHEN 1 THEN 'used' WHEN 2 THEN 'possibly_used' WHEN 3 THEN 'pending' WHEN 4 THEN 'undetermined' WHEN 5 THEN 'not_used' END
  FROM alert_version x JOIN code_usage_assessment cu ON cu.assessment_id=x.assessment_id AND cu.superseded_at IS NULL
  WHERE x.alert_id=a.id)`
+
+// CodeUsageVerdictSQL exposes the aggregated stage-2 verdict SQL expression for alert a.
+const CodeUsageVerdictSQL = alertCodeUsageVerdict
+
+var allowedCodeUsageTokens = []string{"used", "possibly_used", "not_used", "undetermined", "pending", "unanalyzed"}
+
+// ParseCodeUsageFilter parses a single or comma-separated ?codeUsage=... value.
+func ParseCodeUsageFilter(raw string) (verdicts []string, includeUnanalyzed bool, err error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, false, nil
+	}
+	for tok := range strings.SplitSeq(trimmed, ",") {
+		tok = strings.TrimSpace(tok)
+		if !slices.Contains(allowedCodeUsageTokens, tok) {
+			return nil, false, identity.Invalid
+		}
+		if tok == "unanalyzed" {
+			includeUnanalyzed = true
+		} else if !slices.Contains(verdicts, tok) {
+			verdicts = append(verdicts, tok)
+		}
+	}
+	return verdicts, includeUnanalyzed, nil
+}
 
 const item = `jsonb_build_object('id',a.id,'kind',CASE WHEN a.environment_id IS NULL THEN 'build' ELSE 'production' END,'state',a.state,'standing',a.standing,
  'urgency',a.urgency,'score',a.score,'kev',a.kev,'version',a.version,'openedAt',a.opened_at,'closedAt',a.closed_at,'acceptedUntil',a.accepted_until,
@@ -85,6 +118,7 @@ const tables = ` FROM alert a JOIN service s ON s.id=a.service_id JOIN vulnerabi
 
 // Line renders one alert a for lists that mix services, with LineTables joined.
 const Line = `jsonb_build_object('id',a.id,'state',a.state,'urgency',a.urgency,'score',a.score,'kev',a.kev,'openedAt',a.opened_at,'closedAt',a.closed_at,'acceptedUntil',a.accepted_until,
+ 'codeUsageVerdict',` + alertCodeUsageVerdict + `,'severity',` + SeveritySQL + `,
  'vulnerability',jsonb_build_object('id',v.id,'key',v.key),'service',jsonb_build_object('id',s.id,'name',s.name),'environment',e.name,
  'assignee',CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id',p.id,'name',p.name) END)`
 
@@ -96,7 +130,36 @@ func list(c *identity.Call) (any, error) {
 	f.Add("state", "(a.state=$? OR $?='active' AND a.closed_at IS NULL)")
 	f.Add("urgency", "a.urgency=$?")
 	f.Add("kind", "($?='build')=(a.build_id IS NOT NULL)")
-	f.Add("codeUsage", alertCodeUsageVerdict+"=$?")
+	if sev := strings.TrimSpace(c.Req.URL.Query().Get("severity")); sev != "" {
+		switch sev {
+		case "critical":
+			f.Query += " AND a.score>=9.0"
+		case "high":
+			f.Query += " AND a.score>=7.0 AND a.score<9.0"
+		case "medium":
+			f.Query += " AND a.score>=4.0 AND a.score<7.0"
+		case "low":
+			f.Query += " AND a.score>0 AND a.score<4.0"
+		case "unscored":
+			f.Query += " AND (a.score IS NULL OR a.score<=0)"
+		default:
+			return nil, identity.Invalid
+		}
+	}
+	verdicts, includeUnanalyzed, err := ParseCodeUsageFilter(c.Req.URL.Query().Get("codeUsage"))
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case len(verdicts) > 0 && includeUnanalyzed:
+		f.Args = append(f.Args, verdicts)
+		f.Query += fmt.Sprintf(" AND (%[1]s=ANY($%[2]d::text[]) OR %[1]s IS NULL)", alertCodeUsageVerdict, len(f.Args))
+	case len(verdicts) > 0:
+		f.Args = append(f.Args, verdicts)
+		f.Query += fmt.Sprintf(" AND %s=ANY($%d::text[])", alertCodeUsageVerdict, len(f.Args))
+	case includeUnanalyzed:
+		f.Query += fmt.Sprintf(" AND %s IS NULL", alertCodeUsageVerdict)
+	}
 	f.Add("mine", "$?::text<>'' AND a.assignee_id=$1")
 	f.Add("pending", "$?::text<>'' AND EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL)")
 	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
@@ -137,6 +200,22 @@ func current(c *identity.Call, id int64, x caller) (*facts, *alert, error) {
 	return f, f.alerts[at], nil
 }
 
+// LoadBlockers returns the current closing blockers for an active alert.
+func LoadBlockers(ctx context.Context, tx pgx.Tx, serviceID, vulnerabilityID, alertID int64, state string) ([]Blocker, error) {
+	if slices.Contains(final, state) {
+		return []Blocker{}, nil
+	}
+	f, err := load(ctx, tx, Change{Services: []int64{serviceID}, Vulnerabilities: []int64{vulnerabilityID}})
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(f.alerts, func(a *alert) bool { return a.ID == alertID })
+	if at < 0 {
+		return []Blocker{}, nil
+	}
+	return f.blockers(f.alerts[at]), nil
+}
+
 func detail(c *identity.Call) (any, error) {
 	x, err := find(c, c.ID())
 	if err != nil {
@@ -162,7 +241,8 @@ func detail(c *identity.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out["blockers"], out["actions"] = []blocker{}, []string{}
+	out["canWork"] = x.work
+	out["blockers"], out["actions"] = []Blocker{}, []string{}
 	if slices.Contains(final, x.state) {
 		return out, nil
 	}
