@@ -1930,6 +1930,28 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Trend'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/vex:
+    get:
+      summary: 匯出服務的 VEX 聲明文件（OpenVEX 0.2.0 或 CycloneDX 1.6 VEX）
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: format, schema: {type: string, enum: [openvex, cyclonedx], default: openvex}}
+        - {in: query, name: buildId, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/OpenVexDocument'}
+                  - {$ref: '#/components/schemas/CycloneDxVexDocument'}
+            application/vnd.openvex+json:
+              schema: {$ref: '#/components/schemas/OpenVexDocument'}
+            application/vnd.cyclonedx+json:
+              schema: {$ref: '#/components/schemas/CycloneDxVexDocument'}
+        default: {$ref: '#/components/responses/Problem'}
   /api/v1/services/{id}/comparison:
     get:
       summary: 比較同一服務的任意兩份清冊
@@ -5016,3 +5038,146 @@ components:
         alert: {$ref: '#/components/schemas/ReportAlert'}
         stage1: {$ref: '#/components/schemas/AlertReportStage1'}
         stage2: {$ref: '#/components/schemas/ReportStage2'}
+    OpenVexStatement:
+      type: object
+      additionalProperties: false
+      required: [vulnerability, products, status, timestamp]
+      properties:
+        vulnerability:
+          type: object
+          additionalProperties: false
+          required: ['@id', name]
+          properties:
+            '@id': {type: string}
+            name: {type: string}
+            description: {type: string}
+        products:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: ['@id', identifiers, subcomponents]
+            properties:
+              '@id': {type: string}
+              identifiers:
+                type: object
+                additionalProperties: false
+                required: [purl]
+                properties:
+                  purl: {type: string}
+              subcomponents:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: ['@id']
+                  properties:
+                    '@id': {type: string}
+                    identifiers:
+                      type: object
+                      additionalProperties: false
+                      required: [purl]
+                      properties:
+                        purl: {type: string}
+        status: {type: string, enum: [not_affected, affected, under_investigation]}
+        justification: {type: string, enum: [vulnerable_code_not_present]}
+        impact_statement: {type: string}
+        action_statement: {type: string}
+        action_statement_timestamp: {type: string, format: date-time}
+        timestamp: {type: string, format: date-time}
+    OpenVexDocument:
+      type: object
+      additionalProperties: false
+      required: ['@context', '@id', author, role, timestamp, version, tooling, statements]
+      properties:
+        '@context': {type: string, enum: ['https://openvex.dev/ns/v0.2.0']}
+        '@id': {type: string}
+        author: {type: string}
+        role: {type: string}
+        timestamp: {type: string, format: date-time}
+        version: {type: integer, minimum: 1}
+        tooling: {type: string}
+        statements: {type: array, items: {$ref: '#/components/schemas/OpenVexStatement'}}
+    CycloneDxVexVulnerability:
+      type: object
+      additionalProperties: false
+      required: [id, analysis, affects]
+      properties:
+        id: {type: string}
+        description: {type: string}
+        ratings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [score, severity, method]
+            properties:
+              score: {type: number, minimum: 0, maximum: 10}
+              severity: {type: string, enum: [critical, high, medium, low]}
+              method: {type: string, enum: [CVSSv2, CVSSv3, CVSSv31, CVSSv4, other]}
+        analysis:
+          type: object
+          additionalProperties: false
+          required: [state, detail]
+          properties:
+            state: {type: string, enum: [not_affected, exploitable, in_triage]}
+            justification: {type: string, enum: [code_not_reachable, code_not_present]}
+            response: {type: array, items: {type: string, enum: [update]}}
+            detail: {type: string}
+        affects:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref]
+            properties:
+              ref: {type: string}
+              versions:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [version, status]
+                  properties:
+                    version: {type: string}
+                    status: {type: string, enum: [unaffected, affected, unknown]}
+    CycloneDxVexDocument:
+      type: object
+      additionalProperties: false
+      required: [bomFormat, specVersion, serialNumber, version, metadata, vulnerabilities]
+      properties:
+        bomFormat: {type: string, enum: [CycloneDX]}
+        specVersion: {type: string, enum: ['1.6']}
+        serialNumber: {type: string, pattern: '^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'}
+        version: {type: integer, minimum: 1}
+        metadata:
+          type: object
+          additionalProperties: false
+          required: [timestamp, tools, component]
+          properties:
+            timestamp: {type: string, format: date-time}
+            tools:
+              type: object
+              additionalProperties: false
+              required: [components]
+              properties:
+                components:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [type, name, version]
+                    properties:
+                      type: {type: string, enum: [application]}
+                      name: {type: string}
+                      version: {type: string}
+            component:
+              type: object
+              additionalProperties: false
+              required: [type, bom-ref, name]
+              properties:
+                type: {type: string, enum: [application]}
+                bom-ref: {type: string}
+                group: {type: string}
+                name: {type: string}
+        vulnerabilities: {type: array, items: {$ref: '#/components/schemas/CycloneDxVexVulnerability'}}

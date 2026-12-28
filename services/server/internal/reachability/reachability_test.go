@@ -97,8 +97,8 @@ func (h *harness) build(name, version string, fields ...string) string {
 	fmt.Fprintf(part, `{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
  "metadata":{"component":{"bom-ref":"app","type":"application","name":"payment","version":%q}},
  "components":[{"bom-ref":"web","type":"library","group":"org.example","name":"web","version":"3.0","purl":"pkg:maven/org.example/web@3.0"},
-  {"bom-ref":"ledger","type":"library","group":"org.example","name":"ledger","version":%q,"purl":"pkg:maven/org.example/ledger@%s"}],
- "dependencies":[{"ref":"app","dependsOn":["web"]},{"ref":"web","dependsOn":["ledger"]},{"ref":"ledger"}]}`, version, version, version)
+  {"bom-ref":"ledger","type":"library","group":"org.example","name":"ledger","version":"1.4","purl":"pkg:maven/org.example/ledger@1.4"}],
+ "dependencies":[{"ref":"app","dependsOn":["web"]},{"ref":"web","dependsOn":["ledger"]},{"ref":"ledger"}]}`, version)
 	form.Close()
 	res := h.owner.Do("POST", fmt.Sprintf("services/%d/sboms", h.service),
 		testapi.Upload{Type: form.FormDataContentType(), Body: body.Bytes()}, 202, "Idempotency-Key", rand.Text())
@@ -378,8 +378,8 @@ func TestAutoDispatchCacheEvidenceAndConfirmation(t *testing.T) {
 		t.Fatalf("impact hit evidenceChain symbol=%q", got)
 	}
 
-	// 5. Cache hit for subsequent build with identical coordinates & dep path (V2-06).
-	h.build("prod-1b", "1.4", "repoUrl", "https://github.com/org/pay", "commitSha", sha1)
+	// 5. Cache hit for subsequent build with bumped app version (1.4 -> 1.4.1), identical coordinates & dep path (V2-06).
+	h.build("prod-1b", "1.4.1", "repoUrl", "https://github.com/org/pay", "commitSha", sha1)
 	h.deploy("production", "prod-1", "prod-1b")
 	if dispatchCalls.Load() != 1 {
 		t.Fatalf("cache hit should not call agent; calls=%d", dispatchCalls.Load())

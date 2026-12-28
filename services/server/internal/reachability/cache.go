@@ -92,6 +92,31 @@ func computeCacheKey(ctx context.Context, tx pgx.Tx, serviceID, vulnID, componen
 	if err != nil {
 		return nil, err
 	}
+	stepIDs := make([]int64, 0, len(paths))
+	seenIDs := make(map[int64]bool, len(paths))
+	for _, p := range paths {
+		for _, st := range p {
+			if !seenIDs[st.ID] {
+				seenIDs[st.ID] = true
+				stepIDs = append(stepIDs, st.ID)
+			}
+		}
+	}
+	var subjectIDs map[int64]bool
+	if len(stepIDs) > 0 {
+		subjectIDs = make(map[int64]bool, len(paths))
+		rows, err := tx.Query(ctx, `SELECT id FROM component_occurrence WHERE id=ANY($1) AND category='subject'`, stepIDs)
+		if err != nil {
+			return nil, err
+		}
+		var id int64
+		if _, err := pgx.ForEachRow(rows, []any{&id}, func() error {
+			subjectIDs[id] = true
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
 	type pathStep struct {
 		Name    string `json:"name"`
 		Version string `json:"version"`
@@ -100,7 +125,11 @@ func computeCacheKey(ctx context.Context, tx pgx.Tx, serviceID, vulnID, componen
 	for i, p := range paths {
 		normPaths[i] = make([]pathStep, len(p))
 		for j, st := range p {
-			normPaths[i][j] = pathStep{Name: st.Name, Version: st.Version}
+			ver := st.Version
+			if subjectIDs[st.ID] {
+				ver = ""
+			}
+			normPaths[i][j] = pathStep{Name: st.Name, Version: ver}
 		}
 	}
 	pathBytes, err := json.Marshal(normPaths)

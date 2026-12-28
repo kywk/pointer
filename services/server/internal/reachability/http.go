@@ -70,6 +70,7 @@ func (s *Service) Register(m *http.ServeMux) {
 	s.auth.Route(m, "POST", "assessments/{id}/code-usage/analyze", "member", 8<<10, s.analyze)
 	s.auth.Route(m, "POST", "assessments/{id}/code-usage/confirm", "member", 16<<10, s.confirm)
 	s.auth.Route(m, "POST", "internal/analysis-jobs/{id}/result", "agent", 2<<20, s.callback)
+	s.auth.Route(m, "GET", "services/{id}/vex", "member", 0, s.exportVEX)
 }
 
 var segment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
