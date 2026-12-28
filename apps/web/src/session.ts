@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 import type { Admin } from './navigation'
+import { locale } from './i18n'
 
 export type Membership = { teamId: number; role: string }
 export type Account = {
@@ -43,6 +44,7 @@ export const useSession = defineStore('session', () => {
       method,
       headers: {
         'X-CSRF-Token': token ?? '',
+        'Accept-Language': locale.value,
         ...(form ? {} : { 'Content-Type': file ? 'application/zip' : 'application/json' }),
         ...(key ? { 'Idempotency-Key': key } : {}),
       },
@@ -88,6 +90,7 @@ export const useSession = defineStore('session', () => {
       credentials: 'same-origin',
       headers: {
         'X-CSRF-Token': user.value?.csrf ?? '',
+        'Accept-Language': locale.value,
       },
       signal: AbortSignal.timeout(60000),
     })

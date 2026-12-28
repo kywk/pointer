@@ -11,6 +11,11 @@ import {
 } from './navigation'
 import { useSession } from './session'
 import UiIcon from './UiIcon.vue'
+import LocaleSwitch from './LocaleSwitch.vue'
+import { t, type LocaleKey } from './i18n'
+
+const sectionLabel = (id: string, fallback: string) => t(('section.' + id) as LocaleKey) || fallback
+const pageLabel = (to: string, fallback: string) => t(('page.' + to) as LocaleKey) || fallback
 
 const { heading = '' } = defineProps<{ heading?: string }>()
 const emit = defineEmits<{ signOut: [] }>()
@@ -25,7 +30,8 @@ const current = computed(() => visible.value.find(s => s.id === route.meta.secti
 const mark = (to: string) => isPageActive(to, route.path, route.meta.list)
 const subpageName = computed(() => {
   if (!current.value || current.value.pages.length <= 1) return undefined
-  return current.value.pages.find(p => mark(p.to))?.name
+  const active = current.value.pages.find(p => mark(p.to))
+  return active ? pageLabel(active.to, active.name) : undefined
 })
 const inboxLabel = computed(() =>
   inbox.unread ? `未讀通知 ${inbox.unread > 99 ? '99+' : inbox.unread} 則` : '未讀通知',
@@ -222,19 +228,19 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <nav id="sidebar-nav" class="side-nav" aria-label="主要導覽">
+        <nav id="sidebar-nav" class="side-nav" :aria-label="t('nav.primary')">
           <RouterLink v-for="s in visible" :key="s.id" :to="s.pages[0]!.to" custom v-slot="{ href, navigate }">
             <a
               class="side-link"
               :class="{ current: s === current }"
               :href="href"
-              :aria-label="s.name"
-              :title="compact ? s.name : undefined"
+              :aria-label="sectionLabel(s.id, s.name)"
+              :title="compact ? sectionLabel(s.id, s.name) : undefined"
               :aria-current="s !== current ? undefined : s.pages.length > 1 ? 'true' : mark(s.pages[0]!.to) ?? 'true'"
               @click="onNavClick($event, navigate)"
             >
               <UiIcon :name="s.id" :size="compact ? 22 : 20" />
-              <span v-if="!compact" class="side-label">{{ s.name }}</span>
+              <span v-if="!compact" class="side-label">{{ sectionLabel(s.id, s.name) }}</span>
             </a>
           </RouterLink>
         </nav>
@@ -244,8 +250,8 @@ onUnmounted(() => {
             ref="account"
             type="button"
             class="utility-trigger"
-            aria-label="更多功能"
-            :title="compact ? '更多功能' : undefined"
+            :aria-label="t('nav.moreTools')"
+            :title="compact ? t('nav.moreTools') : undefined"
             aria-controls="personal"
             :aria-expanded="accountOpen"
             @click="toggleAccount"
@@ -257,10 +263,14 @@ onUnmounted(() => {
 
           <div v-show="accountOpen" id="personal" class="utility-panel">
             <strong>{{ session.user?.name }}</strong>
-            <small>個人</small>
-            <RouterLink to="/security" @click="onAccountLink"><UiIcon name="lock" />登入安全</RouterLink>
-            <RouterLink to="/notifications" @click="onAccountLink"><UiIcon name="notifications" />通知</RouterLink>
-            <button type="button" @click="onSignOut"><UiIcon name="logout" />登出</button>
+            <small>{{ t('nav.personal') }}</small>
+            <RouterLink to="/security" @click="onAccountLink"><UiIcon name="lock" />{{ t('nav.security') }}</RouterLink>
+            <RouterLink to="/notifications" @click="onAccountLink"><UiIcon name="notifications" />{{ t('nav.notifications') }}</RouterLink>
+            <div class="utility-locale">
+              <small>{{ t('locale.label') }}</small>
+              <LocaleSwitch />
+            </div>
+            <button type="button" @click="onSignOut"><UiIcon name="logout" />{{ t('nav.signOut') }}</button>
           </div>
         </div>
       </aside>
@@ -293,20 +303,20 @@ onUnmounted(() => {
           <UiIcon :name="compact ? 'panel-open' : 'panel-close'" :size="22" />
         </button>
 
-        <nav class="topbar-title" aria-label="目前頁面">
+        <nav class="topbar-title" :aria-label="t('nav.currentPage')">
           <template v-if="current">
             <RouterLink
-              v-if="current.pages[0] && route.path !== current.pages[0].to && (subpageName || (heading && heading !== current.name))"
+              v-if="current.pages[0] && route.path !== current.pages[0].to && (subpageName || (heading && heading !== sectionLabel(current.id, current.name)))"
               :to="current.pages[0].to"
-              :aria-label="'返回' + current.name"
+              :aria-label="t('nav.backToSection', { name: sectionLabel(current.id, current.name) })"
               class="topbar-crumb"
-            >{{ current.name }}</RouterLink>
-            <template v-else>{{ current.name }}</template>
+            >{{ sectionLabel(current.id, current.name) }}</RouterLink>
+            <template v-else>{{ sectionLabel(current.id, current.name) }}</template>
           </template>
           <template v-if="subpageName">
             <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ subpageName }}
           </template>
-          <template v-else-if="heading && heading !== current?.name">
+          <template v-else-if="heading && heading !== (current ? sectionLabel(current.id, current.name) : '')">
             <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ heading }}
           </template>
         </nav>
@@ -317,11 +327,11 @@ onUnmounted(() => {
         </RouterLink>
       </header>
 
-      <nav v-if="current && current.pages.length > 1" class="pages" :aria-label="current.name">
+      <nav v-if="current && current.pages.length > 1" class="pages" :aria-label="sectionLabel(current.id, current.name)">
         <ul>
           <li v-for="p in current.pages" :key="p.to">
             <RouterLink :to="p.to" custom v-slot="{ href, navigate }">
-              <a :href="href" :class="{ current: mark(p.to) }" :aria-current="mark(p.to)" @click="navigate">{{ p.name }}</a>
+              <a :href="href" :class="{ current: mark(p.to) }" :aria-current="mark(p.to)" @click="navigate">{{ pageLabel(p.to, p.name) }}</a>
             </RouterLink>
           </li>
         </ul>
@@ -431,6 +441,16 @@ onUnmounted(() => {
 .brand img {
   display: block;
   flex-shrink: 0;
+}
+.utility-locale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  margin: 4px 0;
 }
 .compact .brand {
   padding-inline: 0;

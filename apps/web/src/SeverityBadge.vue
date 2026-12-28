@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { urgencies } from './assessment'
 import { isImmediate, severityTier } from './severity'
+import { t } from './i18n'
 
 const {
   score,
@@ -28,9 +29,9 @@ const showScore = computed(() => tier.value.key !== 'unscored' || showUnscored)
 </script>
 
 <template>
-  <span v-if="immediate" class="tag tag-immediate">立即處理</span>
+  <span v-if="immediate" class="tag tag-immediate">{{ t('severity.immediate') }}</span>
   <span v-else-if="urgencyLabel" class="tag tag-neutral">{{ urgencyLabel }}</span>
-  <span v-if="kev" class="tag tag-immediate">已遭利用</span>
+  <span v-if="kev" class="tag tag-immediate">{{ t('severity.kev') }}</span>
   <span v-if="showScore" class="tag score-pill" :class="'tier-' + tier.key">{{ prefix }}{{ tier.text }}</span>
 </template>
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { t } from './i18n'
 
 const version = shallowRef('')
 const pending = shallowRef(true)
@@ -29,11 +30,11 @@ onMounted(check)
 
 <template>
   <div role="status" class="connection">
-    <span v-if="pending">正在檢查連線…</span>
-    <template v-else-if="version"><span class="ready">API 已就緒</span> · {{ version }}</template>
+    <span v-if="pending">{{ t('status.checking') }}</span>
+    <template v-else-if="version"><span class="ready">{{ t('status.ready') }}</span> · {{ version }}</template>
     <template v-else>
-      <span>暫時無法連線</span>，請稍後再試或確認前後端版次相同。
-      <button @click="check">重新檢查</button>
+      <span>{{ t('status.unavailable') }}</span>{{ t('status.retryHint') }}
+      <button @click="check">{{ t('status.recheck') }}</button>
     </template>
   </div>
 </template>

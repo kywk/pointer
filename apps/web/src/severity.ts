@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 export type SeverityKey = 'critical' | 'high' | 'medium' | 'low' | 'unscored'
 
 export type SeverityTier = {
@@ -8,19 +10,23 @@ export type SeverityTier = {
 
 export function severityTier(score: number | null): SeverityTier {
   if (score === null || !Number.isFinite(score) || score <= 0) {
-    return { key: 'unscored', label: '未評分', text: 'CVSS 未評分' }
+    return { key: 'unscored', label: t('severity.unscored'), text: t('severity.cvssUnscored') }
   }
   const formatted = score.toFixed(1)
   if (score >= 9.0) {
-    return { key: 'critical', label: '嚴重', text: `CVSS ${formatted} · 嚴重` }
+    const label = t('severity.critical')
+    return { key: 'critical', label, text: `CVSS ${formatted} · ${label}` }
   }
   if (score >= 7.0) {
-    return { key: 'high', label: '重', text: `CVSS ${formatted} · 重` }
+    const label = t('severity.high')
+    return { key: 'high', label, text: `CVSS ${formatted} · ${label}` }
   }
   if (score >= 4.0) {
-    return { key: 'medium', label: '中', text: `CVSS ${formatted} · 中` }
+    const label = t('severity.medium')
+    return { key: 'medium', label, text: `CVSS ${formatted} · ${label}` }
   }
-  return { key: 'low', label: '輕', text: `CVSS ${formatted} · 輕` }
+  const label = t('severity.low')
+  return { key: 'low', label, text: `CVSS ${formatted} · ${label}` }
 }
 
 export function isImmediate(score: number | null, kev = false): boolean {

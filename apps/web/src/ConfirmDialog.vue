@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { activeConfirm, registerConfirmHost, settleConfirm } from './confirm'
+import { t } from './i18n'
 
 const dialogEl = ref<HTMLDialogElement | null>(null)
 const cancelBtn = ref<HTMLButtonElement | null>(null)
@@ -42,14 +43,14 @@ function onBackdropClick(e: MouseEvent) {
     @click="onBackdropClick"
   >
     <div v-if="activeConfirm" class="confirm-body">
-      <h2 id="confirm-dialog-title">{{ activeConfirm.title || '請確認操作' }}</h2>
+      <h2 id="confirm-dialog-title">{{ activeConfirm.title || t('confirm.defaultTitle') }}</h2>
       <p id="confirm-dialog-message">{{ activeConfirm.message }}</p>
       <div class="row confirm-actions">
         <button ref="cancelBtn" type="button" class="quiet" @click="settleConfirm(false)">
-          {{ activeConfirm.cancelText || '取消' }}
+          {{ activeConfirm.cancelText || t('confirm.cancel') }}
         </button>
         <button type="button" :class="{ danger: activeConfirm.danger !== false }" @click="settleConfirm(true)">
-          {{ activeConfirm.confirmText || '確定執行' }}
+          {{ activeConfirm.confirmText || t('confirm.proceed') }}
         </button>
       </div>
     </div>

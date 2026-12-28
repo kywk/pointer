@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import UiIcon from './UiIcon.vue'
+import LocaleSwitch from './LocaleSwitch.vue'
+import { t } from './i18n'
 import { Refusal, useSession } from './session'
 import { useTask } from './useTask'
 
@@ -59,26 +61,29 @@ function login() {
   <div class="login">
     <div class="poster">
       <img src="/brand/login-art.png" alt="" width="670" height="430" fetchpriority="high" decoding="async" />
-      <strong>Pointer</strong>
-      <span>資安情報與軟體資產</span>
+      <strong>{{ t('app.name') }}</strong>
+      <span>{{ t('app.tagline') }}</span>
     </div>
     <div class="panel">
-      <h1>{{ challenge ? '兩步驟驗證' : '登入情報站' }}</h1>
+      <div class="panel-head">
+        <h1>{{ challenge ? t('login.mfaTitle') : t('login.title') }}</h1>
+        <LocaleSwitch />
+      </div>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-else-if="session.notice" role="status">{{ session.notice }}</p>
       <form v-if="options" @submit.prevent="login">
         <template v-if="challenge">
-          <label>驗證器的六位數代碼<input ref="verification" v-model="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required /></label>
+          <label>{{ t('login.totpCode') }}<input ref="verification" v-model="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required /></label>
         </template>
         <template v-else>
-          <label>帳號<span class="field"><UiIcon name="user" /><input v-model.trim="name" autocomplete="username" required /></span></label>
-          <label>密碼<span class="field"><UiIcon name="lock" /><input v-model="password" type="password" autocomplete="current-password" required /></span></label>
+          <label>{{ t('login.username') }}<span class="field"><UiIcon name="user" /><input v-model.trim="name" autocomplete="username" required /></span></label>
+          <label>{{ t('login.password') }}<span class="field"><UiIcon name="lock" /><input v-model="password" type="password" autocomplete="current-password" required /></span></label>
         </template>
-        <button :disabled="busy">{{ challenge ? '驗證' : '登入' }}</button>
-        <button v-if="challenge" type="button" class="quiet" @click="run(prepare)">返回登入</button>
-        <a v-else-if="options.oidc" class="quiet" href="/api/v1/oidc/start"><UiIcon name="office" />使用企業帳號登入</a>
+        <button :disabled="busy">{{ challenge ? t('login.verify') : t('login.submit') }}</button>
+        <button v-if="challenge" type="button" class="quiet" @click="run(prepare)">{{ t('login.backToLogin') }}</button>
+        <a v-else-if="options.oidc" class="quiet" href="/api/v1/oidc/start"><UiIcon name="office" />{{ t('login.oidc') }}</a>
       </form>
-      <button v-else-if="!busy" @click="run(prepare)">重新連線</button>
+      <button v-else-if="!busy" @click="run(prepare)">{{ t('login.reconnect') }}</button>
     </div>
   </div>
 </template>
@@ -92,7 +97,8 @@ function login() {
 .poster img { width: 100%; max-width: 670px; height: min(50svh, 430px); object-fit: contain; mix-blend-mode: multiply; }
 .poster strong { font: 700 54px/1.1 var(--font-sans); letter-spacing: -0.03em; }
 .panel { width: min(400px, 100% - 48px); margin: auto; padding-block: 32px; }
-h1 { margin-bottom: 24px; font-size: 28px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+h1 { margin: 0; font-size: 28px; }
 form { gap: 20px; }
 .login input, .login button, .login .quiet { min-height: 48px; font-size: 16px; }
 .field { display: block; position: relative; }

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import { usePageFocus } from './usePageFocus'
+import { t } from './i18n'
 import ConfirmDialog from './ConfirmDialog.vue'
 import LoginPanel from './LoginPanel.vue'
 import SiteNavigation from './SiteNavigation.vue'
@@ -30,14 +31,14 @@ function signOut() {
 </script>
 
 <template>
-  <a class="skip" href="#content" @click.prevent="main?.focus()">跳到主內容</a>
+  <a class="skip" href="#content" @click.prevent="main?.focus()">{{ t('app.skipToContent') }}</a>
   <p class="announcer" aria-live="polite">{{ announced }}</p>
   <SiteNavigation v-if="session.user" :key="'nav' + session.user.id" :heading="heading" @sign-out="signOut">
     <main id="content" ref="main" tabindex="-1">
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="ready">
         <StaleNotice :key="'stale' + session.user.id" />
-        <p v-if="!session.admits(route.meta.admin)">無管理權限。<RouterLink to="/">回到總覽</RouterLink></p>
+        <p v-if="!session.admits(route.meta.admin)">{{ t('app.noAdminPermission') }}<RouterLink to="/">{{ t('app.backToOverview') }}</RouterLink></p>
         <RouterView v-else :key="session.user.id + route.path" />
       </template>
       <footer><StatusPanel /></footer>
