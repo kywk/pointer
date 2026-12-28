@@ -88,5 +88,5 @@ pointer/
 
 - 提供本機帳號與 [OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html) 單一登入。系統與資安管理者都須完成 MFA。角色、服務歸屬和協作授權共同決定可見範圍。
 - CI/CD 以獨立服務憑證回報授權範圍內的部署。整合密鑰加密保存，主金鑰與資料庫分開管理，見[安全與維運規格](../requirements/security-operations.md)。
-- AI 可停用、直連 OpenAI 相容端點或透過 Corgi 呼叫代理。獨立 A2A 介面留供擴充。所有模式都遵循[公開情資的資料邊界](../adr/0003-public-intelligence-only.md)。
+- AI 可停用、直連 OpenAI 相容端點或透過 Corgi 呼叫代理。獨立 A2A 介面留供擴充。公開情資摘要與第二階段受控程式碼分析遵循[兩段式影響分析邊界](../adr/0011-two-stage-impact-and-controlled-code-analysis.md)。
 - 電子郵件、瀏覽器系統彈窗與外部即時通訊預設只顯示漏洞編號、嚴重程度和情報站連結。服務名稱、版本與影響明細留在需登入且受權限控管的站內頁面。

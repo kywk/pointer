@@ -156,7 +156,7 @@ System Admin 與 Security Admin 均須完成多因素驗證。重要設定異動
 
 ## AI 可以處理的資料
 
-AI 可協助蒐集、翻譯、摘要及分類公開情資。公司的 SBOM、服務名稱、使用的版本及其對應關係留在內網。比對與通報由可重現的規則決定，詳見 [AI 資料邊界](../adr/0003-public-intelligence-only.md)。
+AI 可協助蒐集、翻譯、摘要及分類公開情資。公司的 SBOM、服務名稱、使用的版本及其對應關係留在內網。第一版比對與通報由可重現的規則決定；第二版擴充受控程式碼使用分析的邊界調整見[兩段式影響分析邊界](../adr/0011-two-stage-impact-and-controlled-code-analysis.md)。
 
 第一版可完全停用 AI、直連 OpenAI 相容 API 或透過 Corgi 呼叫代理。另保留獨立 A2A 介面，後續再接入外部代理。所有模式均適用相同的資料邊界。
 
