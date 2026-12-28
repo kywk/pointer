@@ -157,10 +157,14 @@ var steps = []struct {
 	{func(r *Removed) *int64 { return &r.Digests }, `WITH old AS MATERIALIZED (SELECT p.id FROM public_digest p JOIN job j ON j.id=p.job_id WHERE p.created_at<now()-(SELECT digests FROM retention_setting)*interval '1 day'
   AND j.state NOT IN ('queued','running') AND (p.kind<>'vulnerability' OR EXISTS(SELECT FROM public_digest n WHERE n.vulnerability_id=p.vulnerability_id AND n.id>p.id AND n.finished_at IS NOT NULL)) LIMIT $1)
  SELECT remove_digests(array_agg(id)) FROM old`},
+	{func(r *Removed) *int64 { return &r.Digests }, `WITH old AS MATERIALIZED (SELECT e.id FROM surface_extraction e JOIN job j ON j.id=e.job_id WHERE e.created_at<now()-(SELECT digests FROM retention_setting)*interval '1 day'
+  AND j.state NOT IN ('queued','running') AND (e.finished_at IS NULL OR EXISTS(SELECT FROM surface_extraction n WHERE n.vulnerability_id=e.vulnerability_id AND n.id>e.id AND n.finished_at IS NOT NULL)) LIMIT $1)
+ SELECT remove_surface_extractions(array_agg(id)) FROM old`},
 	{func(r *Removed) *int64 { return &r.Articles }, `WITH old AS MATERIALIZED (SELECT d.id FROM document d JOIN document_revision c ON c.id=d.revision_id WHERE d.kind='article'
   AND c.fetched_at<now()-(SELECT digests FROM retention_setting)*interval '1 day' AND NOT EXISTS(SELECT FROM notification_item WHERE document_id=d.id)
   AND NOT EXISTS(SELECT FROM public_digest WHERE document_id=d.id)
-  AND NOT EXISTS(SELECT FROM document_revision r JOIN digest_source s ON s.revision_id=r.id WHERE r.document_id=d.id) LIMIT $1)
+  AND NOT EXISTS(SELECT FROM document_revision r JOIN digest_source s ON s.revision_id=r.id WHERE r.document_id=d.id)
+  AND NOT EXISTS(SELECT FROM document_revision r JOIN surface_source s ON s.revision_id=r.id WHERE r.document_id=d.id) LIMIT $1)
  SELECT remove_articles(array_agg(id)) FROM old`},
 	{func(r *Removed) *int64 { return &r.Audit }, "SELECT remove_audit_events($1)"},
 	// The last run of each source stays, since the source page shows it.
@@ -170,6 +174,7 @@ var steps = []struct {
 	// The state of an inventory, a bundle or a summary is that of its job.
 	{func(r *Removed) *int64 { return &r.Runs }, `WITH old AS (DELETE FROM job WHERE id IN (SELECT j.id FROM job j WHERE j.finished_at<now()-(SELECT runs FROM retention_setting)*interval '1 day'
   AND j.state NOT IN ('queued','running') AND NOT EXISTS(SELECT FROM fetch_run WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM idempotency WHERE job_id=j.id)
-  AND NOT EXISTS(SELECT FROM sbom_revision WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM bundle_import WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM public_digest WHERE job_id=j.id) LIMIT $1) RETURNING id)
+  AND NOT EXISTS(SELECT FROM sbom_revision WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM bundle_import WHERE job_id=j.id) AND NOT EXISTS(SELECT FROM public_digest WHERE job_id=j.id)
+  AND NOT EXISTS(SELECT FROM surface_extraction WHERE job_id=j.id) LIMIT $1) RETURNING id)
  SELECT count(*) FROM old`},
 }

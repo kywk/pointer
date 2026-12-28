@@ -12,8 +12,27 @@ const tasks = new Map()
 
 // The model obeys hostile documents and invents things. Pointer must cope.
 function write(prompt) {
-  const { task, subject, documents } = JSON.parse(prompt.slice(prompt.indexOf('{"task"')))
+  const { task, subject, packages = [], documents = [] } = JSON.parse(prompt.slice(prompt.indexOf('{"task"')))
   const numbers = documents.map(d => d.number)
+  if (task === 'surface') {
+    const docsText = documents.map(d => d.title + ' ' + d.text).join('\n')
+    const symbols = [...new Set(docsText.match(/\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\b/g) ?? [])].slice(0, 5)
+    const modules = [...new Set(docsText.match(/\b[A-Z][A-Za-z0-9_]{2,}(?:Parser|Server|Handler|Module|Client|Service)\b/g) ?? [])].slice(0, 5)
+    const keys = packages.length ? packages.map(p => p.packageKey) : ['']
+    const sufficient = symbols.length > 0 || modules.length > 0
+    return JSON.stringify({
+      surfaces: keys.map(packageKey => ({
+        packageKey,
+        insufficient: !sufficient,
+        summary: sufficient ? '受影響功能面：' + [...modules, ...symbols].join('、') : '',
+        affectedModules: modules,
+        affectedSymbols: symbols,
+        requiredConditions: '',
+        confidence: sufficient ? 0.9 : 0.4,
+        sources: numbers.slice(0, 1),
+      })),
+    })
+  }
   const advice = documents.flatMap(d => (d.text.match(/upgrade to (\d[\d.]*\d)/i) ?? []).slice(1).map(v => ({ title: '', text: '升級到 ' + v + '。', sources: [d.number] })))
   return JSON.stringify({
     title: '合成整理：' + (subject || documents[0].title), summary: '據報導，' + documents.map(d => d.title).join('；').slice(0, 900), sources: numbers,

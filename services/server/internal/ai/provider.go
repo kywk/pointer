@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,8 +12,59 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/platform"
 )
+
+// PublicPrompt carries a public-only prompt for CompletePublic.
+type PublicPrompt struct {
+	CreatedAt   time.Time
+	Instruction string
+	Content     string
+	MessageID   string
+	TaskID      *string
+	SaveTask    func(string) error
+}
+
+// CompletePublic runs a public-only prompt through the configured AI provider
+// under the shared ai_setting, credentials, and outbound rules.
+func (a *Assistant) CompletePublic(ctx context.Context, p PublicPrompt) (text, mode, generator string, err error) {
+	var s setting
+	var changedAt time.Time
+	var secret string
+	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT mode,endpoint,model,project,agent,credential_id,changed_at FROM ai_setting`).
+			Scan(&s.Mode, &s.Endpoint, &s.Model, &s.Project, &s.Agent, &s.CredentialID, &changedAt)
+		if err != nil || (!p.CreatedAt.IsZero() && p.CreatedAt.Before(changedAt)) || s.Mode == "off" || s.CredentialID == nil {
+			return err
+		}
+		secret, err = a.auth.OpenIntegration(ctx, tx, *s.CredentialID, "ai")
+		if errors.Is(err, pgx.ErrNoRows) {
+			return platform.Failure{Code: "credential", Permanent: true}
+		}
+		return err
+	})
+	if err != nil {
+		return "", "", "", err
+	}
+	if (!p.CreatedAt.IsZero() && p.CreatedAt.Before(changedAt)) || s.Mode == "off" {
+		return "", "", "", errChanged
+	}
+	pr := provider{Assistant: a, setting: s, secret: secret}
+	if s.Mode == "corgi" {
+		save := p.SaveTask
+		if save == nil {
+			save = func(string) error { return nil }
+		}
+		text, err = pr.delegate(ctx, p.Instruction+"\n\n"+p.Content, p.MessageID, p.TaskID, save)
+	} else {
+		text, err = pr.complete(ctx, p.Instruction, p.Content)
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	return text, s.Mode, s.generator(), nil
+}
 
 type provider struct {
 	*Assistant

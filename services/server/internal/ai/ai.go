@@ -4,6 +4,8 @@
 package ai
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -36,6 +38,11 @@ func New(db *pgxpool.Pool, auth *identity.Server) (*Assistant, error) {
 	// The secret goes to the configured host and never follows a redirect.
 	a.http = &http.Client{Transport: out.Transport(patience), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return a, nil
+}
+
+// UseRootCAs adds a custom certificate pool for outbound AI requests in tests.
+func (a *Assistant) UseRootCAs(pool *x509.CertPool) {
+	a.http.Transport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: pool}
 }
 
 func (a *Assistant) Register(m *http.ServeMux) {
@@ -138,7 +145,7 @@ func (a *Assistant) change(c *identity.Call) (any, error) {
 		return nil, identity.Conflict
 	}
 	// Work that waits for another try belongs to the old settings.
-	if _, err = c.Tx.Exec(c, "UPDATE job SET state='failed',error_code=$1,finished_at=now() WHERE kind='ai.digest' AND state='queued'", errChanged.Code); err != nil {
+	if _, err = c.Tx.Exec(c, "UPDATE job SET state='failed',error_code=$1,finished_at=now() WHERE kind IN ('ai.digest','ai.surface') AND state='queued'", errChanged.Code); err != nil {
 		return nil, err
 	}
 	return c.Changed("ai.settings", 1)

@@ -60,7 +60,8 @@ func (a *Assistant) Plan(ctx context.Context) (pause time.Duration, err error) {
 		var free bool
 		// The lock keeps several workers from planning the same digest.
 		err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM digest WHERE state='waiting' AND kind<>'test')<$1
- AND (SELECT count(*) FROM public_digest WHERE kind<>'test' AND created_at>now()-interval '1 day')<s.daily_limit FROM ai_setting s WHERE mode<>'off' FOR UPDATE SKIP LOCKED`, waiting).Scan(&free)
+ AND (SELECT count(*) FROM job j WHERE j.kind IN ('ai.digest','ai.surface') AND j.created_at>now()-interval '1 day'
+    AND NOT EXISTS(SELECT FROM public_digest t WHERE t.job_id=j.id AND t.kind='test'))<s.daily_limit FROM ai_setting s WHERE mode<>'off' FOR UPDATE SKIP LOCKED`, waiting).Scan(&free)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && !free {
 			return nil
 		}
