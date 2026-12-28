@@ -62,6 +62,8 @@ func TestNewsBeforeAdvisory(t *testing.T) {
 	s.set("/osv/all.zip", archiveOf(t, osvRecord("T-1", "2026-12-20T00:00:00Z", high, `"CVE-2026-0001"`)))
 	want(t, c.sync(t, id), "succeeded 1/0/0/0")
 	is("vulnerabilities/T-1", "key", "CVE-2026-0001")
+	is("documents?q=CVE-2026-0001&kind=vulnerability", "total", "1")
+	is("documents?q=CVE-2026-0001&kind=vulnerability", "items.0.externalId", "T-1")
 	is("vulnerabilities/cve-2026-0001", "confirmed", "true")
 	is("vulnerabilities/CVE-2026-0001", "title", "帳本遠端漏洞")
 	is("vulnerabilities/CVE-2026-0001", "score", "8.8")
@@ -159,4 +161,39 @@ func TestSummaries(t *testing.T) {
 	want(t, testapi.Get(api.Root.Do("GET", "vulnerabilities?major=true", nil, 200), "total"), "1")
 	want(t, testapi.Get(api.Root.Do("GET", "vulnerabilities?major=true", nil, 200), "items.0.key"), "CVE-2020-1")
 	api.Root.Do("GET", "vulnerabilities?major=false", nil, 422)
+}
+
+func TestDocumentsSearchIncludesAliasesAndUpstream(t *testing.T) {
+	c, s := setup(t)
+	testdb.Exec(t, c.db, "DELETE FROM source")
+	api := testapi.New(t, c.db, Register)
+	pay := api.Root.Create("teams", map[string]any{"name": "付款組"})
+	reader := api.Member("reader", pay, "viewer")
+
+	id := c.add(t, "osv", s.url()+"/osv/")
+	s.set("/osv/modified_id.csv", "2026-12-20T00:00:00Z,DEMO-1\n")
+	s.set("/osv/all.zip", archiveOf(t, `{
+ "id":"DEMO-1",
+ "modified":"2026-12-20T00:00:00Z",
+ "published":"2026-12-01T00:00:00Z",
+ "summary":"帳本遠端漏洞",
+ "aliases":["CVE-2026-90001"],
+ "upstream":["CVE-2026-90002"],
+ "severity":[{"type":"CVSS_V3","score":"`+high+`"}],
+ "affected":[{"package":{"ecosystem":"Maven","name":"org.example:ledger"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.5"}]}]}]
+}`))
+	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+
+	for _, q := range []string{"CVE-2026-90001", "cve-2026-90001", "CVE-2026-90002"} {
+		res := reader.Do("GET", "documents?q="+url.QueryEscape(q), nil, 200)
+		if got := testapi.Get(res, "total"); got != "1" {
+			t.Fatalf("documents?q=%s total=%s, want 1", q, got)
+		}
+		if got := testapi.Get(res, "items.0.externalId"); got != "DEMO-1" {
+			t.Fatalf("documents?q=%s externalId=%s, want DEMO-1", q, got)
+		}
+	}
+	if got := testapi.Get(reader.Do("GET", "documents?q=CVE-2026-99999", nil, 200), "total"); got != "0" {
+		t.Fatalf("documents?q=CVE-2026-99999 total=%s, want 0", got)
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -118,7 +119,7 @@ func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, chan
 		batch.Queue(`INSERT INTO document(source_id,external_id,kind,search) VALUES($1,$2,$3,
   setweight(to_tsvector('english',$4),'A') || to_tsvector('english',$5))
   ON CONFLICT (source_id,external_id) DO UPDATE SET search=excluded.search RETURNING id`,
-			sourceID, r.ID, r.Kind, segment(r.ID+" "+r.Title), segment(r.Body)).
+			sourceID, r.ID, r.Kind, segment(searchTitle(r)), segment(r.Body)).
 			QueryRow(func(row pgx.Row) error { return row.Scan(&documents[i]) })
 	}
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
@@ -145,6 +146,27 @@ func insertRevisions(ctx context.Context, tx pgx.Tx, jobID, sourceID int64, chan
 		}
 	}
 	return documents, tx.SendBatch(ctx, batch).Close()
+}
+
+func searchTitle(r record) string {
+	parts := make([]string, 0, 2+len(r.Names)+len(r.Upstream))
+	seen := make(map[string]bool, 2+len(r.Names)+len(r.Upstream))
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" && !seen[s] {
+			seen[s] = true
+			parts = append(parts, s)
+		}
+	}
+	add(r.ID)
+	add(r.Title)
+	for _, name := range r.Names {
+		add(name)
+	}
+	for _, name := range r.Upstream {
+		add(name)
+	}
+	return strings.Join(parts, " ")
 }
 
 func queueAffected(batch *pgx.Batch, revision int64, list []affected) {
