@@ -243,12 +243,12 @@ func TestUnlistedUnknownExposure(t *testing.T) {
 
 	seen := c.reader.Do("GET", "vulnerabilities/CVE-2026-0001/impact", nil, 200)
 	c.is(seen, map[string]string{
-		"total":                                 "1",
+		"total":                                     "1",
 		"items.0.environments.0.versions.0.verdict": "unknown",
 		"items.0.environments.0.versions.0.reason":  "unlisted_version",
-		"items.0.hits.0.verdict":                "confirmed",
-		"items.0.hits.1.verdict":                "undetermined",
-		"items.0.hits.1.reason":                 "unlisted_version",
+		"items.0.hits.0.verdict":                    "undetermined",
+		"items.0.hits.0.reason":                     "unlisted_version",
+		"items.0.hits.1.verdict":                    "confirmed",
 	})
 
 	pair := "?from=" + c.sbom("b1.4") + "&to=" + c.sbom("b1.6")

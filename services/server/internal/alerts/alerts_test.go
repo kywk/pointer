@@ -453,7 +453,7 @@ func TestUnlistedUnknownSafety(t *testing.T) {
 	// An existing alert must not mark an unlisted-unknown build excluded or verify-close.
 	c.build("b14", "1.4")
 	c.deploy(true, "b14")
-	c.want("build open affected immediate 9.8 b14=affected; production open affected immediate 9.8 b14=affected")
+	c.want("build promoted affected immediate 9.8 b14=affected; production open affected immediate 9.8 b14=affected")
 	for _, action := range []string{"acknowledge", "start", "fix"} {
 		c.act(c.developer, 2, 200, action)
 	}
