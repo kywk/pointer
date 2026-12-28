@@ -52,7 +52,7 @@ function save() {
         <label>憑證<select v-model="form.credentialId" :required="form.mode === 'corgi'"><option :value="null">{{ form.mode === 'corgi' ? '請選擇' : '不需要憑證' }}</option><option v-for="c in usable" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
         <small>請先在<RouterLink to="/integrations">整合憑證</RouterLink>登錄類型為 AI 的密鑰。</small>
         <label>24 小時內最多整理篇數<input v-model.number="form.dailyLimit" type="number" min="1" max="5000" required /></label>
-        <small>系統從近 7 天的公開新聞、重大及已遭利用的漏洞挑選，最新的優先。</small>
+        <small>系統從近 7 天的公開新聞、嚴重及已遭利用的漏洞挑選，最新的優先。</small>
       </template>
       <div><button :disabled="busy">儲存設定</button></div>
     </form>

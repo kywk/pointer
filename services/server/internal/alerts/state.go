@@ -44,11 +44,11 @@ var rank = map[string]int{"watch": 1, "daily": 2, "immediate": 3}
 
 // hit sums up the present judgements of one vulnerability in one build.
 type hit struct {
-	Confirmed, Suspected bool
-	Score                *float64
-	KEV                  bool
-	Assessment           *int64
-	Categories           []string
+	Confirmed, Suspected, Undetermined bool
+	Score                              *float64
+	KEV                                bool
+	Assessment                         *int64
+	Categories                         []string
 }
 
 type key struct{ build, vulnerability int64 }
@@ -198,7 +198,7 @@ func (f *facts) revise(a *alert) {
 			next = exited
 		case h.Confirmed || h.Suspected:
 			next = affected
-		case b.Matched && (judged || !overlap(b.Missing, a.Categories)):
+		case b.Matched && !h.Undetermined && (judged || !overlap(b.Missing, a.Categories)):
 			next = excluded
 		}
 		if next != a.Versions[id] {
@@ -422,6 +422,8 @@ func (f *facts) blockers(a *alert) []blocker {
 			case a.Versions[b.ID] == affected:
 			case h.Confirmed || h.Suspected:
 				found["suspected"] = append(found["suspected"], b.Name)
+			case h.Undetermined:
+				found["unlisted_version"] = append(found["unlisted_version"], b.Name)
 			case !b.Matched:
 				found["not_compared"] = append(found["not_compared"], b.Name)
 			case !judged && overlap(b.Missing, a.Categories):

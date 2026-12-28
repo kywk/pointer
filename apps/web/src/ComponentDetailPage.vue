@@ -7,6 +7,7 @@ import { verdicts } from './assessment'
 import { vulnerabilityPath } from './reading'
 import type { SoftwareDetail } from './exposure'
 import ComponentOccurrences from './ComponentOccurrences.vue'
+import SeverityBadge from './SeverityBadge.vue'
 
 const id = Number(useRoute().params.id)
 const session = useSession()
@@ -35,7 +36,7 @@ const version = (v: string) => v || '缺少版本'
       <p v-if="!item.vulnerabilities.length">現有情資沒有命中這些版本。{{ item.package ? '' : '元件缺少套件座標，不能據此認定安全。' }}</p>
       <article v-for="v in item.vulnerabilities" :key="v.key" class="record">
         <RouterLink :to="vulnerabilityPath(v.key)"><strong>{{ v.key }}</strong></RouterLink><span v-if="v.title && !v.title.startsWith(v.key)" class="title">{{ v.title }}</span>
-        <div class="row tags"><span v-if="v.kev" class="tag alarm">已遭利用</span><span class="tag" :class="{ alarm: v.verdict === 'confirmed' }">{{ verdicts[v.verdict] }}</span><span v-if="v.score !== null">CVSS {{ v.score.toFixed(1) }}</span>
+        <div class="row tags"><SeverityBadge :score="v.score" :kev="v.kev" /><span class="tag" :class="{ alarm: v.verdict === 'confirmed' }">{{ verdicts[v.verdict] }}</span>
           <span>受影響版本 {{ v.versions.map(version).join('、') }}</span><span>{{ v.services }} 個服務</span></div>
       </article>
     </section>

@@ -40,7 +40,10 @@ func TestVerdicts(t *testing.T) {
 		"fixed version":       {ledger("1.5"), []statement{says(1, below("1.5"))}, notAffected, "version_fixed", false},
 		"before the range":    {ledger("1.0"), []statement{says(1, []coordinate.Span{{From: "1.2", Before: "1.5", Status: coordinate.Affected}})}, notAffected, "version_excluded", false},
 		"missing version":     {ledger(""), []statement{says(1, below("1.5"))}, suspected, "missing_version", false},
-		"unlisted is unknown": {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown })}, "", "", false},
+		"unlisted is unknown": {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown })}, undetermined, "unlisted_version", false},
+		"unlisted cannot exclude": {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown }), says(2, below("1.5"))}, undetermined, "unlisted_version", false},
+		"unlisted with missing release": {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown }), with(says(2, below("1.5")), func(s *statement) { s.Release = "3.20" })}, suspected, "missing_release", false},
+		"unlisted with conditional": {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown }), with(says(2, below("1.7")), func(s *statement) { s.Conditional = true })}, suspected, "platform_condition", false},
 		"sources conflict":    {ledger("1.4"), []statement{says(1, below("1.5")), says(2, below("1.3"))}, suspected, "source_conflict", true},
 		"two sources agree":   {ledger("1.4"), []statement{says(1, below("1.5")), says(2, below("1.6"))}, confirmed, "version_in_range", false},
 		"one document, two ranges": {ledger("1.4"), []statement{says(1, below("1.3")),
@@ -58,6 +61,8 @@ func TestVerdicts(t *testing.T) {
 			[]statement{with(says(1, below("1.5")), product)}, suspected, "identity_uncertain", false},
 		"name only cannot exclude": {component{Name: "Ledger", Identity: "name/ledger", Version: "1.6"},
 			[]statement{with(says(1, below("1.5")), product)}, "", "", false},
+		"name only unlisted is not emitted": {component{Name: "Ledger", Identity: "name/ledger", Version: "1.6"},
+			[]statement{with(says(1, below("1.5")), func(s *statement) { product(s); s.Otherwise = coordinate.Unknown })}, "", "", false},
 	}
 	for name, test := range cases {
 		j, ok := judge(test.component, test.statements, nil, nil, noReview)
@@ -110,6 +115,11 @@ func TestUrgency(t *testing.T) {
 	}
 	if j, _ := judge(ledger(""), statements, nil, []int64{7}, noReview); j.Verdict != suspected || j.Urgency != "none" || !j.KEV {
 		t.Errorf("KEV proves an exact match: %s %s", j.Verdict, j.Urgency)
+	}
+	unlisted := []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown })}
+	critical := []score{{Document: 1, Revision: 10, ID: 1, CVSS: "3.1", Base: 9.8, Packages: true}}
+	if j, ok := judge(ledger("1.6"), unlisted, critical, []int64{7}, noReview); !ok || j.Verdict != undetermined || j.Reason != "unlisted_version" || j.Urgency != "none" || !j.KEV || j.Score == nil || *j.Score != 9.8 {
+		t.Errorf("unlisted with CVSS 9.8 + KEV gave %+v ok=%v", j, ok)
 	}
 }
 
@@ -198,6 +208,18 @@ func TestOrderDoesNotMatter(t *testing.T) {
 		if again, _ := judge(ledger("1.4"), statements, scores, nil, noReview); !bytes.Equal(first.Digest, again.Digest) || !bytes.Equal(first.Basis, again.Basis) {
 			t.Fatalf("order changed %+v to %+v", first, again)
 		}
+	}
+	mixed := []statement{
+		with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown }),
+		with(says(2, below("1.5")), func(s *statement) { s.Release = "3.20" }),
+	}
+	base, _ := judge(ledger("1.6"), mixed, nil, nil, noReview)
+	if base.Verdict != suspected || base.Reason != "missing_release" {
+		t.Fatalf("mixed unlisted + missing_release gave %s %s", base.Verdict, base.Reason)
+	}
+	slices.Reverse(mixed)
+	if rev, _ := judge(ledger("1.6"), mixed, nil, nil, noReview); !bytes.Equal(base.Digest, rev.Digest) || !bytes.Equal(base.Basis, rev.Basis) {
+		t.Fatalf("mixed unknown order changed %+v to %+v", base, rev)
 	}
 }
 

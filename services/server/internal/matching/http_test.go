@@ -218,6 +218,16 @@ func TestKEVAndMissingData(t *testing.T) {
 	if gaps != "base_image not_listed, os not_listed, runtime not_listed" {
 		t.Errorf("gaps: %s", gaps)
 	}
+	testdb.Exec(t, c.api.DB, "UPDATE affected_package SET otherwise='unknown'")
+	c.build("1.6")
+	c.work()
+	unlisted := c.reader.Do("GET", "assessments?verdict=undetermined&reason=unlisted_version", nil, 200)
+	if got := testapi.Get(unlisted, "total"); got != "1" {
+		t.Errorf("unlisted_version total is %s, want 1", got)
+	}
+	if got := testapi.Get(unlisted, "items.0.reason"); got != "unlisted_version" {
+		t.Errorf("unlisted_version reason is %s", got)
+	}
 }
 
 func TestNewInventoryReplacesOldOne(t *testing.T) {

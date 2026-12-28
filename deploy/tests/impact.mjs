@@ -141,7 +141,7 @@ try {
   await page.getByRole('link', { name: '影響付款服務', exact: true }).click()
   await page.getByRole('heading', { name: '影響付款服務', level: 1 }).waitFor()
   await page.getByRole('heading', { name: '風險趨勢' }).waitFor()
-  await page.getByRole('button', { name: /^1\.0（建置 shop-1\.0）：重大 1、高 1、中 1/ }).focus()
+  await page.getByRole('button', { name: /^1\.0（建置 shop-1\.0）：嚴重 1、重 1、中 1/ }).focus()
   await page.getByText('production 2 個執行個體').first().waitFor()
   await page.getByText('以表格查看').first().click()
   await page.getByRole('row', { name: /shop-1\.2/ }).waitFor()
@@ -165,7 +165,7 @@ try {
   // The tree opens one level at a time, and says when there is none.
   await page.goto('/sboms/' + first)
   await page.getByRole('button', { name: 'org.impact/web 的相依套件' }).click()
-  await page.getByRole('list', { name: 'org.impact/web 的相依套件' }).getByText('1 個漏洞，最高 CVSS 9.0').waitFor()
+  await page.getByRole('list', { name: 'org.impact/web 的相依套件' }).getByText(/1 個漏洞，最高 CVSS 9\.0/).waitFor()
   await narrow(page)
   await page.goto('/sboms/' + flat)
   await page.getByText('相依資料不足。清冊沒有說明應用程式直接使用哪些套件').waitFor()

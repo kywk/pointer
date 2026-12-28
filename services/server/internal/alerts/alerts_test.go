@@ -431,3 +431,33 @@ func TestConcurrentChanges(t *testing.T) {
 		t.Error("open production and all alerts:", n)
 	}
 }
+
+func TestUnlistedUnknownSafety(t *testing.T) {
+	c := start(t)
+	c.build("b16", "1.6")
+	testapi.Value[int64](c.api, `WITH s AS (INSERT INTO source(name,kind,url,trust,interval_minutes) VALUES('vendor','osv','https://vendor','A',60) RETURNING id),
+ d AS (INSERT INTO document(source_id,external_id,kind) SELECT id,'CVE-2026-0001','vulnerability' FROM s RETURNING id),
+ r AS (INSERT INTO document_revision(document_id,digest,title,body,url,raw) SELECT id,sha256(gen_random_uuid()::text::bytea),'合成公告','','https://vendor/1','{}' FROM d RETURNING id),
+ p AS (INSERT INTO affected_package(revision_id,package_key,name,otherwise,spans)
+  SELECT id,'maven/org.example/ledger','org.example/ledger','unknown',jsonb_build_array(jsonb_build_object('status','affected','from','0','before','1.5')) FROM r),
+ w AS (INSERT INTO score_revision(revision_id,origin,cvss,vector,base) SELECT id,'vendor','3.1','synthetic',9.8 FROM r),
+ v AS (INSERT INTO vulnerability(key) VALUES('CVE-2026-0001') RETURNING id),
+ l AS (INSERT INTO document_vulnerability SELECT d.id,v.id FROM d,v),
+ j AS (INSERT INTO job(kind,payload) SELECT 'match',jsonb_build_object('vulnerabilities',jsonb_build_array(id)) FROM v)
+ SELECT r.id FROM r`)
+	testdb.Exec(t, c.api.DB, "UPDATE document d SET revision_id=(SELECT max(id) FROM document_revision WHERE document_id=d.id)")
+	c.work()
+	// Unlisted unknown never creates an alert on its own.
+	c.want("")
+
+	// An existing alert must not mark an unlisted-unknown build excluded or verify-close.
+	c.build("b14", "1.4")
+	c.deploy(true, "b14")
+	c.want("build open affected immediate 9.8 b14=affected; production open affected immediate 9.8 b14=affected")
+	for _, action := range []string{"acknowledge", "start", "fix"} {
+		c.act(c.developer, 2, 200, action)
+	}
+	c.deploy(true, "b16")
+	c.blockers(2, "unlisted_version[b16]")
+	c.is(c.act(c.developer, 2, 409, "verify"), "code", "not_proven")
+}

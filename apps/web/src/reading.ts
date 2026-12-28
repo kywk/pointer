@@ -3,6 +3,7 @@ import type { AlertLine } from './notification'
 import type { CompareState } from './exposure'
 import type { Score } from './assessment'
 import type { Span } from './spans'
+import { severityTier } from './severity'
 
 export type Vulnerability = {
   id: number; key: string; title: string | null; score: number | null; kev: boolean; confirmed: boolean; withdrawn: boolean
@@ -50,9 +51,9 @@ export type Overview = {
 }
 
 export const severities: Record<string, string> = {
-  critical: '重大（9.0 以上）', high: '高以上（7.0 起）', medium: '中以上（4.0 起）', low: '低以上（有評分）',
+  critical: '嚴重（9.0 以上）', high: '重以上（7.0 起）', medium: '中以上（4.0 起）', low: '輕以上（有評分）',
 }
-export const severityOf = (score: number) => score >= 9 ? '重大' : score >= 7 ? '高' : score >= 4 ? '中' : score > 0 ? '低' : '無'
+export const severityOf = (score: number | null) => severityTier(score).label
 export const termKinds: Record<string, string> = {
   product: '產品', package: '套件', vendor: '供應商', keyword: '關鍵字', category: '技術分類', vulnerability: '漏洞編號',
 }

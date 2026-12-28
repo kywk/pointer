@@ -34,7 +34,8 @@ const reasons: Record<string, string> = {
   version_in_range: '版本落在公告的受影響範圍', version_fixed: '版本已包含公告所列的修正', version_excluded: '版本不在公告的受影響範圍',
   source_conflict: '可信來源對這個版本的說法互相矛盾，等待資安團隊覆核', platform_condition: '公告另有平台或設定條件，清冊無法證明是否符合',
   identity_uncertain: '只能以產品名稱或通用識別對應，無法確認是同一個套件', missing_version: '清冊缺少可比對的版本',
-  missing_release: '清冊缺少作業系統發行版', incomparable_version: '版本格式無法與公告範圍比較', reviewed: '資安團隊已覆核',
+  missing_release: '清冊缺少作業系統發行版', incomparable_version: '版本格式無法與公告範圍比較',
+  unlisted_version: '公告未涵蓋此版本，版本範圍不明（未知）', reviewed: '資安團隊已覆核',
   missing_identity: '元件缺少套件座標，無法對應公告', not_listed: '清冊未提供這類元件，不能視為安全',
   no_dependency_graph: '清冊沒有可追溯的相依關係，不能視為安全',
 }

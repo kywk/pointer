@@ -43,7 +43,8 @@ const vulnerable = `sides AS (SELECT r.id,r.id=$2 AS newer,r.matched_at IS NOT N
   hit AS (SELECT a.vulnerability_id AS id,a.revision_id=$2 AS newer,min(a.verdict) AS verdict,max(a.score) AS score,bool_or(a.kev) AS kev,
     array_agg(DISTINCT a.category) AS categories,array_agg(DISTINCT o.software_id) AS software FROM assessment a JOIN component_occurrence o ON o.id=a.component_id
    WHERE a.revision_id IN ($1,$2) AND a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected') GROUP BY 1,2),
-  known AS (SELECT h.id,h.newer,s.judged AND (NOT s.missing&&h.categories OR NOT EXISTS(SELECT FROM unnest(h.software) w WHERE NOT EXISTS(SELECT FROM component_occurrence WHERE revision_id=s.id AND software_id=w))) AS sure
+  known AS (SELECT h.id,h.newer,s.judged AND NOT EXISTS(SELECT FROM assessment a WHERE a.revision_id=s.id AND a.vulnerability_id=h.id AND a.superseded_at IS NULL AND a.verdict='undetermined')
+    AND (NOT s.missing&&h.categories OR NOT EXISTS(SELECT FROM unnest(h.software) w WHERE NOT EXISTS(SELECT FROM component_occurrence WHERE revision_id=s.id AND software_id=w))) AS sure
    FROM hit h JOIN sides s ON s.newer<>h.newer),
   difference AS (SELECT id,o.verdict AS "from",n.verdict AS "to",greatest(o.score,n.score) AS score,coalesce(o.kev,false) OR coalesce(n.kev,false) AS kev,
     coalesce(o.categories,n.categories) AS categories,coalesce(o.software,n.software) AS software,
@@ -118,9 +119,10 @@ func comparedVulnerabilities(c *identity.Call) (any, error) {
    FROM environment e JOIN deployed_version d ON d.environment_id=e.id JOIN build b ON b.service_id=e.service_id AND b.name=d.build_name
    WHERE e.service_id=$4 AND e.production AND EXISTS(SELECT FROM assessment WHERE revision_id=b.revision_id AND vulnerability_id=v.id AND superseded_at IS NULL AND verdict IN ('confirmed','suspected'))),
  'unproven',(SELECT coalesce(jsonb_agg(DISTINCT d.build_name),'[]') FROM environment e JOIN deployed_version d ON d.environment_id=e.id LEFT JOIN build b ON b.service_id=e.service_id AND b.name=d.build_name
-   LEFT JOIN sbom_revision r ON r.id=b.revision_id WHERE e.service_id=$4 AND e.production AND (r.matched_at IS NULL OR missing_classes(r.id)&&batch.categories
-    AND EXISTS(SELECT FROM unnest(batch.software) w WHERE NOT EXISTS(SELECT FROM component_occurrence WHERE revision_id=r.id AND software_id=w))
-    AND NOT EXISTS(SELECT FROM assessment WHERE revision_id=r.id AND vulnerability_id=v.id AND superseded_at IS NULL AND verdict IN ('confirmed','suspected')))),
+   LEFT JOIN sbom_revision r ON r.id=b.revision_id WHERE e.service_id=$4 AND e.production AND (r.matched_at IS NULL
+    OR NOT EXISTS(SELECT FROM assessment WHERE revision_id=r.id AND vulnerability_id=v.id AND superseded_at IS NULL AND verdict IN ('confirmed','suspected'))
+     AND (EXISTS(SELECT FROM assessment WHERE revision_id=r.id AND vulnerability_id=v.id AND superseded_at IS NULL AND verdict='undetermined')
+      OR missing_classes(r.id)&&batch.categories AND EXISTS(SELECT FROM unnest(batch.software) w WHERE NOT EXISTS(SELECT FROM component_occurrence WHERE revision_id=r.id AND software_id=w))))),
  'alert',(SELECT jsonb_build_object('id',a.id,'state',a.state) FROM alert a WHERE a.service_id=$4 AND a.vulnerability_id=v.id AND a.environment_id IS NOT NULL ORDER BY a.closed_at IS NOT NULL,a.id DESC LIMIT 1))
  FROM vulnerability v WHERE v.id=batch.id`, from, to, c.Req.URL.Query().Get("change"), c.ID())
 }

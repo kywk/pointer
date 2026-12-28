@@ -1,5 +1,6 @@
 import type { Named } from './session'
 import { urgencies } from './assessment'
+import { severityTier } from './severity'
 
 export type AlertVersion = Named & { version: string; state: 'affected' | 'exited' | 'excluded' }
 export type AlertItem = {
@@ -39,6 +40,7 @@ export const buttons: Record<string, string> = {
 const blockers: Record<string, string> = {
   still_affected: '仍有受影響版本', no_snapshot: '尚無完整快照，無法證明舊版已退出', deployment_conflict: '部署證據互相矛盾，須先釐清',
   no_inventory: '運行中的版本沒有清冊', digest_mismatch: '運行中的映像與清冊登錄的不同', suspected: '運行中的版本仍為疑似命中，待資安覆核',
+  unlisted_version: '運行中的版本不在公告涵蓋範圍內（版本範圍不明（未知）），不能視為已排除',
   not_compared: '運行中版本的清冊尚未完成比對', not_listed: '運行中版本的清冊未列出這類元件，不能視為已排除',
 }
 export const blockerText = (b: AlertDetail['blockers'][number], kind: string) =>
@@ -59,7 +61,7 @@ export function activityFacts({ detail }: Activity) {
   for (const state of ['affected', 'exited', 'excluded']) if (names(detail[state])) facts.push(versionStates[state] + ' ' + names(detail[state]))
   if (detail.standing === 'disputed') facts.push(standings.disputed!)
   if (detail.kev === true) facts.push('列入已知遭利用漏洞')
-  if (typeof detail.score === 'number') facts.push('CVSS ' + detail.score.toFixed(1))
+  if (typeof detail.score === 'number') facts.push(severityTier(detail.score).text)
   if (typeof detail.urgency === 'string') facts.push(urgencies[detail.urgency] ?? '')
   if (typeof detail.assignee === 'string') facts.push(detail.assignee)
   if (typeof detail.expiresAt === 'string') facts.push('期限 ' + new Date(detail.expiresAt).toLocaleString('zh-TW', { hour12: false }))

@@ -81,7 +81,7 @@ function save() {
       <datalist id="zones"><option v-for="z in zones" :key="z" :value="z" /></datalist>
       <small>下次每日摘要 {{ time(saved.nextDaily) }}，下次每週摘要 {{ time(saved.nextWeekly) }}（以你的時區顯示）。</small>
       <fieldset>
-        <legend>重大告警未接手提醒</legend>
+        <legend>嚴重告警未接手提醒</legend>
         <div v-for="(r, i) in reminders" :key="i" class="row step">
           <label>未接手滿（小時）<input v-model.number="r.hours" type="number" min="1" max="720" required /></label>
           <label>提醒對象<select v-model="r.to"><option v-for="(name, value) in audiences" :key="value" :value="value">{{ name }}</option></select></label>

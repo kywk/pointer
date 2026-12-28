@@ -8,7 +8,7 @@ import ChartFrame from './ChartFrame.vue'
 const { builds } = defineProps<{ builds: TrendBuild[] }>()
 // From the baseline upwards. One hue, since severity is an order.
 const levels = [
-  { key: 'critical', name: '重大' }, { key: 'high', name: '高' }, { key: 'medium', name: '中' }, { key: 'low', name: '低' }, { key: 'unscored', name: '尚無評分' },
+  { key: 'critical', name: '嚴重' }, { key: 'high', name: '重' }, { key: 'medium', name: '中' }, { key: 'low', name: '輕' }, { key: 'unscored', name: 'CVSS 未評分' },
 ] as const
 const total = (b: TrendBuild) => levels.reduce((n, l) => n + b[l.key], 0)
 const ticks = computed(() => ticksFor(Math.max(...builds.map(total))))

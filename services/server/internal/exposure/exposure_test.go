@@ -231,3 +231,29 @@ func TestComponents(t *testing.T) {
 	c.is(c.reader.Do("GET", "components/"+id+"/occurrences?version=1.4", nil, 200), map[string]string{"total": "2"})
 	c.is(c.helper.Do("GET", "components/"+id+"/occurrences", nil, 200), map[string]string{"total": "1", "items.0.service.name": "派車"})
 }
+
+func TestUnlistedUnknownExposure(t *testing.T) {
+	c := start(t)
+	c.publish("CVE-2026-0001", "ledger", "1.5", 9.1)
+	testdb.Exec(t, c.api.DB, "UPDATE affected_package SET otherwise='unknown'")
+	c.owner.Import(c.pay, "b1.4", "app>ledger@1.4")
+	c.owner.Import(c.pay, "b1.6", "app>ledger@1.6")
+	c.work()
+	c.runs(c.pay, "b1.6:4")
+
+	seen := c.reader.Do("GET", "vulnerabilities/CVE-2026-0001/impact", nil, 200)
+	c.is(seen, map[string]string{
+		"total":                                 "1",
+		"items.0.environments.0.versions.0.verdict": "unknown",
+		"items.0.environments.0.versions.0.reason":  "unlisted_version",
+		"items.0.hits.0.verdict":                "confirmed",
+		"items.0.hits.1.verdict":                "undetermined",
+		"items.0.hits.1.reason":                 "unlisted_version",
+	})
+
+	pair := "?from=" + c.sbom("b1.4") + "&to=" + c.sbom("b1.6")
+	comp := c.reader.Do("GET", fmt.Sprintf("services/%d/comparison", c.pay)+pair, nil, 200)
+	c.is(comp, map[string]string{"vulnerabilities.fixed": "0", "vulnerabilities.unclear": "1"})
+	list := c.reader.Do("GET", fmt.Sprintf("services/%d/comparison/vulnerabilities", c.pay)+pair, nil, 200)
+	c.is(list, map[string]string{"items.0.change": "unclear", "items.0.unproven.0": "b1.6"})
+}

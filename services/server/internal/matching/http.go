@@ -42,6 +42,7 @@ func assessments(c *identity.Call) (any, error) {
 	f.Add("service", "b.service_id::text=$?")
 	f.Add("sbom", "a.revision_id::text=$?")
 	f.Add("verdict", "a.verdict=$?")
+	f.Add("reason", "a.reason=$?")
 	f.Add("urgency", "a.urgency=$?")
 	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
 		f.Args = append(f.Args, intelligence.Names(q), q)

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ListStatus from './ListStatus.vue'
 import { usePaged } from './usePaged'
 import type { Software } from './exposure'
+import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,7 +31,7 @@ onMounted(() => load({ q: query.value, risk: risk.value ? '1' : undefined }))
     <p v-if="page && !page.total">沒有符合的元件。尚未匯入清冊的服務不在此列。</p>
     <article v-for="c in items" :key="c.id" class="record">
       <RouterLink :to="'/components/' + c.id"><strong>{{ c.name }}</strong></RouterLink>
-      <div class="row tags"><span v-if="c.kev" class="tag alarm">已遭利用</span><span v-if="c.confirmed" class="tag" :class="{ alarm: (c.score ?? 0) >= 9 }">{{ c.confirmed }} 個漏洞{{ c.score === null ? '' : '，最高 CVSS ' + c.score.toFixed(1) }}</span>
+      <div class="row tags"><SeverityBadge v-if="c.confirmed" :score="c.score" :kev="c.kev" :prefix="c.confirmed + ' 個漏洞，' + (c.score === null ? '' : '最高 ')" />
         <span v-if="c.suspected" class="tag">{{ c.suspected }} 個疑似</span><span>{{ c.services }} 個服務</span>
         <span>版本 {{ c.sample.map(v => v || '未註明').join('、') }}{{ c.versions > c.sample.length ? ' 等 ' + c.versions + ' 種' : '' }}</span><span>{{ c.package ?? '缺少套件座標' }}</span></div>
     </article>

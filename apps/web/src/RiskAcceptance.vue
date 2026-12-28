@@ -58,7 +58,7 @@ function decide(approve: boolean) {
     </form>
     <p v-else-if="pending" class="muted">由申請人以外的資安管理者核准。</p>
     <form v-if="alert.actions.includes('request')" aria-labelledby="risk" @submit.prevent="request">
-      <p class="muted">漏洞仍然存在。期限內若新列入已知遭利用漏洞或升為重大，會立即要求重新審查。</p>
+      <p class="muted">漏洞仍然存在。期限內若新列入已知遭利用漏洞或升為嚴重，會立即要求重新審查。</p>
       <fieldset>
         <legend>適用範圍（需涵蓋所有受影響版本）</legend>
         <label v-for="v in affected" :key="v.id"><input v-model="scope" type="checkbox" :value="v.id" /> 版本 {{ v.version }} · 建置 {{ v.name }}</label>

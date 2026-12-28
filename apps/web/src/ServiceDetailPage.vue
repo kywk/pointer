@@ -15,6 +15,7 @@ import RiskSummary from './RiskSummary.vue'
 import ServiceEditor from './ServiceEditor.vue'
 import ServiceTrail from './ServiceTrail.vue'
 import ServiceTrend from './ServiceTrend.vue'
+import SeverityBadge from './SeverityBadge.vue'
 
 const id = Number(useRoute().params.id)
 const router = useRouter()
@@ -60,7 +61,7 @@ function saved(stays: boolean) {
         <p v-if="!facts.alerts.total">{{ service.comparison === 'done' ? '目前沒有未結告警。' : unassessed[service.comparison] + '。' }}</p>
         <article v-for="a in facts.alerts.items" :key="a.id" class="record">
           <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }}</strong></RouterLink>
-          <div class="row tags"><span class="tag" :class="{ alarm: a.urgency === 'immediate' }">{{ states[a.state] }}</span><span v-if="a.score !== null">CVSS {{ a.score.toFixed(1) }}</span>
+          <div class="row tags"><SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" /><span class="tag">{{ states[a.state] }}</span>
             <span>{{ a.environment ? a.environment.name : '建置版本預警' }}</span><span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span>
             <RouterLink :to="vulnerabilityPath(a.vulnerability.key)">漏洞說明</RouterLink></div>
         </article>

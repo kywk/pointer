@@ -229,7 +229,7 @@ try {
 
   const desk = await open(security)
   await desk.goto('/')
-  await desk.getByRole('heading', { name: '全公司重大與已遭利用告警' }).waitFor()
+  await desk.getByRole('heading', { name: '全公司嚴重與已遭利用告警' }).waitFor()
   await desk.getByRole('cell', { name: '情報付款組' }).waitFor()
   await narrow(desk)
   assert.deepEqual(errors, [])

@@ -230,7 +230,9 @@ func accept(c *identity.Call, in *form, d *document, digest []byte) (int64, map[
 const revisionItem = `SELECT jsonb_build_object('id',r.id,'number',r.number,'specVersion',r.spec_version,'digest',encode(r.digest,'hex'),
  'state',CASE WHEN r.ready_at IS NOT NULL THEN 'ready' WHEN j.state='failed' THEN 'failed' ELSE 'pending' END,'errorCode',
  CASE WHEN r.ready_at IS NULL AND j.state='failed' THEN j.error_code END,'effective',coalesce(b.revision_id=r.id,false),
- 'components',r.components,'coverage',r.coverage,'createdAt',r.created_at,'createdBy',r.created_by,'jobId',r.job_id,
+ 'components',r.components,'coverage',r.coverage,
+ 'unlistedUnknown',(SELECT count(*) FROM assessment WHERE revision_id=r.id AND superseded_at IS NULL AND verdict='undetermined' AND reason='unlisted_version'),
+ 'createdAt',r.created_at,'createdBy',r.created_by,'jobId',r.job_id,
  'service',jsonb_build_object('id',s.id,'name',s.name),
  'build',jsonb_build_object('id',b.id,'name',b.name,'version',b.version,'imageDigest',b.image_digest,'historical',b.historical,
   'rowVersion',b.row_version,'retiredAt',b.retired_at,'retiredBy',b.retired_by,'retirementEvidence',b.retirement_evidence))

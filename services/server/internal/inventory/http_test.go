@@ -58,6 +58,7 @@ func TestInventoryRoutes(t *testing.T) {
 	item := reader.Do("GET", "sboms/"+sbom, nil, 200)
 	expect(item, "state", "ready")
 	expect(item, "effective", "true")
+	expect(item, "unlistedUnknown", "0")
 	expect(item, "build.historical", "true")
 
 	// The same request and the same content both lead to the same revision.

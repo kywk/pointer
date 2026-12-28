@@ -33,7 +33,10 @@ const gaps = computed(() => latest.value?.coverage.filter(c => c.gaps.length) ??
     <template v-else-if="latest">
       <p>最新清冊 <RouterLink :to="'/sboms/' + latest.id">{{ buildText(latest.build) }}</RouterLink>，{{ latest.components }} 個元件，{{ time(latest.createdAt) }} 匯入。共 {{ sboms.total }} 份清冊。</p>
       <p v-if="!gaps.length">各類元件都已列出。</p>
-      <ul v-else><li v-for="c in gaps" :key="c.category"><strong>{{ categories[c.category] }}</strong> {{ coverageStates[c.state] }}：{{ c.gaps.map(gapText).join('、') }}</li></ul>
+      <ul v-if="gaps.length || latest.unlistedUnknown">
+        <li v-for="c in gaps" :key="c.category"><strong>{{ categories[c.category] }}</strong> {{ coverageStates[c.state] }}：{{ c.gaps.map(gapText).join('、') }}</li>
+        <li v-if="latest.unlistedUnknown">共有 {{ latest.unlistedUnknown }} 筆元件版本位於公告未涵蓋範圍，標註為「版本範圍不明（未知）」，不建立告警且不視為確認不受影響（<RouterLink :to="{ path: '/assessments', query: { sbom: latest.id, verdict: 'undetermined' } }">查看判定</RouterLink>）。</li>
+      </ul>
     </template>
   </section>
 </template>

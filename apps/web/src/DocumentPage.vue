@@ -6,6 +6,7 @@ import { useTask } from './useTask'
 import { day, documentKinds, time } from './labels'
 import { spanText, type Span } from './spans'
 import { vulnerabilityPath } from './reading'
+import { severityTier } from './severity'
 import AiDigest from './AiDigest.vue'
 
 type Score = { base: number; cvss: string; vector: string; origin: string; package: string | null }
@@ -55,7 +56,7 @@ watch(() => route.params.id, id => run(async () => {
           <tbody><tr v-for="(a, i) in item.affected" :key="i">
             <td>{{ a.package }}<small v-if="a.conditional">（另有平台條件）</small></td><td>{{ a.release || '不限' }}</td>
             <td><div v-for="(s, n) in a.spans.slice(0, 12)" :key="n">{{ spanText(s) }}</div><small v-if="a.spans.length > 12">另有 {{ a.spans.length - 12 }} 段</small></td>
-            <td>{{ { affected: '受影響', unaffected: '不受影響', unknown: '未說明' }[a.otherwise] }}</td>
+            <td>{{ { affected: '受影響', unaffected: '不受影響', unknown: '版本範圍不明（未知）' }[a.otherwise] }}</td>
           </tr></tbody></table>
       </div>
     </section>
@@ -64,7 +65,7 @@ watch(() => route.params.id, id => run(async () => {
       <div v-for="r in item.revisions" :key="r.id" class="record">
         <strong>修訂 #{{ r.id }}</strong> <span v-if="r.current" class="tag">目前有效</span> <span v-if="r.withdrawn" class="tag">撤回</span>
         <div class="muted">來源修訂 {{ time(r.modifiedAt) }} · 取得 {{ time(r.fetchedAt) }} · 摘要值 <code>{{ r.digest.slice(0, 12) }}</code></div>
-        <div v-for="(s, i) in r.scores" :key="i">CVSS {{ s.cvss }} <strong>{{ s.base.toFixed(1) }}</strong> <small>{{ s.vector }} · 評分者 {{ s.origin }}</small></div>
+        <div v-for="(s, i) in r.scores" :key="i">CVSS {{ s.cvss }} <strong>{{ s.base.toFixed(1) }} · {{ severityTier(s.base).label }}</strong> <small>{{ s.vector }} · 評分者 {{ s.origin }}</small></div>
       </div>
     </section>
     <section v-if="item.origins.length || item.related.length">

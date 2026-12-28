@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useSession } from './session'
+import { useSession, type Page } from './session'
 import { useTask } from './useTask'
 import { reasonOf, time } from './labels'
+import type { Assessment } from './assessment'
 import { categories, coverageStates, gapText, sbomStates, type Sbom } from './inventory'
 import type { Service } from './exposure'
 import BuildRetirement from './BuildRetirement.vue'
@@ -16,10 +17,20 @@ const session = useSession()
 const { run, error } = useTask()
 const sbom = shallowRef<Sbom>()
 const service = shallowRef<Service>()
+const unlisted = shallowRef<Page<Assessment>>()
 function load() {
+  unlisted.value = undefined
   return run(async () => {
-    sbom.value = await session.api('sboms/' + route.params.id)
-    service.value = await session.api('services/' + sbom.value!.service.id)
+    const loaded = await session.api<Sbom>('sboms/' + route.params.id)
+    sbom.value = loaded
+    const [svc, items] = await Promise.all([
+      session.api<Service>('services/' + loaded.service.id),
+      loaded.state === 'ready' && loaded.unlistedUnknown > 0
+        ? session.api<Page<Assessment>>('assessments?sbom=' + loaded.id + '&verdict=undetermined&reason=unlisted_version&limit=50')
+        : Promise.resolve(undefined),
+    ])
+    service.value = svc
+    unlisted.value = items
   })
 }
 watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immediate: true })
@@ -49,6 +60,18 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
               <th scope="row">{{ categories[c.category] }}</th><td>{{ coverageStates[c.state] }}</td><td>{{ c.count }}</td>
               <td>{{ c.gaps.map(gapText).join('、') || '無' }}</td></tr></tbody></table>
         </div>
+        <div v-if="sbom.unlistedUnknown" class="unlisted">
+          <h3>公告未涵蓋版本（{{ sbom.unlistedUnknown }} 筆）</h3>
+          <p class="muted">以下元件版本不在公告列明範圍內，標註為「版本範圍不明（未知）」。不建立告警，且絕不可視為確認不受影響。</p>
+          <ul v-if="unlisted?.items.length">
+            <li v-for="a in unlisted.items" :key="a.id">
+              <RouterLink :to="'/assessments/' + a.id">{{ a.vulnerability?.key }} · {{ a.component ? a.component.name + ' ' + (a.component.version || '缺少版本') : categories[a.category] }}</RouterLink>
+              <span class="tag gap">版本範圍不明（未知）</span>
+            </li>
+          </ul>
+          <p v-if="unlisted && unlisted.total > unlisted.items.length" class="muted">只列出前 {{ unlisted.items.length }} 筆，共 {{ unlisted.total }} 筆。</p>
+          <p><RouterLink :to="{ path: '/assessments', query: { sbom: sbom.id, verdict: 'undetermined' } }">查看全部未知判定</RouterLink></p>
+        </div>
       </section>
       <DependencyTree :key="sbom.id" :sbom-id="sbom.id" :coverage="sbom.coverage" />
       <ComponentList :key="sbom.id" :sbom-id="sbom.id" />
@@ -56,3 +79,11 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
     <BuildRetirement :key="sbom.build.rowVersion" :build="sbom.build" :allowed="!!service?.canDeploy" @saved="load" />
   </template>
 </template>
+
+<style scoped>
+.unlisted { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--rule); }
+.unlisted h3 { font-size: 1rem; margin: 0 0 .35rem; }
+.unlisted ul { margin: .4rem 0; padding-left: 1.2rem; }
+.unlisted li { margin: .3rem 0; }
+.gap { margin-left: .5rem; }
+</style>

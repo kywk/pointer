@@ -3,6 +3,7 @@ import { day } from './labels'
 import { states } from './alert'
 import type { Digest } from './notification'
 import AlertLines from './AlertLines.vue'
+import SeverityBadge from './SeverityBadge.vue'
 
 const { digest, weekly } = defineProps<{ digest: Digest; weekly: boolean }>()
 </script>
@@ -41,11 +42,11 @@ const { digest, weekly } = defineProps<{ digest: Digest; weekly: boolean }>()
     <AlertLines :items="digest.pending" />
   </section>
   <section>
-    <h2>最新重大情資</h2>
-    <p v-if="!digest.news.length">這段期間沒有新的重大情資。</p>
+    <h2>最新嚴重情資</h2>
+    <p v-if="!digest.news.length">這段期間沒有新的嚴重情資。</p>
     <article v-for="n in digest.news" :key="n.id" class="record">
       <RouterLink :to="'/vulnerabilities/' + n.key"><strong>{{ n.key }}</strong></RouterLink>{{ ' ' + n.title }}
-      <div class="row tags"><span v-if="n.kev" class="tag alarm">已遭利用</span><span v-if="n.score !== null">CVSS {{ n.score.toFixed(1) }}</span></div>
+      <div class="row tags"><SeverityBadge :score="n.score" :kev="n.kev" /></div>
     </article>
   </section>
 </template>

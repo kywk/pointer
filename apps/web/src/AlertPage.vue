@@ -6,6 +6,7 @@ import { usePaged } from './usePaged'
 import { time } from './labels'
 import { urgencies } from './assessment'
 import { kinds, standings, states, type AlertItem } from './alert'
+import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -65,11 +66,10 @@ function search() {
     <article v-for="a in items" :key="a.id" class="record">
       <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
       <div class="row tags">
-        <span class="tag" :class="{ alarm: a.urgency === 'immediate' && !a.closedAt }">{{ urgencies[a.urgency] }}</span>
+        <SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" />
         <span class="tag">{{ states[a.state] }}</span>
-        <span v-if="a.kev" class="tag alarm">已遭利用</span><span v-if="a.pending" class="tag">等待核准接受風險</span>
+        <span v-if="a.pending" class="tag">等待核准接受風險</span>
         <span v-if="standings[a.standing] && !a.closedAt" class="tag">{{ standings[a.standing] }}</span>
-        <span v-if="a.score !== null">CVSS {{ a.score.toFixed(1) }}</span>
         <span>{{ a.environment ? '正式環境 ' + a.environment.name : '建置版本預警' }}</span>
         <span>版本 {{ a.versions.map(v => v.version).join('、') }}</span>
         <span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span><span>{{ time(a.openedAt) }}</span>

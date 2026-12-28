@@ -65,7 +65,7 @@ function save() {
       </fieldset>
       <label>最低嚴重度<select v-model="severity" aria-describedby="severity-help"><option value="">不限</option>
         <option v-for="(text, code) in severities" :key="code" :value="code">{{ text }}</option></select></label>
-      <small id="severity-help">設定後只列出達到此等級或已遭利用的情資，尚無評分的不列入。只設定嚴重度也可以。</small>
+      <small id="severity-help">設定後只列出達到此等級或已遭利用的情資，CVSS 未評分的不列入。只設定嚴重度也可以。</small>
       <label><input v-model="notify" type="checkbox" /> 有新情資時通知{{ owner || list?.team ? '團隊成員' : '我' }}（站內通知，最多每小時一則）</label>
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="row"><button :disabled="busy">儲存清單</button><button type="button" class="quiet" @click="emit('close')">取消</button></div>

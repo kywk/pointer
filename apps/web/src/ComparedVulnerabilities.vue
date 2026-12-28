@@ -5,6 +5,7 @@ import { states } from './alert'
 import { verdicts } from './assessment'
 import { vulnerabilityPath } from './reading'
 import { repairText, vulnerabilityChanges, type ComparedVulnerability, type Comparison } from './exposure'
+import SeverityBadge from './SeverityBadge.vue'
 
 const { serviceId, query, production } = defineProps<{ serviceId: number; query: string; production: Comparison['production'] }>()
 const { page, items, busy, error, load, more } = usePaged<ComparedVulnerability>('services/' + serviceId + '/comparison/vulnerabilities')
@@ -23,11 +24,10 @@ const side = (s: ComparedVulnerability['from']) => s ? verdicts[s.verdict] + '�
     <article v-for="v in items" :key="v.key" class="record">
       <RouterLink :to="vulnerabilityPath(v.key)"><strong>{{ v.key }}</strong></RouterLink><span v-if="v.title && !v.title.startsWith(v.key)" class="title">{{ v.title }}</span>
       <div class="row tags">
-        <span class="tag" :class="{ alarm: v.change === 'introduced' }">{{ vulnerabilityChanges[v.change] }}</span><span v-if="v.kev" class="tag alarm">已遭利用</span>
-        <span v-if="v.score !== null">CVSS {{ v.score.toFixed(1) }}</span><RouterLink v-if="v.alert" :to="'/alerts/' + v.alert.id">告警 {{ states[v.alert.state] }}</RouterLink>
+        <SeverityBadge :score="v.score" :kev="v.kev" /><span class="tag" :class="{ alarm: v.change === 'introduced' }">{{ vulnerabilityChanges[v.change] }}</span><RouterLink v-if="v.alert" :to="'/alerts/' + v.alert.id">告警 {{ states[v.alert.state] }}</RouterLink>
       </div>
       <div class="muted">基準 {{ side(v.from) }}<br />對象 {{ side(v.to) }}</div>
-      <p v-if="v.change === 'unclear'" class="note">另一份清冊未列出這類元件或尚未比對，不能判定新增或修復。</p>
+      <p v-if="v.change === 'unclear'" class="note">另一份清冊未列出這類元件、尚未比對或部分版本範圍不明，不能判定新增或修復。</p>
       <p v-else-if="v.change === 'fixed'" :class="v.running.length ? 'note' : 'muted'">{{ repairText(v, production) }}</p>
     </article>
     <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>

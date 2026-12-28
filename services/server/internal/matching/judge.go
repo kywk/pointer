@@ -15,7 +15,7 @@ import (
 
 // ruleVersion changes with the judgement rules, which makes later runs record
 // new judgements instead of silently keeping those of older rules.
-const ruleVersion = 2
+const ruleVersion = 3
 
 const (
 	confirmed    = "confirmed"
@@ -92,11 +92,15 @@ func judge(c component, statements []statement, scores []score, kev []int64, rev
 	opinions := withoutRelays(all)
 	j := judgement{Urgency: "none"}
 	has := map[string]*opinion{}
+	var nonUnlistedUnknown *opinion
 	for i := range opinions {
 		o := &opinions[i]
 		j.Evidence = append(j.Evidence, evidence{Role: o.role, Document: o.Document, Revision: o.Revision, Package: o.Key, Span: o.span, Reason: o.reason})
 		if has[o.role] == nil {
 			has[o.role] = o
+		}
+		if o.role == "unknown" && o.reason != "unlisted_version" && nonUnlistedUnknown == nil {
+			nonUnlistedUnknown = o
 		}
 	}
 	for _, o := range all {
@@ -105,8 +109,8 @@ func judge(c component, statements []statement, scores []score, kev []int64, rev
 		}
 	}
 	switch {
-	case has["affected"] == nil && has["unknown"] == nil && has["conditional"] == nil && (has["unaffected"] == nil || !exact):
-		// A name alone cannot prove that a component is safe.
+	case has["affected"] == nil && has["conditional"] == nil && nonUnlistedUnknown == nil && (has["unaffected"] == nil && has["unknown"] == nil || !exact):
+		// A name alone cannot prove that a component is safe or unlisted-unknown.
 		return j, false
 	case !exact:
 		j.Verdict, j.Reason = suspected, "identity_uncertain"
@@ -114,10 +118,12 @@ func judge(c component, statements []statement, scores []score, kev []int64, rev
 		j.Verdict, j.Reason, j.Disputed = suspected, "source_conflict", true
 	case has["affected"] != nil:
 		j.Verdict, j.Reason = confirmed, "version_in_range"
-	case has["unknown"] != nil:
-		j.Verdict, j.Reason = suspected, has["unknown"].reason
+	case nonUnlistedUnknown != nil:
+		j.Verdict, j.Reason = suspected, nonUnlistedUnknown.reason
 	case has["conditional"] != nil:
 		j.Verdict, j.Reason, j.Disputed = suspected, "platform_condition", has["unaffected"] != nil
+	case has["unknown"] != nil:
+		j.Verdict, j.Reason = undetermined, "unlisted_version"
 	default:
 		j.Verdict, j.Reason = notAffected, has["unaffected"].reason
 	}
@@ -205,6 +211,8 @@ func read(c component, s statement) (opinion, bool) {
 		if span != nil && span.Status == coordinate.Affected {
 			o.reason = "version_fixed"
 		}
+	case status == coordinate.Unknown:
+		o.role, o.reason = "unknown", "unlisted_version"
 	default:
 		return o, false
 	}

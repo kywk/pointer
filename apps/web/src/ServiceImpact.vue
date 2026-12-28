@@ -24,7 +24,7 @@ const version = (v: Impact['environments'][number]['versions'][number]) => v.ver
     <p v-if="!production.length" class="muted">尚無正式環境部署紀錄，不能確認受影響版本是否在運行。</p>
     <div v-for="e in [...production, ...others]" :key="e.id" class="place">
       <strong>{{ e.name }}</strong> <span class="muted">{{ stateNames[e.state] }}{{ e.completeAt ? ' ' + time(e.completeAt) : '' }}</span>
-      <ul><li v-for="v in e.versions" :key="v.build">{{ version(v) }} <span class="tag" :class="{ alarm: v.verdict === 'confirmed' }">{{ versionVerdicts[v.verdict] }}</span> <span class="muted">{{ deployedText(v) }}</span></li></ul>
+      <ul><li v-for="v in e.versions" :key="v.build">{{ version(v) }} <span class="tag" :class="{ alarm: v.verdict === 'confirmed' }">{{ v.verdict === 'unknown' && v.reason === 'not_compared' ? '尚未完成比對（風險未知）' : versionVerdicts[v.verdict] }}</span> <span class="muted">{{ deployedText(v) }}</span></li></ul>
       <p v-if="!e.versions.length" class="muted">沒有運行中的版本。</p>
     </div>
     <details v-if="impact.hits.length" :open="impact.hits.length <= 3">

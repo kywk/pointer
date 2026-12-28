@@ -37,10 +37,11 @@ func impact(c *identity.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.Ordered(`WITH hit AS (SELECT b.service_id,bool_or(a.verdict='confirmed') AS confirmed FROM assessment a JOIN build b ON b.revision_id=a.revision_id
-   WHERE a.vulnerability_id=$2 AND a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected') GROUP BY b.service_id),
+	return c.Ordered(`WITH hit AS (SELECT b.service_id,bool_or(a.verdict='confirmed') AS confirmed,bool_or(a.verdict IN ('confirmed','suspected')) AS likely
+   FROM assessment a JOIN build b ON b.revision_id=a.revision_id
+   WHERE a.vulnerability_id=$2 AND a.superseded_at IS NULL AND a.verdict IN ('confirmed','suspected','undetermined') GROUP BY b.service_id),
   matter AS (SELECT service_id,bool_or(closed_at IS NULL) AS open,bool_or(closed_at IS NULL AND environment_id IS NOT NULL) AS production FROM alert WHERE vulnerability_id=$2 GROUP BY service_id)
- SELECT s.id,row_number() OVER (ORDER BY coalesce(m.production,false) DESC,coalesce(m.open,false) DESC,coalesce(h.confirmed,false) DESC,lower(s.name) COLLATE "C",s.id) AS place
+ SELECT s.id,row_number() OVER (ORDER BY coalesce(m.production,false) DESC,coalesce(m.open,false) DESC,coalesce(h.confirmed,false) DESC,coalesce(h.likely,false) DESC,lower(s.name) COLLATE "C",s.id) AS place
  FROM visible_services($1) s LEFT JOIN hit h ON h.service_id=s.id LEFT JOIN matter m ON m.service_id=s.id WHERE h.service_id IS NOT NULL OR m.service_id IS NOT NULL`,
 		`SELECT jsonb_build_object('service',jsonb_build_object('id',s.id,'name',s.name),'project',jsonb_build_object('id',p.id,'name',p.name),
  'team',CASE WHEN t.id IS NOT NULL THEN jsonb_build_object('id',t.id,'name',t.name) END,
@@ -48,21 +49,26 @@ func impact(c *identity.Call) (any, error) {
    WHERE a.service_id=batch.id AND a.vulnerability_id=$2 AND a.state<>'promoted' ORDER BY a.closed_at IS NOT NULL,a.id DESC LIMIT 10) x),
  'environments',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'production',e.production,'state',e.state,'completeAt',e.complete_at,'versions',`+versions+`) ORDER BY e.production DESC,e.name),'[]')
    FROM environment e WHERE e.service_id=s.id),
- 'hits',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY `+inProduction+` DESC,a.verdict,b.id DESC,a.id) AS place,jsonb_build_object('assessmentId',a.id,'verdict',a.verdict,
+ 'hits',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY `+inProduction+` DESC,CASE a.verdict WHEN 'confirmed' THEN 1 WHEN 'suspected' THEN 2 ELSE 3 END,b.id DESC,a.id) AS place,jsonb_build_object('assessmentId',a.id,'verdict',a.verdict,
     'reason',a.reason,'urgency',a.urgency,'exempt',b.historical AND b.retired_at IS NOT NULL,'build',jsonb_build_object('id',b.id,'name',b.name,'version',b.version),'sbomId',a.revision_id,'running',`+running+`,
     'component',jsonb_build_object('id',o.id,'softwareId',o.software_id,'name',o.name,'version',o.version,'category',o.category),'path',dependency_path(o.id),
     'parents',(SELECT count(*) FROM dependency_edge WHERE child_id=o.id)) AS item
-   FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.vulnerability_id=$2 AND a.verdict IN ('confirmed','suspected')
+   FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.vulnerability_id=$2 AND a.verdict IN ('confirmed','suspected','undetermined')
    JOIN component_occurrence o ON o.id=a.component_id WHERE b.service_id=s.id ORDER BY place LIMIT 20) x),
- 'total',(SELECT count(*) FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.vulnerability_id=$2 AND a.verdict IN ('confirmed','suspected') WHERE b.service_id=s.id))
+ 'total',(SELECT count(*) FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.vulnerability_id=$2 AND a.verdict IN ('confirmed','suspected','undetermined') WHERE b.service_id=s.id))
  FROM service s JOIN project p ON p.id=s.project_id LEFT JOIN team t ON t.id=s.owner_id WHERE s.id=batch.id`, c.AccountID, id)
 }
 
 // versions says for each version in environment e whether vulnerability $2
-// applies. Unknown means that nothing was compared, not that it is safe.
+// applies. Unknown means that nothing was compared or the version was outside
+// listed advisory spans (not that it is safe).
 const versions = `(SELECT coalesce(jsonb_agg(jsonb_build_object('build',d.build_name,'version',b.version,'count',d.instances,'status',d.status,
-   'verdict',CASE WHEN r.matched_at IS NULL THEN 'unknown' ELSE coalesce((SELECT min(verdict) FROM assessment WHERE revision_id=r.id AND superseded_at IS NULL AND vulnerability_id=$2 AND verdict IN ('confirmed','suspected')),'none') END) ORDER BY d.build_name),'[]')
-  FROM deployed_version d LEFT JOIN build b ON b.service_id=e.service_id AND b.name=d.build_name LEFT JOIN sbom_revision r ON r.id=b.revision_id WHERE d.environment_id=e.id)`
+   'verdict',CASE WHEN r.matched_at IS NULL THEN 'unknown' WHEN v.rank=1 THEN 'confirmed' WHEN v.rank=2 THEN 'suspected' WHEN v.rank=3 THEN 'unknown' ELSE 'none' END,
+   'reason',CASE WHEN r.matched_at IS NULL THEN 'not_compared' WHEN v.rank=3 THEN 'unlisted_version' END) ORDER BY d.build_name),'[]')
+  FROM deployed_version d LEFT JOIN build b ON b.service_id=e.service_id AND b.name=d.build_name LEFT JOIN sbom_revision r ON r.id=b.revision_id
+  LEFT JOIN LATERAL (SELECT min(CASE verdict WHEN 'confirmed' THEN 1 WHEN 'suspected' THEN 2 WHEN 'undetermined' THEN 3 END) AS rank
+    FROM assessment WHERE revision_id=r.id AND superseded_at IS NULL AND vulnerability_id=$2 AND verdict IN ('confirmed','suspected','undetermined')) v ON r.matched_at IS NOT NULL
+  WHERE d.environment_id=e.id)`
 
 func visible(c *identity.Call) error {
 	return c.Row("SELECT id FROM visible_services($1) WHERE id=$2", c.AccountID, c.ID()).Scan(new(int64))

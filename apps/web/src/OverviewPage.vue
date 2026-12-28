@@ -43,13 +43,13 @@ onUnmounted(() => clearInterval(timer))
     <dl class="figures">
       <div><dt><UiIcon name="alerts" />須立即處理</dt><dd :class="{ hot: home.alerts.immediate }">{{ home.alerts.immediate }}</dd></div>
       <div><dt><UiIcon name="intelligence" />其他高風險</dt><dd>{{ home.alerts.other }}</dd></div>
-      <div><dt><UiIcon name="clock" />{{ home.role === 'security' ? '重大告警未接手' : '尚未接手' }}</dt><dd>{{ home.alerts.waiting }}</dd></div>
+      <div><dt><UiIcon name="clock" />{{ home.role === 'security' ? '嚴重告警未接手' : '尚未接手' }}</dt><dd>{{ home.alerts.waiting }}</dd></div>
       <div><dt><UiIcon name="user" />由我負責</dt><dd><RouterLink to="/alerts?mine=1">{{ home.alerts.assigned }}</RouterLink></dd></div>
       <div><dt><UiIcon name="notifications" />未讀通知</dt><dd><RouterLink to="/notifications">{{ inbox.unread }}</RouterLink></dd></div>
     </dl>
     <div class="dashboard">
       <section>
-        <div class="row spread"><h2>{{ home.role === 'security' ? '全公司重大與已遭利用告警' : '待處理告警' }}</h2>
+        <div class="row spread"><h2>{{ home.role === 'security' ? '全公司嚴重與已遭利用告警' : '待處理告警' }}</h2>
           <RouterLink :to="home.role === 'security' ? '/alerts?urgency=immediate' : '/alerts'">查看全部</RouterLink></div>
         <p v-if="!home.alerts.items.length">{{ home.inventory.comparison === 'done' ? '目前沒有待處理的告警。' : unassessed[home.inventory.comparison] + '。' }}</p>
         <AlertLines :items="home.alerts.items" />

@@ -1,5 +1,6 @@
 import type { Named } from './session'
 import type { Article, Vulnerability } from './reading'
+import { severityTier } from './severity'
 
 export type Notice = {
   id: number; kind: string; vulnerability: { id: number; key: string } | null; urgency: string | null; score: number | null; kev: boolean
@@ -27,7 +28,8 @@ export const channels: Record<string, string> = { mail: '電子郵件', slack: '
 // A popup shows this title too, so it holds nothing about services.
 export function titleOf(n: Notice) {
   if (n.vulnerability) {
-    const facts = [n.kev ? '已遭利用' : '', n.score === null ? '' : 'CVSS ' + n.score.toFixed(1)].filter(Boolean).join('，')
+    const scoreText = n.score === null ? (n.kev ? 'CVSS 未評分' : '') : severityTier(n.score).text
+    const facts = [n.kev ? '已遭利用' : '', scoreText].filter(Boolean).join('，')
     return (n.kind === 'reminder' ? '再次提醒 ' : '') + n.vulnerability.key + (facts ? '（' + facts + '）' : '')
   }
   if (n.kind === 'watch') return '關注清單「' + n.watchlist?.name + '」有 ' + n.items + ' 筆新情資'

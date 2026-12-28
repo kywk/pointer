@@ -4,12 +4,12 @@ import { useRoute } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import { time } from './labels'
-import { urgencies } from './assessment'
 import { kinds, standings, states, type AlertDetail } from './alert'
 import AlertVersions from './AlertVersions.vue'
 import AlertActions from './AlertActions.vue'
 import RiskAcceptance from './RiskAcceptance.vue'
 import AlertHistory from './AlertHistory.vue'
+import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
 const session = useSession()
@@ -31,9 +31,8 @@ function changed() {
   <article v-if="item" :key="item.id">
     <h1>{{ item.vulnerability.key }} · {{ item.service.name }}</h1>
     <div class="row tags">
-      <span class="tag" :class="{ alarm: item.urgency === 'immediate' && !item.closedAt }">{{ urgencies[item.urgency] }}</span>
-      <span class="tag">{{ states[item.state] }}</span><span v-if="item.kev" class="tag alarm">已遭利用</span>
-      <span v-if="item.score !== null">CVSS {{ item.score.toFixed(1) }}</span>
+      <SeverityBadge :score="item.score" :kev="item.kev" :urgency="item.urgency" :closed="Boolean(item.closedAt)" />
+      <span class="tag">{{ states[item.state] }}</span>
       <span>{{ kinds[item.kind] }}{{ item.environment ? ' ' + item.environment.name : '' }}</span>
       <span>{{ time(item.openedAt) }} 發現</span><span v-if="item.closedAt">{{ time(item.closedAt) }} 結束</span>
       <span>{{ item.assignee ? '負責人 ' + item.assignee.name : '尚無負責人' }}</span>

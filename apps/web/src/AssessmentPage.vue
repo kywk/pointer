@@ -8,6 +8,7 @@ import { time } from './labels'
 import { categories } from './inventory'
 import { reasonText, urgencies, verdicts, type Assessment } from './assessment'
 import BatchReview from './BatchReview.vue'
+import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,7 +27,7 @@ watch(() => route.query, () => {
   verdict.value = read('verdict')
   urgency.value = read('urgency')
   selected.value = []
-  load({ q: query.value, verdict: verdict.value, urgency: urgency.value, service: read('service'), sbom: read('sbom') })
+  load({ q: query.value, verdict: verdict.value, urgency: urgency.value, reason: read('reason'), service: read('service'), sbom: read('sbom') })
 }, { immediate: true })
 function search() {
   const filters = { ...route.query, q: query.value, verdict: verdict.value, urgency: urgency.value }
@@ -49,7 +50,7 @@ function search() {
     </search>
     <p v-if="route.query.service || route.query.sbom" class="muted">只顯示指定的{{ route.query.sbom ? '清冊' : '服務' }}。<RouterLink to="/assessments">查看全部</RouterLink></p>
     <ListStatus v-bind="status" unit="筆判定">
-      <RouterLink v-if="route.query.q || route.query.verdict || route.query.urgency" :to="{ query: { service: route.query.service, sbom: route.query.sbom } }">清除條件</RouterLink>
+      <RouterLink v-if="route.query.q || route.query.verdict || route.query.urgency || route.query.reason" :to="{ query: { service: route.query.service, sbom: route.query.sbom } }">清除條件</RouterLink>
     </ListStatus>
     <p v-if="page && !page.total">目前沒有符合的判定。尚未匯入清冊的服務，風險尚未評估。</p>
     <p v-if="reviewing && page?.total" class="muted">勾選相同情況的判定，可一次覆核。先以漏洞編號篩選較容易核對。</p>
@@ -60,9 +61,8 @@ function search() {
       <RouterLink :to="'/assessments/' + a.id"><strong>{{ a.vulnerability?.key ?? '資料缺口' }} · {{ a.component ? a.component.name + ' ' + (a.component.version || '缺少版本') : categories[a.category] }}</strong></RouterLink>
       <div class="row tags">
         <span class="tag" :class="{ alarm: a.verdict === 'confirmed' }">{{ verdicts[a.verdict] }}</span>
-        <span v-if="a.urgency !== 'none'" class="tag" :class="{ alarm: a.urgency === 'immediate' }">{{ urgencies[a.urgency] }}</span>
-        <span v-if="a.kev" class="tag alarm">已遭利用</span><span v-if="a.disputed" class="tag">來源爭議</span><span v-if="a.exempt" class="tag">歷史版本，免發預警</span>
-        <span v-if="a.score !== null">CVSS {{ a.score.toFixed(1) }}</span>
+        <SeverityBadge v-if="a.vulnerability" :score="a.score" :kev="a.kev" :urgency="a.urgency" :show-unscored="a.verdict !== 'not_affected'" />
+        <span v-if="a.disputed" class="tag">來源爭議</span><span v-if="a.exempt" class="tag">歷史版本，免發預警</span>
         <span>{{ a.service.name }} · 建置 {{ a.build.name }} · 版本 {{ a.build.version }}</span><span>{{ time(a.createdAt) }}</span>
       </div>
       <p class="muted">{{ reasonText(a.reason) }}</p>

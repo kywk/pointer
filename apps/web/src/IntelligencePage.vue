@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ListStatus from './ListStatus.vue'
 import { usePaged } from './usePaged'
 import { day, documentKinds } from './labels'
+import SeverityBadge from './SeverityBadge.vue'
 
 type Document = {
   id: number; kind: string; externalId: string; title: string; excerpt: string; publishedAt: string | null
@@ -49,7 +50,7 @@ function search() {
       <div class="row tags">
         <span class="tag">{{ documentKinds[item.kind] }}</span>
         <span v-if="item.withdrawn" class="tag">已撤回</span>
-        <span v-if="item.score != null">CVSS {{ item.score.toFixed(1) }}</span>
+        <SeverityBadge v-if="item.kind !== 'article' || item.score !== null" :score="item.score" :kev="item.kind === 'kev'" :show-unscored="item.kind !== 'article'" />
         <span>{{ item.vulnerabilities.slice(0, 3).join('、') }}</span>
         <span>{{ item.source.name }} · {{ item.source.trust }} 級</span>
         <span>{{ day(item.publishedAt) }}</span>

@@ -6,9 +6,11 @@ import { useTask } from './useTask'
 import { time } from './labels'
 import { categories } from './inventory'
 import { closedReasons, reasonText, urgencies, verdicts, type AssessmentDetail } from './assessment'
+import { severityTier } from './severity'
 import AssessmentEvidence from './AssessmentEvidence.vue'
 import AssessmentReview from './AssessmentReview.vue'
 import DependencyPaths from './DependencyPaths.vue'
+import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,9 +35,9 @@ async function reviewed() {
     <h1>{{ item.vulnerability?.key ?? '資料缺口' }} · {{ item.component?.name ?? categories[item.category] }}</h1>
     <div class="row tags">
       <span class="tag" :class="{ alarm: item.verdict === 'confirmed' }">{{ verdicts[item.verdict] }}</span>
-      <span v-if="item.urgency !== 'none'" class="tag" :class="{ alarm: item.urgency === 'immediate' }">{{ urgencies[item.urgency] }}</span>
-      <span v-if="item.kev" class="tag alarm">已遭利用</span><span v-if="item.disputed" class="tag">來源爭議</span>
-      <span v-if="item.score !== null">CVSS {{ item.score.toFixed(1) }}</span><span>判定於 {{ time(item.createdAt) }}</span><span>規則第 {{ item.ruleVersion }} 版</span>
+      <SeverityBadge v-if="item.vulnerability" :score="item.score" :kev="item.kev" :urgency="item.urgency" :show-unscored="item.verdict !== 'not_affected'" />
+      <span v-if="item.disputed" class="tag">來源爭議</span>
+      <span>判定於 {{ time(item.createdAt) }}</span><span>規則第 {{ item.ruleVersion }} 版</span>
     </div>
     <p v-if="!item.current" role="status">這筆判定已不是最新結果{{ item.closedReason ? '，' + closedReasons[item.closedReason] : '' }}。
       <RouterLink v-if="latest" :to="'/assessments/' + latest.id">查看目前判定</RouterLink></p>
@@ -56,7 +58,9 @@ async function reviewed() {
       <h2>判定紀錄</h2>
       <div v-for="h in item.history" :key="h.id" class="record">
         <RouterLink :to="'/assessments/' + h.id">{{ verdicts[h.verdict] }}</RouterLink>
-        <span v-if="h.urgency !== 'none'"> · {{ urgencies[h.urgency] }}</span><span v-if="h.score !== null"> · CVSS {{ h.score.toFixed(1) }}</span>
+        <span v-if="h.urgency !== 'none'"> · {{ urgencies[h.urgency] }}</span>
+        <span v-if="h.score !== null"> · {{ severityTier(h.score).text }}</span>
+        <span v-else-if="item.vulnerability && h.verdict !== 'not_affected'"> · CVSS 未評分</span>
         <div class="muted">{{ reasonText(h.reason) }} · {{ time(h.createdAt) }}{{ h.supersededAt ? ' 至 ' + time(h.supersededAt) : ' 起' }}</div>
       </div>
     </section>

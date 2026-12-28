@@ -142,8 +142,8 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 		hit
 	}
 	hits, err := collect(ctx, tx, func(r pgx.Rows, h *judged) error {
-		return r.Scan(&h.build, &h.vulnerability, &h.Confirmed, &h.Suspected, &h.Score, &h.KEV, &h.Assessment, &h.Categories)
-	}, `SELECT b.id,a.vulnerability_id,bool_or(a.verdict='confirmed') AS confirmed,bool_or(a.verdict='suspected'),
+		return r.Scan(&h.build, &h.vulnerability, &h.Confirmed, &h.Suspected, &h.Undetermined, &h.Score, &h.KEV, &h.Assessment, &h.Categories)
+	}, `SELECT b.id,a.vulnerability_id,bool_or(a.verdict='confirmed') AS confirmed,bool_or(a.verdict='suspected'),bool_or(a.verdict='undetermined'),
  (CASE WHEN bool_or(a.verdict='confirmed') THEN max(a.score) FILTER (WHERE a.verdict='confirmed') ELSE max(a.score) FILTER (WHERE a.verdict='suspected') END)::float8,
  bool_or(a.kev AND a.verdict IN ('confirmed','suspected')),min(a.id) FILTER (WHERE a.verdict='confirmed'),
  coalesce(array_agg(DISTINCT a.category) FILTER (WHERE a.verdict='confirmed'),'{}')

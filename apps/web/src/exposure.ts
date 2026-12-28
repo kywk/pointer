@@ -24,7 +24,10 @@ export type Project = Named & { version: number; teamId: number; team: Named; se
 export type Impact = {
   service: Named; project: Named; team: Named | null; alerts: AlertLine[]; total: number
   environments: (Named & Pick<Environment, 'production' | 'state' | 'completeAt'> & {
-    versions: (Deployed & { build: string; version: string | null; verdict: 'confirmed' | 'suspected' | 'none' | 'unknown' })[]
+    versions: (Deployed & {
+      build: string; version: string | null; verdict: 'confirmed' | 'suspected' | 'none' | 'unknown'
+      reason: 'not_compared' | 'unlisted_version' | null
+    })[]
   })[]
   hits: {
     assessmentId: number; verdict: string; reason: string; urgency: string; exempt: boolean; build: Build; sbomId: number; running: Running[]
@@ -69,7 +72,7 @@ export type Dependency = Build & { category: string; leads: boolean; children: n
 
 export const componentChanges: Record<string, string> = { changed: '版本變更', added: '新增', removed: '移除', unchanged: '未變更' }
 export const vulnerabilityChanges: Record<string, string> = { introduced: '新增', unclear: '無法判定', remaining: '仍存在', fixed: '已修復' }
-export const versionVerdicts: Record<string, string> = { confirmed: '受影響', suspected: '疑似受影響', none: '未命中', unknown: '風險未評估' }
+export const versionVerdicts: Record<string, string> = { confirmed: '受影響', suspected: '疑似受影響', none: '未命中', unknown: '版本範圍不明（未知）' }
 export const buildText = (b: { name: string; version: string }) => b.version && b.version !== b.name ? b.version + '（建置 ' + b.name + '）' : '建置 ' + b.name
 export const deployedText = (d: Deployed) => (d.count === null ? '數量未回報' : d.count + ' 個執行個體') + (d.status === 'removal_reported' ? '，已回報移除' : '')
 export const runningText = (r: Running) => r.environment + ' ' + deployedText(r)
@@ -81,6 +84,6 @@ export function repairText(v: ComparedVulnerability, production: Production[]) {
   if (v.running.length) return '正式環境仍在運行受影響版本：' + v.running.map(r => r.environment + ' ' + buildText({ name: r.build, version: r.version }) + ' ' + deployedText(r)).join('、')
   if (!production.length) return '尚無正式環境部署紀錄，不能確認受影響版本是否仍在運行。'
   if (production.some(e => e.state !== 'confirmed')) return '正式環境缺少完整或一致的部署證據，不能確認受影響版本已退出。'
-  if (v.unproven.length) return '正式環境運行的建置 ' + v.unproven.join('、') + ' 沒有足以判定的清冊，不能確認受影響版本已退出。'
+  if (v.unproven.length) return '正式環境運行的建置 ' + v.unproven.join('、') + ' 沒有足以判定的清冊或部分版本範圍不明，不能確認受影響版本已退出。'
   return '正式環境最新完整快照（' + production.map(e => e.name + ' ' + time(e.completeAt)).join('、') + '）沒有受影響版本。'
 }

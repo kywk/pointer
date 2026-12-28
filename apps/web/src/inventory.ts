@@ -1,7 +1,7 @@
 export type Coverage = { category: string; state: 'listed' | 'partial' | 'unknown'; count: number; gaps: { code: string; count?: number }[] }
 export type Sbom = {
   id: number; number: number; specVersion: string; digest: string; state: 'pending' | 'ready' | 'failed'; errorCode: string | null
-  effective: boolean; components: number; coverage: Coverage[]; createdAt: string; createdBy: number; jobId: number | null
+  effective: boolean; components: number; coverage: Coverage[]; unlistedUnknown: number; createdAt: string; createdBy: number; jobId: number | null
   service: { id: number; name: string }
   build: {
     id: number; name: string; version: string; imageDigest: string | null; historical: boolean; rowVersion: number

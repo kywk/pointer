@@ -968,6 +968,7 @@ paths:
         - {in: query, name: service, schema: {type: integer}}
         - {in: query, name: sbom, schema: {type: integer}}
         - {in: query, name: verdict, schema: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}}
+        - {in: query, name: reason, schema: {type: string}}
         - {in: query, name: urgency, schema: {type: string, enum: [immediate, daily, watch]}}
         - {in: query, name: q, schema: {type: string}}
         - {$ref: '#/components/parameters/Cursor'}
@@ -2864,7 +2865,7 @@ components:
     Sbom:
       type: object
       additionalProperties: false
-      required: [id, number, specVersion, digest, state, errorCode, effective, components, coverage, createdAt, createdBy, jobId, service, build]
+      required: [id, number, specVersion, digest, state, errorCode, effective, components, coverage, unlistedUnknown, createdAt, createdBy, jobId, service, build]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         number: {type: integer}
@@ -2875,6 +2876,7 @@ components:
         effective: {type: boolean, description: 該建置目前用於比對的清冊}
         components: {type: integer}
         coverage: {type: array, items: {$ref: '#/components/schemas/Coverage'}}
+        unlistedUnknown: {type: integer, minimum: 0, description: 公告未涵蓋此元件版本的未知判定數量}
         createdAt: {type: string, format: date-time}
         createdBy: {type: integer, format: int64, minimum: 1}
         jobId: {type: integer, nullable: true}
@@ -2961,7 +2963,7 @@ components:
       properties:
         id: {type: integer, format: int64, minimum: 1}
         verdict: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}
-        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
+        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, unlisted_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
         disputed: {type: boolean}
         urgency: {type: string, enum: [immediate, daily, watch, none]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3002,7 +3004,7 @@ components:
       properties:
         id: {type: integer, format: int64, minimum: 1}
         verdict: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}
-        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
+        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, unlisted_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
         urgency: {type: string, enum: [immediate, daily, watch, none]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
         kev: {type: boolean}
@@ -3027,7 +3029,7 @@ components:
       properties:
         id: {type: integer, format: int64, minimum: 1}
         verdict: {type: string, enum: [confirmed, suspected, not_affected, undetermined]}
-        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
+        reason: {type: string, enum: [version_in_range, version_fixed, version_excluded, source_conflict, platform_condition, identity_uncertain, missing_version, missing_release, incomparable_version, unlisted_version, reviewed, missing_identity, not_listed, no_dependency_graph]}
         disputed: {type: boolean}
         urgency: {type: string, enum: [immediate, daily, watch, none]}
         score: {type: number, nullable: true, minimum: 0, maximum: 10}
@@ -3245,7 +3247,7 @@ components:
       additionalProperties: false
       required: [code, builds]
       properties:
-        code: {type: string, enum: [still_affected, no_snapshot, deployment_conflict, no_inventory, digest_mismatch, suspected, not_compared, not_listed], description: 尚不能以修復結案的原因}
+        code: {type: string, enum: [still_affected, no_snapshot, deployment_conflict, no_inventory, digest_mismatch, suspected, unlisted_version, not_compared, not_listed], description: 尚不能以修復結案的原因}
         builds: {type: array, items: {type: string}}
     RiskRequest:
       type: object
@@ -3791,20 +3793,21 @@ components:
     ImpactVersion:
       type: object
       additionalProperties: false
-      required: [build, version, count, status, verdict]
+      required: [build, version, count, status, verdict, reason]
       properties:
         build: {type: string}
         version: {type: string, nullable: true, description: null 表示找不到這個建置的清冊}
         count: {type: integer, nullable: true, minimum: 0, description: 執行個體數，null 表示未回報}
         status: {type: string, enum: [running, removal_reported]}
-        verdict: {type: string, enum: [confirmed, suspected, none, unknown], description: none 表示清冊已比對且未命中。unknown 表示沒有可用的比對結果，不能視為安全}
+        verdict: {type: string, enum: [confirmed, suspected, none, unknown], description: none 表示清冊已比對且未命中。unknown 表示沒有可用的比對結果或版本不在公告範圍內，不能視為安全}
+        reason: {type: string, nullable: true, enum: [not_compared, unlisted_version, null]}
     ImpactHit:
       type: object
       additionalProperties: false
       required: [assessmentId, verdict, reason, urgency, exempt, build, sbomId, running, component, path, parents]
       properties:
         assessmentId: {type: integer, format: int64, minimum: 1}
-        verdict: {type: string, enum: [confirmed, suspected]}
+        verdict: {type: string, enum: [confirmed, suspected, undetermined]}
         reason: {type: string}
         urgency: {type: string, enum: [immediate, daily, watch, none]}
         exempt: {type: boolean, description: 已確認停用的歷史建置，不產生告警}
