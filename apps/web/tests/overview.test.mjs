@@ -23,6 +23,7 @@ const { visibleSections } = await vite.ssrLoadModule('/src/navigation.ts')
 
 const CodeUsageBadge = (await vite.ssrLoadModule('/src/CodeUsageBadge.vue')).default
 const OverviewHealth = (await vite.ssrLoadModule('/src/OverviewHealth.vue')).default
+const OverviewSources = (await vite.ssrLoadModule('/src/OverviewSources.vue')).default
 const OverviewFunnel = (await vite.ssrLoadModule('/src/OverviewFunnel.vue')).default
 const OverviewSeverity = (await vite.ssrLoadModule('/src/OverviewSeverity.vue')).default
 const AlertLines = (await vite.ssrLoadModule('/src/AlertLines.vue')).default
@@ -139,6 +140,70 @@ test('OverviewHealth renders single-line healthy bar and expanded warning banner
   assert.match(missingHtml, /href="\/assessments\?codeUsage=undetermined"/)
   assert.match(missingHtml, /情報已遭利用 上次成功 /)
   assert.match(missingHtml, /連續失敗 2 次/)
+  assert.doesNotMatch(missingHtml, /offline-note/)
+
+  const offlineHealthyHtml = await renderWithRouter(OverviewHealth, {
+    health: { status: 'healthy', agentMode: 'off', agentUndetermined: 0, agentFailed: 0, issues: [] },
+    inventory: { services: 3, missing: 0, incomplete: 0, assessed: true, comparison: 'done', items: [] },
+    sources: {
+      ...baseSources,
+      enabled: 0,
+      latest: null,
+      offline: 3,
+      imported: '2026-12-28T02:00:00Z',
+    },
+  })
+  assert.match(offlineHealthyHtml, /系統健康/)
+  assert.match(offlineHealthyHtml, /情資來源正常（3 個來源由離線情資包更新，最近匯入 /)
+  assert.doesNotMatch(offlineHealthyHtml, /0 個啟用/)
+
+  const mixedHealthyHtml = await renderWithRouter(OverviewHealth, {
+    health: { status: 'healthy', agentMode: 'webhook', agentUndetermined: 0, agentFailed: 0, issues: [] },
+    inventory: { services: 3, missing: 0, incomplete: 0, assessed: true, comparison: 'done', items: [] },
+    sources: {
+      ...baseSources,
+      enabled: 2,
+      offline: 3,
+      imported: '2026-12-28T02:00:00Z',
+    },
+  })
+  assert.match(mixedHealthyHtml, /情資來源正常（2 個啟用、3 個來源由離線情資包更新，最近更新 /)
+
+  const offlineWarningHtml = await renderWithRouter(OverviewHealth, {
+    health: {
+      status: 'warning',
+      agentMode: 'off',
+      agentUndetermined: 0,
+      agentFailed: 0,
+      issues: [{ kind: 'comparison', severity: 'warning', message: '尚未匯入軟體清冊。', target: '/services' }],
+    },
+    inventory: { services: 2, missing: 2, incomplete: 0, assessed: false, comparison: 'missing', items: [] },
+    sources: {
+      ...baseSources,
+      enabled: 0,
+      latest: null,
+      offline: 3,
+      imported: '2026-12-28T02:00:00Z',
+    },
+  })
+  assert.match(offlineWarningHtml, /class="offline-note"/)
+  assert.match(offlineWarningHtml, /3 個來源由離線情資包更新，最近匯入 /)
+
+  const sourcesHtml = await renderWithRouter(OverviewSources, {
+    sources: {
+      enabled: 1,
+      failing: 0,
+      overdue: [{ id: 9, name: '情報已遭利用', lastSuccess: '2026-12-26T00:00:00Z', failures: 2 }],
+      latest: '2026-12-28T01:00:00Z',
+      offline: 3,
+      imported: '2026-12-28T02:00:00Z',
+      collected: '2026-12-28T00:30:00Z',
+    },
+  })
+  assert.match(sourcesHtml, /離線情資包來源：3 個/)
+  assert.match(sourcesHtml, /啟用 1 個，1 個逾期/)
+  assert.doesNotMatch(sourcesHtml, /個來源由離線情資包更新/)
+  assert.doesNotMatch(sourcesHtml, /上次成功/)
 })
 
 test('OverviewFunnel and OverviewSeverity render clickable RouterLinks and incomplete matching warning', async () => {

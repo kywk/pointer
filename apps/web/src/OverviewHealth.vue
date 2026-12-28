@@ -18,6 +18,16 @@ const agentLabels: Record<Overview['health']['agentMode'], string> = {
 const abnormal = computed(
   () => health.status !== 'healthy' || health.issues.length > 0 || inventory.comparison !== 'done' || sources.overdue.length > 0 || sources.failing > 0,
 )
+
+const sourceSummary = computed(() => {
+  if (sources.offline && !sources.enabled) {
+    return `情資來源正常（${sources.offline} 個來源由離線情資包更新，最近匯入 ${time(sources.imported)}）`
+  }
+  if (sources.offline && sources.enabled) {
+    return `情資來源正常（${sources.enabled} 個啟用、${sources.offline} 個來源由離線情資包更新，最近更新 ${time(sources.latest)}）`
+  }
+  return `情資來源正常（${sources.enabled} 個啟用，最近更新 ${time(sources.latest)}）`
+})
 </script>
 
 <template>
@@ -25,7 +35,7 @@ const abnormal = computed(
     <div class="row spread">
       <p class="health-summary">
         <span class="status-pill ok">系統健康</span>
-        <span>情資來源正常（{{ sources.enabled }} 個啟用，最近更新 {{ time(sources.latest) }}）</span>
+        <span>{{ sourceSummary }}</span>
         <span>·</span>
         <span>軟體清冊完成比對（{{ inventory.services }} 個服務）</span>
         <span>·</span>
@@ -68,6 +78,10 @@ const abnormal = computed(
         {{ s.name }} 上次成功 {{ time(s.lastSuccess) }}<template v-if="s.failures">，連續失敗 {{ s.failures }} 次</template>
       </li>
     </ul>
+
+    <p v-if="sources.offline" class="offline-note">
+      {{ sources.offline }} 個來源由離線情資包更新，最近匯入 {{ time(sources.imported) }}。
+    </p>
   </div>
 </template>
 
@@ -106,6 +120,10 @@ const abnormal = computed(
 
 .health-banner p {
   margin: 0;
+}
+
+.health-banner .offline-note {
+  margin-top: 8px;
 }
 
 .issue-list,

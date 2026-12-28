@@ -13,11 +13,13 @@ const { useSession, Refusal } = await vite.ssrLoadModule('/src/session.ts')
 const CodeUsagePanel = (await vite.ssrLoadModule('/src/CodeUsagePanel.vue')).default
 const VulnerableSurfaceSection = (await vite.ssrLoadModule('/src/VulnerableSurfaceSection.vue')).default
 const ReportExportButtons = (await vite.ssrLoadModule('/src/ReportExportButtons.vue')).default
+const VexExportButtons = (await vite.ssrLoadModule('/src/VexExportButtons.vue')).default
 const ServiceImpact = (await vite.ssrLoadModule('/src/ServiceImpact.vue')).default
 const AlertVersions = (await vite.ssrLoadModule('/src/AlertVersions.vue')).default
 const VulnerabilityDetailPage = (await vite.ssrLoadModule('/src/VulnerabilityDetailPage.vue')).default
 const AlertDetailPage = (await vite.ssrLoadModule('/src/AlertDetailPage.vue')).default
 const AssessmentDetailPage = (await vite.ssrLoadModule('/src/AssessmentDetailPage.vue')).default
+const ServiceDetailPage = (await vite.ssrLoadModule('/src/ServiceDetailPage.vue')).default
 
 const at = '2026-12-28T04:30:00Z'
 
@@ -306,6 +308,71 @@ test('VulnerableSurfaceSection and ReportExportButtons handle ready, insufficien
   })
   assert.match(exportHtml, /匯出 Markdown/)
   assert.match(exportHtml, /匯出 PDF/)
+
+  const vexHtml = await renderPage(VexExportButtons, {
+    props: { serviceId: 1, buildId: 42 },
+  })
+  assert.match(vexHtml, /匯出 OpenVEX JSON/)
+  assert.match(vexHtml, /匯出 CycloneDX VEX/)
+  assert.doesNotMatch(vexHtml, /role="alert"/)
+})
+
+test('VexExportButtons triggers session.download for openvex, cyclonedx, buildId, and reports errors', async t => {
+  const calls = []
+  let activeSession
+  const captureSetup = async props => {
+    let exposed
+    const Wrapped = {
+      ...VexExportButtons,
+      setup(p, ctx) {
+        return VexExportButtons.setup(p, {
+          ...ctx,
+          expose(obj) {
+            exposed = obj
+            ctx.expose(obj)
+          },
+        })
+      },
+    }
+    await renderPage(Wrapped, {
+      props,
+      mockSession: session => {
+        activeSession = session
+        session.download = async (path, fallback) => {
+          calls.push({ path, fallback })
+          return fallback
+        }
+      },
+    })
+    return exposed
+  }
+
+  const exposedNoBuild = await captureSetup({ serviceId: 7 })
+  await exposedNoBuild.exportVex('openvex')
+  assert.deepEqual(calls[0], {
+    path: 'services/7/vex?format=openvex',
+    fallback: 'pointer-service-7-openvex.json',
+  })
+  assert.equal(exposedNoBuild.notice.value, '已匯出 VEX pointer-service-7-openvex.json')
+  assert.equal(exposedNoBuild.error.value, '')
+  exposedNoBuild.notice.value = ''
+
+  const exposedWithBuild = await captureSetup({ serviceId: 7, buildId: 42 })
+  await exposedWithBuild.exportVex('cyclonedx')
+  assert.deepEqual(calls[1], {
+    path: 'services/7/vex?format=cyclonedx&buildId=42',
+    fallback: 'pointer-service-7-cyclonedx-vex.json',
+  })
+  assert.equal(exposedWithBuild.notice.value, '已匯出 VEX pointer-service-7-cyclonedx-vex.json')
+  assert.equal(exposedWithBuild.error.value, '')
+  exposedWithBuild.notice.value = ''
+
+  activeSession.download = async () => {
+    throw new Refusal('找不到這個服務。', 'not_found')
+  }
+  await exposedWithBuild.exportVex('openvex')
+  assert.equal(exposedWithBuild.error.value, '找不到這個服務。')
+  assert.equal(exposedWithBuild.notice.value, '')
 })
 
 test('ServiceImpact and AlertVersions highlight unlisted_version as 版本範圍不明（未知）', async () => {
@@ -532,6 +599,8 @@ test('VulnerabilityDetailPage, AlertDetailPage, and AssessmentDetailPage render 
   })
   assert.match(alertReadonlyHtml, /匯出 Markdown/)
   assert.match(alertReadonlyHtml, /匯出 PDF/)
+  assert.match(alertReadonlyHtml, /匯出 OpenVEX JSON/)
+  assert.match(alertReadonlyHtml, /匯出 CycloneDX VEX/)
   assert.match(alertReadonlyHtml, /<h2[^>]*>區塊一：版本與部署影響<\/h2>/)
   assert.match(alertReadonlyHtml, /<h2[^>]*>區塊二：受影響功能面與程式碼使用分析<\/h2>/)
   assert.doesNotMatch(alertReadonlyHtml, /強制重新分析/)
@@ -547,6 +616,8 @@ test('VulnerabilityDetailPage, AlertDetailPage, and AssessmentDetailPage render 
       }
     },
   })
+  assert.match(alertWritableHtml, /匯出 OpenVEX JSON/)
+  assert.match(alertWritableHtml, /匯出 CycloneDX VEX/)
   assert.match(alertWritableHtml, /強制重新分析/)
   assert.match(alertWritableHtml, /確認未使用/)
 
@@ -731,4 +802,52 @@ test('VulnerabilityDetailPage, AlertDetailPage, and AssessmentDetailPage render 
     },
   })
   assert.doesNotMatch(assessmentNotAffectedHtml, /<h2[^>]*>程式碼使用分析<\/h2>/)
+})
+
+test('ServiceDetailPage renders VexExportButtons whenever service is loaded regardless of canManage', async () => {
+  const makeService = canManage => ({
+    id: 1,
+    name: '付款服務',
+    projectId: 1,
+    ownerId: 1,
+    version: 1,
+    canManage,
+    canDeploy: canManage,
+    canWork: canManage,
+    project: { id: 1, name: '核心專案' },
+    team: { id: 1, name: '付款組' },
+    alerts: { immediate: 1, other: 0 },
+    assessed: true,
+    comparison: 'done',
+    running: ['production'],
+  })
+
+  for (const canManage of [false, true]) {
+    const html = await renderPage(ServiceDetailPage, {
+      path: '/services/1',
+      routes: [
+        { path: '/services/:id', component: ServiceDetailPage },
+        { path: '/:pathMatch(.*)*', component: { template: '<div />' } },
+      ],
+      mockSession: session => {
+        session.api = async path => {
+          if (path === 'services/1') return makeService(canManage)
+          if (path === 'services/1/deployments') return { items: [] }
+          if (path.startsWith('services/1/sboms')) return { items: [], nextCursor: null, total: 0 }
+          if (path === 'alerts?state=active&limit=5&service=1') return { items: [], nextCursor: null, total: 0 }
+          throw new Error('unexpected api ' + path)
+        }
+      },
+    })
+    assert.match(html, /付款服務/)
+    assert.match(html, /匯出 OpenVEX JSON/)
+    assert.match(html, /匯出 CycloneDX VEX/)
+    if (canManage) {
+      assert.match(html, /維護服務/)
+      assert.match(html, /協作授權/)
+    } else {
+      assert.doesNotMatch(html, /維護服務/)
+      assert.doesNotMatch(html, /協作授權/)
+    }
+  }
 })

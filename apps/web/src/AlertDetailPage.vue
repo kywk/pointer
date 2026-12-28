@@ -13,6 +13,7 @@ import CodeUsagePanel from './CodeUsagePanel.vue'
 import ReportExportButtons from './ReportExportButtons.vue'
 import RiskAcceptance from './RiskAcceptance.vue'
 import SeverityBadge from './SeverityBadge.vue'
+import VexExportButtons from './VexExportButtons.vue'
 import VulnerableSurfaceSection from './VulnerableSurfaceSection.vue'
 
 const route = useRoute()
@@ -60,10 +61,13 @@ function changed() {
           <span>{{ item.assignee ? '負責人 ' + item.assignee.name : '尚無負責人' }}</span>
         </div>
       </div>
-      <ReportExportButtons
-        :base-path="'alerts/' + item.id + '/report'"
-        :filename-prefix="'pointer-alert-' + item.id + '-' + item.vulnerability.key + '-report'"
-      />
+      <div class="row header-exports">
+        <ReportExportButtons
+          :base-path="'alerts/' + item.id + '/report'"
+          :filename-prefix="'pointer-alert-' + item.id + '-' + item.vulnerability.key + '-report'"
+        />
+        <VexExportButtons :service-id="item.service.id" />
+      </div>
     </div>
     <p v-if="standings[item.standing] && !item.closedAt" role="status" class="warning">{{ standings[item.standing] }}。</p>
     <p v-if="item.acceptedUntil" role="status">已接受風險至 {{ time(item.acceptedUntil) }}。漏洞仍然存在，到期未修復會重新開啟。</p>
@@ -107,6 +111,7 @@ function changed() {
 
 <style scoped>
 .header-top { align-items: flex-start; gap: 12px; }
+.header-exports { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
 .stage-block { margin-top: 24px; }
 .stage-block > h2 { margin-bottom: 8px; }
 h3 { font-size: 1rem; margin: 0 0 8px; }
