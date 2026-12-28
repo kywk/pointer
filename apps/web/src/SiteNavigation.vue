@@ -294,7 +294,15 @@ onUnmounted(() => {
         </button>
 
         <nav class="topbar-title" aria-label="目前頁面">
-          <template v-if="current">{{ current.name }}</template>
+          <template v-if="current">
+            <RouterLink
+              v-if="current.pages[0] && route.path !== current.pages[0].to && (subpageName || (heading && heading !== current.name))"
+              :to="current.pages[0].to"
+              :aria-label="'返回' + current.name"
+              class="topbar-crumb"
+            >{{ current.name }}</RouterLink>
+            <template v-else>{{ current.name }}</template>
+          </template>
           <template v-if="subpageName">
             <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ subpageName }}
           </template>
@@ -408,9 +416,17 @@ onUnmounted(() => {
   border-radius: var(--radius-sm);
   color: #ffffff;
   text-decoration: none;
-  font: bold 21px/1 Arial, sans-serif;
-  letter-spacing: -0.6px;
+  font: 700 21px/1 var(--font-sans);
+  letter-spacing: -0.02em;
   white-space: nowrap;
+}
+.topbar-crumb {
+  color: inherit;
+  text-decoration: none;
+}
+.topbar-crumb:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .brand img {
   display: block;

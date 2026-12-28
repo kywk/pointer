@@ -25,8 +25,12 @@ onMounted(() => run(async () => {
     chosen.value = grants.map(g => g.teamId)
     teams.value = all.filter(t => t.id !== service.ownerId)
   } else {
-    teams.value = (await session.list<Named>('teams')).filter(t => session.owners.includes(t.id))
-    projects.value = (await session.list<Named & {teamId: number}>('projects')).filter(p => session.owners.includes(p.teamId))
+    const [allTeams, allProjects] = await Promise.all([
+      session.list<Named>('teams'),
+      session.list<Named & { teamId: number }>('projects'),
+    ])
+    teams.value = allTeams.filter(t => session.owners.includes(t.id))
+    projects.value = allProjects.filter(p => session.owners.includes(p.teamId))
     project.value = !projects.value.length
   }
   ready.value = true

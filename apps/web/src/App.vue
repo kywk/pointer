@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import { usePageFocus } from './usePageFocus'
+import ConfirmDialog from './ConfirmDialog.vue'
 import LoginPanel from './LoginPanel.vue'
 import SiteNavigation from './SiteNavigation.vue'
 import StaleNotice from './StaleNotice.vue'
@@ -49,6 +50,7 @@ function signOut() {
     </template>
     <footer><StatusPanel /></footer>
   </main>
+  <ConfirmDialog />
 </template>
 
 <style scoped>

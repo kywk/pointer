@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
 import { useSession, type Page } from './session'
 import { useTask } from './useTask'
+import { time } from './labels'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 type Event = { id: number; actor: string; action: string; target: string; result: string; at: string }
 const session = useSession()
@@ -23,16 +23,26 @@ function outcome(result: string) {
 </script>
 
 <template>
-  <div class="row spread"><h1>稽核紀錄</h1><button @click="load()">載入最新紀錄</button></div>
+  <div class="row spread"><h1>稽核紀錄</h1><button :disabled="busy" @click="load()">載入最新紀錄</button></div>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-if="page">
-    <DataTable :value="page.items" data-key="id">
-      <Column header="時間"><template #body="{data}">{{ new Date(data.at).toLocaleString() }}</template></Column>
-      <Column field="actor" header="操作者" />
-      <Column field="action" header="操作" />
-      <Column field="target" header="目標編號" />
-      <Column header="結果"><template #body="{data}">{{ outcome(data.result) }}</template></Column>
-    </DataTable>
+  <section v-if="busy && !page"><SkeletonBlock :rows="6" /></section>
+  <section v-else-if="page">
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>時間</th><th>操作者</th><th>操作</th><th>目標編號</th><th>結果</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="data in page.items" :key="data.id">
+            <td class="mono">{{ time(data.at) }}</td>
+            <td>{{ data.actor }}</td>
+            <td class="mono">{{ data.action }}</td>
+            <td class="mono">{{ data.target }}</td>
+            <td>{{ outcome(data.result) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <button v-if="page.nextCursor" class="quiet" :disabled="busy" @click="load(page.nextCursor)">下一頁</button>
   </section>
 </template>

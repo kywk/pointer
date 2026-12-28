@@ -2,6 +2,7 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
+import { confirmAction } from './confirm'
 import { kindNames, type Kind, type OrganizationItem } from './organization'
 
 const { kind, item } = defineProps<{ kind: Kind; item: OrganizationItem }>()
@@ -24,12 +25,12 @@ function send(path: string, method: string, data: object, stays: boolean) {
     emit('saved', stays)
   })
 }
-function transfer() {
+async function transfer() {
   const team = teams.value.find(t => t.id === target.value)
-  if (team && window.confirm('確定要將「' + item.name + '」移轉給 ' + team.name + '？')) send('/transfer', 'POST', { teamId: team.id }, false)
+  if (team && (await confirmAction({ title: '移轉歸屬團隊', message: '確定要將「' + item.name + '」移轉給 ' + team.name + '？', confirmText: '確定移轉' }))) send('/transfer', 'POST', { teamId: team.id }, false)
 }
-function disable() {
-  if (window.confirm('確定要停用「' + item.name + '」？')) send('/state', 'PUT', { enabled: false }, false)
+async function disable() {
+  if (await confirmAction({ title: '停用項目', message: '確定要停用「' + item.name + '」？', confirmText: '停用' })) send('/state', 'PUT', { enabled: false }, false)
 }
 </script>
 

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { after, test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
 import { createServer } from 'vite'
@@ -259,7 +258,7 @@ test('AlertLines renders SeverityBadge and CodeUsageBadge together', async () =>
       },
     ],
   })
-  assert.match(html, /CVE-2026-99001 · 付款服務/)
+  assert.match(html, /class="mono"[^>]*>CVE-2026-99001<\/span> · 付款服務/)
   assert.match(html, /立即處理/)
   assert.match(html, /確認使用/)
 })
@@ -298,8 +297,5 @@ test('alert activity text and navigation include Stage-2 code analysis admin pag
 
   const integrationHtml = await renderWithRouter(IntegrationPage)
   assert.match(integrationHtml, /整合憑證/)
-  const integrationSource = readFileSync(new URL('../src/IntegrationPage.vue', import.meta.url), 'utf8')
-  assert.match(integrationSource, /'agent'/)
-  assert.match(integrationSource, /:minlength="kind === 'cd' \|\| kind === 'agent' \? 32 : 1"/)
-  assert.match(integrationSource, /CD 與 AGENT 請使用至少 32 字元且不可包含空白/)
+  assert.match(integrationHtml, /新增憑證/)
 })

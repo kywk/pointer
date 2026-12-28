@@ -4,6 +4,7 @@ import CodeUsageBadge from './CodeUsageBadge.vue'
 import SuccessNotice from './SuccessNotice.vue'
 import { useSession } from './session'
 import { time } from './labels'
+import { sourceProviders } from './inventory'
 import { messageOf } from './useTask'
 import {
   failureReasonText,
@@ -62,13 +63,13 @@ const callSiteKinds: Record<NonNullable<CallSite['kind']>, string> = {
   other: '其他',
 }
 
-const providerLabels: Record<string, string> = {
-  github: 'GitHub',
-  gitlab: 'GitLab',
-  gitea: 'Gitea',
-  bitbucket: 'Bitbucket',
-  azure_devops: 'Azure DevOps',
-  other: '其他',
+const copiedSha = shallowRef(false)
+async function copySha(sha: string) {
+  try {
+    await navigator.clipboard.writeText(sha)
+    copiedSha.value = true
+    setTimeout(() => { copiedSha.value = false }, 2000)
+  } catch { /* Clipboard unavailable in non-secure context. */ }
 }
 
 const reviewActionLabels: Record<string, string> = {
@@ -167,14 +168,20 @@ async function submitConfirm() {
       <dl v-if="effectiveSource && (effectiveSource.repoUrl || effectiveSource.commitSha || effectiveSource.branch || effectiveSource.sourceProvider)" class="meta-grid">
         <template v-if="effectiveSource.sourceProvider">
           <dt>代管平台</dt>
-          <dd>{{ providerLabels[effectiveSource.sourceProvider] ?? effectiveSource.sourceProvider }}</dd>
+          <dd>{{ sourceProviders[effectiveSource.sourceProvider] ?? effectiveSource.sourceProvider }}</dd>
         </template>
         <dt>儲存庫</dt>
         <dd><code v-if="effectiveSource.repoUrl">{{ effectiveSource.repoUrl }}</code><span v-else class="muted">未提供</span></dd>
         <dt>分支</dt>
         <dd><code v-if="effectiveSource.branch">{{ effectiveSource.branch }}</code><span v-else class="muted">未指定</span></dd>
         <dt>Commit SHA</dt>
-        <dd><code v-if="effectiveSource.commitSha" class="mono">{{ effectiveSource.commitSha }}</code><span v-else class="muted">未提供</span></dd>
+        <dd class="row">
+          <template v-if="effectiveSource.commitSha">
+            <code class="mono">{{ effectiveSource.commitSha }}</code>
+            <button type="button" class="quiet copy-inline" @click="copySha(effectiveSource.commitSha)">{{ copiedSha ? '已複製' : '複製' }}</button>
+          </template>
+          <span v-else class="muted">未提供</span>
+        </dd>
       </dl>
       <p v-else class="muted">未綁定原始碼座標</p>
     </div>

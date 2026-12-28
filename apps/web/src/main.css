@@ -15,12 +15,14 @@
   --radius-lg: 16px;
   --spacing-unit: 4px;
   --font-size-body: 14px;
+  --font-sans: Inter, "Noto Sans TC", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
   --accent: var(--color-brand-primary);
   --rule: var(--color-border);
   --ink: color-mix(in srgb, var(--accent) 34%, #091629);
   --content: 1360px;
   --gutter: clamp(16px, 3vw, 24px);
-  font: var(--font-size-body)/1.55 Inter, "Noto Sans TC", system-ui, sans-serif;
+  font: var(--font-size-body)/1.55 var(--font-sans);
   color: var(--color-text-primary);
   background: var(--color-background);
   overflow-wrap: anywhere;
@@ -29,7 +31,8 @@
 body, h1, h2 { margin: 0; }
 h1 { text-wrap: balance; font-size: 24px; letter-spacing: .02em; }
 h2 { font-size: 18px; }
-a { color: var(--accent); }
+a { color: var(--accent); text-underline-offset: 2px; }
+::selection { background: var(--color-brand-subtle); color: var(--color-text-primary); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .row > *, form > * { min-width: 0; max-width: 100%; }
 main { width: min(100% - 2 * var(--gutter), var(--content)); margin: 24px auto; }
@@ -70,11 +73,13 @@ small, .muted { color: var(--color-text-secondary); font-size: .88rem; }
 .scroll { overflow: auto; }
 dt { font-size: .84rem; color: var(--color-text-secondary); }
 dd { margin: 0; overflow-wrap: anywhere; }
+code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 code { font-size: .9em; }
 input:not([type=checkbox], [type=radio]), select, textarea { min-height: 40px; }
 input:is([type=checkbox], [type=radio]) { width: 16px; height: 16px; vertical-align: middle; }
 button, .quiet { transition: background-color 180ms; }
-.record { padding: 12px 0; }
+.record { padding: 12px 6px; margin-inline: -6px; border-radius: var(--radius-sm); transition: background-color 140ms ease; }
+.record:hover { background: #f8fafc; }
 .record > a { text-decoration: none; font-size: 15px; }
 .record > a:hover { text-decoration: underline; }
 .record .tags, h1 + .tags { margin-top: 6px; }

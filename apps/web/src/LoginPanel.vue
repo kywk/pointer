@@ -58,7 +58,7 @@ function login() {
 <template>
   <div class="login">
     <div class="poster">
-      <img src="/brand/login-art.png" alt="" />
+      <img src="/brand/login-art.png" alt="" width="670" height="430" fetchpriority="high" decoding="async" />
       <strong>Pointer</strong>
       <span>資安情報與軟體資產</span>
     </div>
@@ -90,7 +90,7 @@ function login() {
   background: linear-gradient(145deg, #fcf8f8, var(--color-brand-subtle)); color: var(--ink); font-size: 18px;
 }
 .poster img { width: 100%; max-width: 670px; height: min(50svh, 430px); object-fit: contain; mix-blend-mode: multiply; }
-.poster strong { font: bold 54px/1.1 Arial, sans-serif; letter-spacing: -2px; }
+.poster strong { font: 700 54px/1.1 var(--font-sans); letter-spacing: -0.03em; }
 .panel { width: min(400px, 100% - 48px); margin: auto; padding-block: 32px; }
 h1 { margin-bottom: 24px; font-size: 28px; }
 form { gap: 20px; }

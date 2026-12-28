@@ -2,6 +2,8 @@
 import { onMounted, shallowRef } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
+import { time } from './labels'
+import { confirmAction } from './confirm'
 
 type Integration = Named & {
   kind: string; environment: string | null; serviceId: number | null; version: number
@@ -19,8 +21,12 @@ const name = shallowRef('')
 const secret = shallowRef('')
 const path = 'admin/credentials'
 async function load() {
-  items.value = await session.list(path)
-  services.value = await session.list('services')
+  const [credList, serviceList] = await Promise.all([
+    session.list<Integration>(path),
+    session.list<Named>('services'),
+  ])
+  items.value = credList
+  services.value = serviceList
 }
 onMounted(() => run(load))
 function edit(item?: Integration | null) {
@@ -46,8 +52,8 @@ function save() {
     }
   })
 }
-function revoke(item: Integration) {
-  if (!window.confirm('確定撤銷「' + item.name + '」？現有憑證將立即失效。')) return
+async function revoke(item: Integration) {
+  if (!(await confirmAction({ title: '撤銷整合憑證', message: '確定撤銷「' + item.name + '」？現有憑證將立即失效。', confirmText: '撤銷憑證' }))) return
   run(async () => {
     await session.api(path + '/' + item.id, 'DELETE', { version: item.version })
     edit()
@@ -85,7 +91,7 @@ function revoke(item: Integration) {
     <div v-for="item in items" :key="item.id" class="record row spread">
       <div><strong>{{ item.name }}</strong> <small>#{{ item.id }} · {{ item.kind.toUpperCase() }} · v{{ item.version }}</small>
         <div v-if="item.serviceId">服務 #{{ item.serviceId }} · {{ item.environment }}</div>
-        <small>上次使用　{{ item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : '無紀錄' }}</small>
+        <small>上次使用　{{ item.lastUsedAt ? time(item.lastUsedAt) : '無紀錄' }}</small>
       </div>
       <span v-if="item.revokedAt">已撤銷</span>
       <div v-else class="row">

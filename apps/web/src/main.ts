@@ -1,7 +1,6 @@
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { createPinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import App from './App.vue'
 import OverviewPage from './OverviewPage.vue'
 import './main.css'
@@ -51,4 +50,4 @@ const router = createRouter({
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
-createApp(App).use(createPinia()).use(PrimeVue, { unstyled: true }).use(router).mount('#app')
+createApp(App).use(createPinia()).use(router).mount('#app')

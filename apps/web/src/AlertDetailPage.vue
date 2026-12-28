@@ -13,12 +13,13 @@ import CodeUsagePanel from './CodeUsagePanel.vue'
 import ReportExportButtons from './ReportExportButtons.vue'
 import RiskAcceptance from './RiskAcceptance.vue'
 import SeverityBadge from './SeverityBadge.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 import VexExportButtons from './VexExportButtons.vue'
 import VulnerableSurfaceSection from './VulnerableSurfaceSection.vue'
 
 const route = useRoute()
 const session = useSession()
-const { run, error } = useTask()
+const { run, busy, error } = useTask()
 const item = shallowRef<AlertDetail>()
 const history = useTemplateRef('history')
 const headerReviewed = computed(() => {
@@ -48,10 +49,11 @@ function changed() {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="busy && !item"><SkeletonBlock :rows="6" /></section>
   <article v-if="item" :key="item.id">
     <div class="row spread header-top">
       <div>
-        <h1>{{ item.vulnerability.key }} · {{ item.service.name }}</h1>
+        <h1><span class="mono">{{ item.vulnerability.key }}</span> · {{ item.service.name }}</h1>
         <div class="row tags">
           <SeverityBadge :score="item.score" :kev="item.kev" :urgency="item.urgency" :closed="Boolean(item.closedAt)" />
           <CodeUsageBadge :verdict="item.codeUsageVerdict" :reviewed="headerReviewed" />

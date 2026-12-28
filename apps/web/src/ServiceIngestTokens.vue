@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
+import { confirmAction } from './confirm'
 import { time } from './labels'
 import type { CreatedIngestToken, IngestToken } from './inventory'
 import SuccessNotice from './SuccessNotice.vue'
@@ -90,8 +91,8 @@ function create() {
   })
 }
 
-function rotate(item: IngestToken) {
-  if (!window.confirm('確定輪替「' + item.name + '」？舊權杖將立即失效，且新權杖只會顯示一次。')) return
+async function rotate(item: IngestToken) {
+  if (!(await confirmAction({ title: '輪替推送權杖', message: '確定輪替「' + item.name + '」？舊權杖將立即失效，且新權杖只會顯示一次。', confirmText: '輪替權杖' }))) return
   run(async () => {
     const result = await session.api<CreatedIngestToken>(
       'services/' + serviceId + '/ingest-tokens/' + item.id + '/rotate',
@@ -102,8 +103,8 @@ function rotate(item: IngestToken) {
   })
 }
 
-function revoke(item: IngestToken) {
-  if (!window.confirm('確定撤銷「' + item.name + '」？此權杖將立即失效。')) return
+async function revoke(item: IngestToken) {
+  if (!(await confirmAction({ title: '撤銷推送權杖', message: '確定撤銷「' + item.name + '」？此權杖將立即失效。', confirmText: '撤銷權杖' }))) return
   run(async () => {
     await session.api('services/' + serviceId + '/ingest-tokens/' + item.id, 'DELETE', { version: item.version })
     if (created.value?.id === item.id) created.value = undefined

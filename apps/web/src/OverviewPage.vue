@@ -16,6 +16,7 @@ import OverviewSeverity from './OverviewSeverity.vue'
 import OverviewSources from './OverviewSources.vue'
 import OverviewTeams from './OverviewTeams.vue'
 import OverviewUpgrades from './OverviewUpgrades.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const session = useSession()
 const inbox = useInbox()
@@ -36,7 +37,7 @@ onUnmounted(() => clearInterval(timer))
 <template>
   <h1>總覽</h1>
   <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="!home && !error" role="status">載入中</p>
+  <section v-if="!home && !error"><SkeletonBlock :rows="6" /></section>
   <template v-if="home">
     <OverviewHealth :health="home.health" :inventory="home.inventory" :sources="home.sources" />
 

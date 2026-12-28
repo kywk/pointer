@@ -4,10 +4,19 @@ import { useInbox } from './inbox'
 
 const inbox = useInbox()
 // The page itself reports connection problems.
-const check = () => inbox.refresh().catch(() => {})
-onMounted(check)
+const check = () => {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  inbox.refresh().catch(() => {})
+}
+onMounted(() => {
+  check()
+  document.addEventListener('visibilitychange', check)
+})
 const timer = setInterval(check, 20000)
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  clearInterval(timer)
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', check)
+})
 </script>
 
 <template>

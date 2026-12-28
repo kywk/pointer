@@ -14,9 +14,13 @@ const editing = shallowRef<{ scope: string; id: number }>()
 const chosen = shallowRef<number>()
 async function load() {
   editing.value = undefined
-  items.value = await session.list<Policy>('notification-policies')
-  const own = new Set(items.value.filter(p => p.scope === 'service').map(p => p.id))
-  services.value = (await session.list<Service>('services')).filter(s => (s.canManage || !s.ownerId && s.canDeploy) && !own.has(s.id))
+  const [policyList, serviceList] = await Promise.all([
+    session.list<Policy>('notification-policies'),
+    session.list<Service>('services'),
+  ])
+  items.value = policyList
+  const own = new Set(policyList.filter(p => p.scope === 'service').map(p => p.id))
+  services.value = serviceList.filter(s => (s.canManage || !s.ownerId && s.canDeploy) && !own.has(s.id))
   chosen.value = undefined
 }
 onMounted(() => run(load))

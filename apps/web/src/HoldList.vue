@@ -2,6 +2,7 @@
 import { onMounted, shallowRef } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
+import { confirmAction } from './confirm'
 import { usePaged } from './usePaged'
 import { day } from './labels'
 import type { Hold } from './recovery'
@@ -25,8 +26,8 @@ function add() {
     await load()
   })
 }
-function release(h: Hold) {
-  if (!window.confirm('解除「' + h.service.name + '」的保留？逾期資料會在下次清理時清除。')) return
+async function release(h: Hold) {
+  if (!(await confirmAction({ title: '解除稽核保留', message: '解除「' + h.service.name + '」的保留？逾期資料會在下次清理時清除。', confirmText: '解除保留' }))) return
   run(async () => {
     await session.api('retention-holds/' + h.id, 'DELETE')
     await load()

@@ -2,6 +2,7 @@
 import { onMounted, reactive, shallowRef } from 'vue'
 import { useSession, type Page } from './session'
 import { useTask } from './useTask'
+import { confirmAction } from './confirm'
 import { time } from './labels'
 import type { Signer } from './bundle'
 
@@ -21,8 +22,8 @@ function add() {
     await load()
   })
 }
-function revoke(s: Signer) {
-  if (!window.confirm('確定停止信任「' + s.name + '」？之後由它簽署的資料包都會拒收，已匯入的資料不受影響。')) return
+async function revoke(s: Signer) {
+  if (!(await confirmAction({ title: '停止信任簽署者', message: '確定停止信任「' + s.name + '」？之後由它簽署的資料包都會拒收，已匯入的資料不受影響。', confirmText: '停止信任' }))) return
   run(async () => {
     await session.api('intelligence/signers/' + s.id, 'DELETE')
     await load()

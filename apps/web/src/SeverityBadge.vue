@@ -46,6 +46,7 @@ const showScore = computed(() => tier.value.key !== 'unscored' || showUnscored)
 }
 
 .score-pill {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

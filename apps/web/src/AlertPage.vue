@@ -80,18 +80,18 @@ function search() {
     <search>
       <form class="row filters" @submit.prevent="search">
         <label class="full">漏洞編號<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
-        <label class="full">處理狀態<select v-model="state"><option value="active">未結案</option><option value="all">全部</option>
+        <label class="full">處理狀態<select v-model="state" @change="search"><option value="active">未結案</option><option value="all">全部</option>
           <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option></select></label>
-        <label>處理時機<select v-model="urgency"><option value="">全部</option>
+        <label>處理時機<select v-model="urgency" @change="search"><option value="">全部</option>
           <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
-        <label>類型<select v-model="kind"><option value="">全部</option>
+        <label>類型<select v-model="kind" @change="search"><option value="">全部</option>
           <option v-for="(name, value) in kinds" :key="value" :value="value">{{ name }}</option></select></label>
-        <label>嚴重度<select v-model="severity"><option value="">全部</option>
+        <label>嚴重度<select v-model="severity" @change="search"><option value="">全部</option>
           <option v-for="opt in severityOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
-        <label>程式碼使用<select v-model="codeUsage"><option value="">全部</option>
+        <label>程式碼使用<select v-model="codeUsage" @change="search"><option value="">全部</option>
           <option v-for="opt in codeUsageFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
-        <label class="check"><input v-model="mine" type="checkbox" /> 由我負責</label>
-        <label class="check"><input v-model="pending" type="checkbox" /> 等待核准</label>
+        <label class="check"><input v-model="mine" type="checkbox" @change="search" /> 由我負責</label>
+        <label class="check"><input v-model="pending" type="checkbox" @change="search" /> 等待核准</label>
         <button :disabled="busy">篩選</button>
       </form>
     </search>
@@ -104,7 +104,7 @@ function search() {
       <p v-else>{{ read('state') === 'all' ? '目前沒有任何告警。' : '目前沒有未結案的告警。' }}尚未匯入清冊的服務，風險尚未評估。</p>
     </template>
     <article v-for="a in items" :key="a.id" class="record">
-      <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
+      <RouterLink :to="'/alerts/' + a.id"><strong><span class="mono">{{ a.vulnerability.key }}</span> · {{ a.service.name }}</strong></RouterLink>
       <div class="row tags">
         <SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" />
         <CodeUsageBadge :verdict="a.codeUsageVerdict" compact />

@@ -3,6 +3,7 @@ import { shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
+import { confirmAction } from './confirm'
 import ListStatus from './ListStatus.vue'
 import { usePaged } from './usePaged'
 import { time } from './labels'
@@ -26,8 +27,8 @@ watch(() => route.query, query => {
 function search() {
   router.push({ query: Object.fromEntries(Object.entries({ state: state.value, channel: channel.value }).filter(([, value]) => value)) })
 }
-function retry(d: Delivery) {
-  if (d.state === 'unknown' && !window.confirm('對方可能已經收到這則通知。確定要再送一次？')) return
+async function retry(d: Delivery) {
+  if (d.state === 'unknown' && !(await confirmAction({ title: '重新派送通知', message: '對方可能已經收到這則通知。確定要再送一次？', confirmText: '重新派送' }))) return
   run(async () => {
     try {
       await session.api('deliveries/' + d.id + '/retry', 'POST', { version: d.version })

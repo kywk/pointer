@@ -9,8 +9,9 @@ async function check() {
   pending.value = true
   version.value = ''
   try {
+    const timeout = AbortSignal.timeout(6000)
     const response = await fetch('/api/v1/status', {
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(6000)]),
+      signal: typeof AbortSignal.any === 'function' ? AbortSignal.any([abort.signal, timeout]) : timeout,
     })
     if (!response.ok) return
     const data = await response.json()

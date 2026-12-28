@@ -10,7 +10,7 @@ const { items } = defineProps<{ items: AlertLine[] }>()
 
 <template>
   <article v-for="a in items" :key="a.id" class="record alert-line">
-    <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
+    <RouterLink :to="'/alerts/' + a.id"><strong><span class="mono">{{ a.vulnerability.key }}</span> · {{ a.service.name }}</strong></RouterLink>
     <div class="row tags">
       <span v-if="a.event && events[a.event]" class="tag">{{ events[a.event] }}</span>
       <SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" />

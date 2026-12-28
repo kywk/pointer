@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import SuccessNotice from './SuccessNotice.vue'
 import { onMounted, shallowRef } from 'vue'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
 import { useSession, type Account, type Named, roleNames } from './session'
 import { useTask } from './useTask'
+import { confirmAction } from './confirm'
 import AccountEditor from './AccountEditor.vue'
 import OrganizationList from './OrganizationList.vue'
 
@@ -21,8 +20,12 @@ const notice = shallowRef('')
 
 async function load() {
   editing.value = undefined
-  teams.value = await session.list('teams')
-  accounts.value = await session.list('admin/accounts')
+  const [teamList, accountList] = await Promise.all([
+    session.list<Named>('teams'),
+    session.list<RecordAccount>('admin/accounts'),
+  ])
+  teams.value = teamList
+  accounts.value = accountList
 }
 onMounted(() => run(load))
 function createTeam() {
@@ -32,12 +35,14 @@ function createTeam() {
     await load()
   })
 }
-function revoke(account: RecordAccount) {
-  if (window.confirm('確定要讓 ' + account.name + ' 在所有裝置登出？')) run(async () => {
-    await session.api('admin/accounts/' + account.id + '/sessions', 'DELETE')
-    notice.value = account.name + ' 已在所有裝置登出。'
-    if (session.user?.id === account.id) session.user = undefined
-  })
+async function revoke(account: RecordAccount) {
+  if (await confirmAction({ title: '強制登出帳號', message: '確定要讓 ' + account.name + ' 在所有裝置登出？', confirmText: '強制登出' })) {
+    run(async () => {
+      await session.api('admin/accounts/' + account.id + '/sessions', 'DELETE')
+      notice.value = account.name + ' 已在所有裝置登出。'
+      if (session.user?.id === account.id) session.user = undefined
+    })
+  }
 }
 function unlock(account: RecordAccount) {
   run(async () => {
@@ -67,18 +72,27 @@ function reset(account: RecordAccount) {
   <section>
     <div class="row spread"><h2>帳號清單</h2><button @click="editing = null">新增帳號</button></div>
     <SuccessNotice v-model="notice" />
-    <DataTable :value="accounts" data-key="id">
-      <Column header="帳號"><template #body="{data}">{{ data.name }} <small>#{{ data.id }}</small><div v-if="data.email" class="muted">{{ data.email }}</div></template></Column>
-      <Column header="登入"><template #body="{data}">{{ !data.enabled ? '停用' : data.oidc ? 'OIDC' : data.totpEnrolled ? '本機 + TOTP' : '本機' }}<div v-if="data.locked">登入已鎖定</div></template></Column>
-      <Column header="角色"><template #body="{data}">
-        <div v-for="role in data.roles" :key="role">{{ roleNames[role] }}</div>
-        <div v-for="m in data.memberships" :key="m.teamId">#{{ m.teamId }} {{ roleNames[m.role] }}</div>
-      </template></Column>
-      <Column header="操作"><template #body="{data}">
-        <button class="quiet" @click="editing = data">編輯</button>
-        <button class="quiet" :disabled="busy" @click="revoke(data)">強制登出</button>
-        <button v-if="data.locked" class="quiet" :disabled="busy" @click="unlock(data)">解除鎖定</button>
-      </template></Column>
-    </DataTable>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>帳號</th><th>登入</th><th>角色</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="data in accounts" :key="data.id">
+            <td>{{ data.name }} <small class="mono">#{{ data.id }}</small><div v-if="data.email" class="muted">{{ data.email }}</div></td>
+            <td>{{ !data.enabled ? '停用' : data.oidc ? 'OIDC' : data.totpEnrolled ? '本機 + TOTP' : '本機' }}<div v-if="data.locked">登入已鎖定</div></td>
+            <td>
+              <div v-for="role in data.roles" :key="role">{{ roleNames[role] }}</div>
+              <div v-for="m in data.memberships" :key="m.teamId">#{{ m.teamId }} {{ roleNames[m.role] }}</div>
+            </td>
+            <td class="row">
+              <button class="quiet" @click="editing = data">編輯</button>
+              <button class="quiet" :disabled="busy" @click="revoke(data)">強制登出</button>
+              <button v-if="data.locked" class="quiet" :disabled="busy" @click="unlock(data)">解除鎖定</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </template>

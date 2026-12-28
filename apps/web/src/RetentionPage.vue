@@ -3,6 +3,7 @@ import SuccessNotice from './SuccessNotice.vue'
 import { onMounted, reactive, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
+import { confirmAction } from './confirm'
 import { runStates, time } from './labels'
 import { keptReasons, limits, removedText, type Limits, type Retention } from './recovery'
 import HoldList from './HoldList.vue'
@@ -29,8 +30,8 @@ function save() {
     notice.value = '已儲存，下次清理時生效。'
   })
 }
-function clean() {
-  if (!window.confirm('依已儲存的期限立即清理？清除後只能從備份取回。')) return
+async function clean() {
+  if (!(await confirmAction({ title: '立即清理逾期資料', message: '依已儲存的期限立即清理？清除後只能從備份取回。', confirmText: '立即清理' }))) return
   run(async () => {
     notice.value = ''
     progress.value = '清理中…'
