@@ -1,5 +1,7 @@
 # Pointer 本機開發與驗證指南
 
+[English](local-development.en.md) | **繁體中文**
+
 本指南說明 Pointer 前後端本機開發工具鏈、隔離驗證規範與常用檢查指令。
 
 ## 1. 環境需求

@@ -1,5 +1,7 @@
 # CI/CD 與受控分析代理整合指南
 
+[English](ci-cd-and-agent-integration.en.md) | **繁體中文**
+
 本指南說明如何串接 Pointer 第二版的三大外部整合介面：CI/CD 主動推送 SBOM（對接 Husky Plugin）、CD 部署快照回報，以及受控分析代理（第二階段程式碼使用分析）與 VEX 輸出。完整 API 欄位以 [contracts/openapi.yaml](../../contracts/openapi.yaml) 為準。
 
 ---

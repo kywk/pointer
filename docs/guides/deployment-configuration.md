@@ -1,5 +1,7 @@
 # Pointer 部署設定指南
 
+[English](deployment-configuration.en.md) | **繁體中文**
+
 本指南整理 Pointer 正式與測試環境的完整部署設定、環境變數規格、安全邊界與容量建議。完整操作指令與首次登入救援另見 [deploy/README.md](../../deploy/README.md)。
 
 > **發布前置提醒**：正式上線前須先完成 [上線驗收表](../requirements/release.md) 內同一候選版的 R01～R11 實機證據與核准。
