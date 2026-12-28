@@ -1,19 +1,26 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { usePaged } from './usePaged'
+import type { Page } from './session'
 import type { Impact } from './exposure'
 import ServiceImpact from './ServiceImpact.vue'
 
 // The only part of a vulnerability that differs between readers.
-const { vulnerability } = defineProps<{ vulnerability: string }>()
-const { page, items, busy, error, load, more } = usePaged<Impact>('vulnerabilities/' + encodeURIComponent(vulnerability) + '/impact', 10)
-onMounted(() => load())
+const { vulnerability, page, items, busy, error, more } = defineProps<{
+  vulnerability: string
+  page?: Page<Impact>
+  items: Impact[]
+  busy: boolean
+  error: string
+  more: () => unknown
+  reload?: () => unknown
+}>()
 </script>
 
 <template>
-  <section>
-    <div class="row spread"><h2>公司內部影響</h2>
-      <RouterLink :to="{ path: '/assessments', query: { q: vulnerability } }">全部判定</RouterLink></div>
+  <section aria-labelledby="company-impact-title">
+    <div class="row spread">
+      <h3 id="company-impact-title">公司內部影響</h3>
+      <RouterLink :to="{ path: '/assessments', query: { q: vulnerability } }">全部判定</RouterLink>
+    </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="page">
       <p v-if="!page.total">你可查看的服務沒有命中這個漏洞。尚未匯入清冊的服務風險尚未評估，不能視為安全。</p>
@@ -23,3 +30,10 @@ onMounted(() => load())
     </template>
   </section>
 </template>
+
+<style scoped>
+h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+</style>

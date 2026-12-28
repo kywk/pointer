@@ -212,7 +212,7 @@ try {
   // A member of the payment team meets the own work first.
   const mine = await open(payer)
   await mine.goto('/')
-  await mine.getByRole('heading', { level: 2 }).first().filter({ hasText: '待處理告警' }).waitFor()
+  await mine.getByRole('heading', { level: 2, name: '待處理告警', exact: true }).waitFor()
   await mine.getByRole('link', { name: 'CVE-2026-95001 · 情報付款服務' }).waitFor()
   await mine.getByText('建議升級至 1.5 或更新版本').waitFor()
   assert.equal(await mine.getByText('公司風險尚未評估').count(), 0)

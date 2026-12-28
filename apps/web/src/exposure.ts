@@ -2,6 +2,7 @@ import type { Named } from './session'
 import type { AlertLine } from './notification'
 import type { Step } from './inventory'
 import type { Environment } from './deployment'
+import type { CodeUsageAssessment, SourceCoordinates } from './codeUsage'
 import { time } from './labels'
 
 type Build = Named & { version: string }
@@ -21,18 +22,21 @@ export type Service = Named & {
 }
 export type Project = Named & { version: number; teamId: number; team: Named; services: number; alerts: Service['alerts']; comparison: CompareState }
 
+export type ImpactHit = {
+  assessmentId: number; verdict: string; reason: string; urgency: string; exempt: boolean; build: Build; sbomId: number; running: Running[]
+  source: SourceCoordinates | null; codeUsage: CodeUsageAssessment | null
+  component: Build & { softwareId: number; category: string }; path: Step[] | null; parents: number
+}
+
 export type Impact = {
-  service: Named; project: Named; team: Named | null; alerts: AlertLine[]; total: number
+  service: Named; project: Named; team: Named | null; canWork: boolean; alerts: AlertLine[]; total: number
   environments: (Named & Pick<Environment, 'production' | 'state' | 'completeAt'> & {
     versions: (Deployed & {
       build: string; version: string | null; verdict: 'confirmed' | 'suspected' | 'none' | 'unknown'
       reason: 'not_compared' | 'unlisted_version' | null
     })[]
   })[]
-  hits: {
-    assessmentId: number; verdict: string; reason: string; urgency: string; exempt: boolean; build: Build; sbomId: number; running: Running[]
-    component: Build & { softwareId: number; category: string }; path: Step[] | null; parents: number
-  }[]
+  hits: ImpactHit[]
 }
 
 export type TrendBuild = Build & {

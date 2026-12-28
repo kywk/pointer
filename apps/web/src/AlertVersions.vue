@@ -8,9 +8,9 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
 </script>
 
 <template>
-  <section>
+  <section aria-labelledby="alert-versions-title">
     <div class="row spread">
-      <h2>受影響版本</h2>
+      <h3 id="alert-versions-title">受影響版本與部署快照</h3>
       <div class="row">
         <RouterLink v-if="alert.environment" :to="'/services/' + alert.service.id + '/deployments'">部署狀態</RouterLink>
         <RouterLink :to="'/vulnerabilities/' + alert.vulnerability.key">漏洞情報</RouterLink>
@@ -23,16 +23,20 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
       </div>
       <div class="row tags">
         <span class="tag" :class="{ alarm: v.state === 'affected' && !alert.closedAt }">{{ versionStates[v.state] }}</span>
+        <span v-if="v.assessment?.reason === 'unlisted_version'" class="tag unknown">版本範圍不明（未知）</span>
         <span v-if="v.status === 'removal_reported'" class="tag">已回報移除，待快照確認</span>
         <span>{{ time(v.changedAt) }} 起</span>
         <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="'建置 ' + v.name + ' 的清冊'">清冊</RouterLink>
       </div>
-      <p v-if="v.assessment"><RouterLink :to="'/assessments/' + v.assessment.id">{{ v.assessment.component }}</RouterLink>
-        <span class="muted">{{ ' · ' + verdicts[v.assessment.verdict] + '，' + reasonText(v.assessment.reason) }}</span></p>
+      <p v-if="v.assessment">
+        <RouterLink :to="'/assessments/' + v.assessment.id">{{ v.assessment.component }}</RouterLink>
+        <span class="muted">{{ ' · ' + verdicts[v.assessment.verdict] + '，' + reasonText(v.assessment.reason) }}</span>
+      </p>
+      <p v-else class="muted">此建置版本目前無對應比對判定紀錄。</p>
     </article>
     <p v-if="!alert.environment && !alert.closedAt" class="muted">這個建置沒有正式環境的部署紀錄。部署狀態未知時仍需確認。</p>
     <template v-if="!alert.closedAt">
-      <h3>以修復結案的條件</h3>
+      <h4>以修復結案的條件</h4>
       <ul v-if="alert.blockers.length">
         <li v-for="b in alert.blockers" :key="b.code">{{ blockerText(b, alert.kind) }}</li>
         <li v-for="c in alert.conflicts" :key="c.code">{{ conflictText(c) }}</li>
@@ -44,7 +48,9 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
 </template>
 
 <style scoped>
-h3 { font-size: 1rem; margin: 1.2rem 0 .3rem; }
+h3 { font-size: 1rem; margin: 0; }
+h4 { font-size: .96rem; margin: 1.2rem 0 .3rem; }
 ul { margin: 0; padding-left: 1.3rem; }
 .record p { margin: .4rem 0 0; }
+.tag.unknown { color: #965800; background: #fff4d6; }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, onServerPrefetch, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from './session'
 import { useTask } from './useTask'
@@ -9,6 +9,8 @@ import { closedReasons, reasonText, urgencies, verdicts, type AssessmentDetail }
 import { severityTier } from './severity'
 import AssessmentEvidence from './AssessmentEvidence.vue'
 import AssessmentReview from './AssessmentReview.vue'
+import CodeUsageBadge from './CodeUsageBadge.vue'
+import CodeUsagePanel from './CodeUsagePanel.vue'
 import DependencyPaths from './DependencyPaths.vue'
 import SeverityBadge from './SeverityBadge.vue'
 
@@ -21,7 +23,9 @@ const latest = computed(() => item.value?.history.find(h => !h.supersededAt && h
 async function load() {
   item.value = await session.api('assessments/' + route.params.id)
 }
-watch(() => route.params.id, () => { item.value = undefined; run(load) }, { immediate: true })
+let initialLoad: Promise<unknown> | undefined
+watch(() => route.params.id, () => { item.value = undefined; initialLoad = run(load) }, { immediate: true })
+onServerPrefetch(() => initialLoad)
 // A review produces a new judgement. Showing it loads the page again.
 async function reviewed() {
   await run(load)
@@ -36,6 +40,12 @@ async function reviewed() {
     <div class="row tags">
       <span class="tag" :class="{ alarm: item.verdict === 'confirmed' }">{{ verdicts[item.verdict] }}</span>
       <SeverityBadge v-if="item.vulnerability" :score="item.score" :kev="item.kev" :urgency="item.urgency" :show-unscored="item.verdict !== 'not_affected'" />
+      <CodeUsageBadge
+        v-if="item.verdict === 'confirmed' || item.codeUsage"
+        :verdict="item.codeUsage?.verdict ?? item.codeUsageVerdict ?? null"
+        :confidence="item.codeUsage?.confidence ?? null"
+        :reviewed="Boolean(item.codeUsage?.reviewedBy || item.codeUsage?.reviewedAt)"
+      />
       <span v-if="item.disputed" class="tag">來源爭議</span>
       <span>判定於 {{ time(item.createdAt) }}</span><span>規則第 {{ item.ruleVersion }} 版</span>
     </div>
@@ -51,6 +61,18 @@ async function reviewed() {
       </dl>
       <p v-if="item.exempt" class="muted">此建置標為歷史版本且已登錄停止運行證據，保留判定但免發預警。</p>
       <DependencyPaths v-if="item.component" :paths="item.paths" :parents="item.parents" :component="{ ...item.component, category: item.category }" />
+    </section>
+    <section v-if="item.verdict === 'confirmed' || item.codeUsage" aria-labelledby="assessment-code-usage-title">
+      <h2 id="assessment-code-usage-title">程式碼使用分析</h2>
+      <CodeUsagePanel
+        :assessment-id="item.id"
+        :verdict="item.verdict"
+        :current="item.current"
+        :can-work="item.canWork"
+        :source="item.codeUsage?.source ?? null"
+        :code-usage="item.codeUsage"
+        @changed="run(load)"
+      />
     </section>
     <AssessmentEvidence v-if="item.vulnerability" :evidence="item.evidence" :scores="item.scores" />
     <AssessmentReview v-if="item.vulnerability" :key="item.id" :assessment="item" :allowed="!!session.security && item.current" @saved="reviewed" />

@@ -7,34 +7,219 @@ const dist = fileURLToPath(new URL('../../apps/web/dist/', import.meta.url))
 const origin = 'https://pointer.invalid'
 const at = '2026-12-25T02:15:00Z'
 const list = (items = []) => ({ items, total: items.length, nextCursor: null })
+
+const codeUsageVerdicts = ['used', 'possibly_used', 'not_used']
+const severities = ['critical', 'high', 'medium']
 const alerts = ['範例訂單服務', '範例報表服務', '範例庫存服務'].map((name, i) => ({
-  id: i + 1, state: ['open', 'working', 'acknowledged'][i], kind: 'build', standing: 'affected',
-  service: { id: i + 1, name }, vulnerability: { id: i + 1, key: 'CVE-2099-1000' + i },
-  urgency: i ? 'daily' : 'immediate', score: 9.8 - i, kev: !i, openedAt: at,
+  id: i + 1,
+  state: ['open', 'working', 'acknowledged'][i],
+  kind: 'build',
+  standing: 'affected',
+  service: { id: i + 1, name },
+  vulnerability: { id: i + 1, key: 'CVE-2099-1000' + i },
+  urgency: i === 2 ? 'daily' : 'immediate',
+  score: 9.8 - i * 1.5,
+  kev: i === 0,
+  openedAt: at,
+  closedAt: null,
+  acceptedUntil: null,
+  codeUsageVerdict: codeUsageVerdicts[i],
+  severity: severities[i],
+  environment: null,
   assignee: i ? { id: i, name: i === 1 ? '測試人員' : '範例維運' } : null,
-  versions: [{ id: 1, name: 'demo-12', version: '1.2.0', changedAt: at, state: 'affected', sbomId: 1 }],
+  pending: false,
+  versions: [{ id: 1, name: 'demo-12', version: '1.2.0', state: 'affected' }],
 }))
+
+const alertLines = alerts.map(a => ({
+  id: a.id,
+  state: a.state,
+  urgency: a.urgency,
+  score: a.score,
+  kev: a.kev,
+  openedAt: a.openedAt,
+  closedAt: a.closedAt,
+  acceptedUntil: a.acceptedUntil,
+  codeUsageVerdict: a.codeUsageVerdict,
+  severity: a.severity,
+  vulnerability: a.vulnerability,
+  service: a.service,
+  environment: null,
+  assignee: a.assignee,
+}))
+
+const sampleSource = {
+  repoUrl: 'https://git.example.invalid/org/demo-orders',
+  commitSha: '0123456789abcdef0123456789abcdef01234567',
+  branch: 'main',
+  sourceProvider: 'gitlab',
+}
+
+const sampleSurface = {
+  id: 11,
+  packageKey: 'maven:org.example/demo-core',
+  revision: 1,
+  status: 'ready',
+  summary: '反序列化函式未驗證輸入類別導致遠端程式執行。',
+  affectedModules: ['org.example.codec'],
+  affectedSymbols: ['Decoder.decodePayload'],
+  requiredConditions: '啟用 JSON 多型反序列化',
+  citations: [
+    {
+      documentId: 5,
+      revisionId: 8,
+      number: 1,
+      title: 'Vendor Advisory',
+      url: 'https://advisory.example.invalid/CVE-2099-10000',
+      source: 'NVD',
+      trust: 'A',
+    },
+  ],
+  provider: 'openai',
+  generator: 'gpt-5',
+  confidence: 0.91,
+  generatedAt: at,
+}
+
+const baseCodeUsage = {
+  id: 301,
+  assessmentId: 101,
+  verdict: 'used',
+  confidence: 0.94,
+  surfaceRevision: 1,
+  surface: sampleSurface,
+  source: sampleSource,
+  evidenceChain: [
+    {
+      dependencyPath: [
+        { id: 1, name: 'demo-api', version: '2.1.0' },
+        { id: 2, name: 'org.example/demo-core', version: '1.2.0' },
+      ],
+      callSites: [
+        {
+          file: 'src/handler/OrderCodec.java',
+          line: 88,
+          column: 15,
+          symbol: 'Decoder.decodePayload',
+          snippet: 'return Decoder.decodePayload(body);',
+          kind: 'direct_call',
+        },
+      ],
+    },
+  ],
+  searchScope: 'src/handler/**',
+  failureReason: '',
+  sourceHash: 'hash-1',
+  cachedFromId: null,
+  triggerKind: 'auto',
+  triggeredBy: null,
+  reviewedBy: null,
+  reviewedAt: null,
+  reviewConclusion: null,
+  reviewAction: null,
+  reviewNote: null,
+  createdAt: at,
+  updatedAt: at,
+}
+
+const vulnItems = alerts.map(a => ({
+  id: a.vulnerability.id,
+  key: a.vulnerability.key,
+  title: `${a.vulnerability.key} 示範漏洞`,
+  score: a.score,
+  kev: a.kev,
+  confirmed: true,
+  withdrawn: false,
+  products: ['Demo Library'],
+  publishedAt: at,
+  updatedAt: at,
+  notedAt: at,
+  articles: 2,
+}))
+
 const overview = {
-  role: 'team', alerts: { immediate: 1, other: 2, waiting: 1, assigned: 1, items: alerts },
-  progress: { states: { open: 1, working: 1, acknowledged: 1 },
-    items: [{ ...alerts[1], affected: ['1.2.0'], exited: [] }] },
-  inventory: { services: 3, comparison: 'done', missing: 0, incomplete: 0, items: [] },
-  news: { kind: 'related', articles: [], vulnerabilities: alerts.map(a => ({
-    ...a.vulnerability, score: a.score, kev: a.kev, confirmed: true, products: ['Demo Library'],
-    publishedAt: at, updatedAt: at, articles: 2,
-  })) },
-  sources: { enabled: 3, overdue: [], failing: 0, latest: at }, unconfirmed: list(),
+  role: 'team',
+  health: {
+    status: 'healthy',
+    agentMode: 'webhook',
+    agentUndetermined: 0,
+    agentFailed: 0,
+    issues: [],
+  },
+  funnel: {
+    publicMajor: 5,
+    versionConfirmed: 3,
+    used: 1,
+    possiblyUsed: 1,
+    codeUsed: 2,
+    notUsed: 1,
+    pendingAnalysis: 0,
+  },
+  severityBands: {
+    total: 3,
+    immediate: 2,
+    critical: 1,
+    high: 1,
+    medium: 1,
+    low: 0,
+    unscored: 0,
+  },
+  alerts: { immediate: 2, other: 1, waiting: 1, assigned: 1, items: alertLines },
+  progress: {
+    states: { open: 1, working: 1, acknowledged: 1 },
+    items: [{ ...alertLines[1], affected: ['1.2.0'], exited: [] }],
+  },
+  upgrades: {
+    total: 1,
+    items: [
+      {
+        name: 'org.example/demo-core',
+        version: '1.2.0',
+        package: 'maven:org.example/demo-core',
+        services: [{ id: 1, name: '範例訂單服務' }],
+        vulnerabilities: 1,
+        unfixed: 0,
+        score: 9.8,
+        kev: true,
+        target: '1.5.0',
+      },
+    ],
+  },
+  inventory: { services: 3, comparison: 'done', missing: 0, incomplete: 0, assessed: true, items: [] },
+  news: { kind: 'related', articles: [], vulnerabilities: vulnItems },
+  sources: { enabled: 3, overdue: [], failing: 0, latest: at, offline: 0, imported: at, collected: at },
+  unconfirmed: list(),
+  teams: null,
+  expiring: null,
 }
 
 async function exercise(browser, width, height) {
-  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', acceptDownloads: true })
+  const page = await context.newPage()
   page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
+
   let signedIn = false
   let roles = ['system_admin']
   let acknowledged = false
   let failSearch = true
+  let currentCodeUsage = structuredClone(baseCodeUsage)
+  let codeAnalysisSettings = {
+    version: 1,
+    mode: 'off',
+    endpoint: '',
+    project: '',
+    agent: '',
+    credentialId: null,
+    callbackCredentialId: null,
+    timeoutSeconds: 900,
+  }
+  const credentials = [
+    { id: 10, name: 'agent-callback', kind: 'agent', environment: null, serviceId: null, version: 1, revokedAt: null, lastUsedAt: null },
+  ]
+  const exportedFormats = []
+
   await page.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -54,29 +239,225 @@ async function exercise(browser, width, height) {
       case 'sessions/current': signedIn = false; return reply({})
       case 'me': return signedIn ? reply({ id: 1, name: '測試人員', roles, memberships: [] }) : reply({}, 401)
       case 'overview': return reply(roles.includes('security_admin') ? {
-        ...overview, role: 'security', alerts: { immediate: 0, other: 0, waiting: 0, assigned: 0, items: [] },
-        news: { ...overview.news, kind: 'major', vulnerabilities: overview.news.vulnerabilities.slice(0, 1) },
-        inventory: { ...overview.inventory, comparison: 'missing', missing: 3 },
-        teams: [{ team: { id: 1, name: '範例團隊' }, unfinished: 0, immediate: 0, waiting: 0, accepted: 0, before: 0 }],
+        ...overview,
+        role: 'security',
+        health: {
+          status: 'warning',
+          agentMode: 'webhook',
+          agentUndetermined: 1,
+          agentFailed: 0,
+          issues: [
+            { kind: 'comparison', severity: 'warning', message: '尚未匯入軟體清冊。', target: '/services' },
+            { kind: 'agent', severity: 'warning', message: '有 1 筆無法判定。', target: '/assessments?codeUsage=undetermined' },
+          ],
+        },
+        alerts: { immediate: 0, other: 0, waiting: 0, assigned: 0, items: [] },
+        news: { ...overview.news, kind: 'major', vulnerabilities: vulnItems.slice(0, 1) },
+        inventory: { ...overview.inventory, comparison: 'missing', missing: 3, assessed: false },
+        sources: {
+          ...overview.sources,
+          overdue: [{ id: 9, name: 'NVD 情資來源', lastSuccess: at, failures: 1 }],
+        },
+        teams: [{ team: { id: 1, name: '範例團隊' }, unfinished: 1, immediate: 1, waiting: 1, accepted: 0, before: 0, oldest: at }],
+        expiring: { total: 0, items: [] },
+        upgrades: null,
+        progress: null,
       } : overview)
       case 'notifications/status': return reply({ unread: 120, popups: 0 })
-      case 'articles': case 'documents': case 'vulnerabilities':
-      case 'components': case 'deliveries': case 'assessments':
-      case 'sources': case 'digests': case 'alerts/1/activities': return reply(list())
-      case 'alerts':
+      case 'articles': case 'documents': case 'components': case 'deliveries':
+      case 'assessments': case 'sources': case 'digests': case 'alerts/1/activities':
+        return reply(list())
+      case 'services':
+        return reply(list([{ id: 1, name: '範例訂單服務' }]))
+      case 'vulnerabilities':
+        return reply(list(url.searchParams.get('major') === 'true' ? vulnItems.slice(0, 1) : []))
+      case 'vulnerabilities/CVE-2099-10000':
+        return reply({
+          ...vulnItems[0],
+          aliases: ['GHSA-demo-0001'],
+          description: { text: '示範漏洞說明', documentId: 5, source: 'NVD' },
+          exploitation: null,
+          affected: [
+            {
+              package: 'maven:org.example/demo-core',
+              release: '',
+              otherwise: 'unknown',
+              conditional: false,
+              spans: [{ before: '1.5.0', status: 'affected' }],
+              documentId: 5,
+              source: 'NVD',
+              trust: 'A',
+              fixed: ['1.5.0'],
+            },
+          ],
+          documents: [],
+          news: [],
+          history: [],
+        })
+      case 'vulnerabilities/CVE-2099-10000/digest':
+        return reply({ state: 'none', outdated: false, digest: null, fixes: [] })
+      case 'vulnerabilities/CVE-2099-10000/surfaces':
+        return reply({ state: 'done', outdated: false, items: [sampleSurface] })
+      case 'vulnerabilities/CVE-2099-10000/impact':
+        return reply({
+          items: [
+            {
+              service: { id: 1, name: '範例訂單服務' },
+              project: { id: 1, name: '核心商務' },
+              team: { id: 1, name: '範例團隊' },
+              canWork: true,
+              alerts: [alertLines[0]],
+              environments: [
+                {
+                  id: 1,
+                  name: 'production',
+                  production: true,
+                  state: 'confirmed',
+                  completeAt: at,
+                  versions: [
+                    { build: 'demo-12', version: '1.2.0', count: 2, status: 'running', verdict: 'confirmed', reason: null },
+                    { build: 'demo-13', version: '1.3.0', count: 1, status: 'running', verdict: 'unknown', reason: 'unlisted_version' },
+                  ],
+                },
+              ],
+              hits: [
+                {
+                  assessmentId: 101,
+                  verdict: 'confirmed',
+                  reason: 'version_in_range',
+                  urgency: 'immediate',
+                  exempt: false,
+                  build: { id: 1, name: 'demo-12', version: '1.2.0' },
+                  sbomId: 1,
+                  running: [{ environment: 'production', production: true, count: 2, status: 'running' }],
+                  source: sampleSource,
+                  codeUsage: currentCodeUsage,
+                  component: { id: 2, softwareId: 2, name: 'org.example/demo-core', version: '1.2.0', category: 'direct' },
+                  path: [{ id: 1, name: 'demo-api', version: '2.1.0' }],
+                  parents: 1,
+                },
+              ],
+              total: 1,
+            },
+          ],
+          nextCursor: null,
+          total: 1,
+        })
+      case 'vulnerabilities/CVE-2099-10000/report':
+      case 'alerts/1/report': {
+        const format = url.searchParams.get('format') ?? 'json'
+        exportedFormats.push(`${key}:${format}`)
+        if (format === 'markdown') {
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'content-type': 'text/markdown; charset=utf-8',
+              'content-disposition': `attachment; filename="pointer-${key.startsWith('alerts') ? 'alert-1-CVE-2099-10000-report' : 'CVE-2099-10000-impact-report'}.md"`,
+            },
+            body: '# 影響評估報告\n',
+          })
+        }
+        if (format === 'pdf') {
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'content-type': 'application/pdf',
+              'content-disposition': `attachment; filename="pointer-${key.startsWith('alerts') ? 'alert-1-CVE-2099-10000-report' : 'CVE-2099-10000-impact-report'}.pdf"`,
+            },
+            body: Buffer.from('%PDF-1.4\n%%EOF\n'),
+          })
+        }
+        return reply({})
+      }
+      case 'alerts': {
         if (url.searchParams.get('q') && failSearch) {
           failSearch = false
           return reply({ message: '查詢暫時失敗。' }, 503)
         }
-        return reply(list(url.searchParams.get('q') ? alerts.slice(0, 1) : alerts))
-      case 'alerts/1': return reply({ ...alerts[0], actions: acknowledged ? ['start'] : ['acknowledge'],
-        state: acknowledged ? 'acknowledged' : 'open', version: 1, requests: [], blockers: [{ code: 'still_affected' }], conflicts: [] })
-      case 'alerts/1/actions': acknowledged = request.postDataJSON().action === 'acknowledge'; return reply({})
-      case 'admin/retention': return reply({ version: 1, sources: [], inventories: 90, articles: 30,
-        digests: 90, alerts: 365, audit: 365, notifications: 90, runs: 30, nextRun: at })
-      default: errors.push(key); return reply({}, 404)
+        let filtered = alerts
+        if (url.searchParams.get('q')) filtered = filtered.slice(0, 1)
+        const sev = url.searchParams.get('severity')
+        if (sev) filtered = filtered.filter(a => a.severity === sev)
+        const cu = url.searchParams.get('codeUsage')
+        if (cu) {
+          const tokens = cu.split(',')
+          filtered = filtered.filter(a => tokens.includes(a.codeUsageVerdict ?? 'unanalyzed'))
+        }
+        return reply(list(filtered))
+      }
+      case 'alerts/1':
+        return reply({
+          ...alerts[0],
+          canWork: true,
+          actions: acknowledged ? ['start'] : ['acknowledge'],
+          state: acknowledged ? 'acknowledged' : 'open',
+          version: 1,
+          waitingSince: at,
+          predecessor: null,
+          successor: null,
+          requests: [],
+          blockers: [{ code: 'still_affected', builds: ['demo-12'] }],
+          conflicts: [],
+          versions: [
+            {
+              id: 1,
+              name: 'demo-12',
+              version: '1.2.0',
+              state: 'affected',
+              changedAt: at,
+              sbomId: 1,
+              count: 2,
+              status: 'running',
+              source: sampleSource,
+              assessment: {
+                id: 101,
+                verdict: 'confirmed',
+                reason: 'version_in_range',
+                component: 'org.example/demo-core 1.2.0',
+              },
+              codeUsage: currentCodeUsage,
+            },
+          ],
+        })
+      case 'alerts/1/actions':
+        acknowledged = request.postDataJSON().action === 'acknowledge'
+        return reply({})
+      case 'assessments/101/code-usage/analyze':
+        currentCodeUsage = { ...currentCodeUsage, triggerKind: 'manual', triggeredBy: { id: 1, name: '測試人員' } }
+        return reply({ analysisJobId: null, codeUsage: currentCodeUsage })
+      case 'assessments/101/code-usage/confirm': {
+        const body = request.postDataJSON()
+        currentCodeUsage = {
+          ...currentCodeUsage,
+          verdict: body.conclusion,
+          reviewedBy: { id: 1, name: '測試人員' },
+          reviewedAt: at,
+          reviewConclusion: body.conclusion,
+          reviewAction: body.action ?? null,
+          reviewNote: body.note,
+        }
+        return reply(currentCodeUsage)
+      }
+      case 'admin/retention':
+        return reply({
+          version: 1, sources: [], inventories: 90, articles: 30,
+          digests: 90, alerts: 365, audit: 365, notifications: 90, runs: 30, nextRun: at,
+        })
+      case 'admin/code-analysis':
+        if (request.method() === 'PUT') {
+          const next = request.postDataJSON()
+          codeAnalysisSettings = { ...codeAnalysisSettings, ...next, version: codeAnalysisSettings.version + 1 }
+          return reply({ id: 1 })
+        }
+        return reply(codeAnalysisSettings)
+      case 'admin/credentials':
+        return reply(list(credentials))
+      default:
+        errors.push(key)
+        return reply({}, 404)
     }
   })
+
   const button = name => page.getByRole('button', { name, exact: true })
   const link = name => page.getByRole('link', { name, exact: true })
   const menu = button('更多功能')
@@ -86,12 +467,14 @@ async function exercise(browser, width, height) {
   const rail = page.locator('.rail')
   const sidebarNav = page.locator('#sidebar-nav')
   const mobile = width <= 960
+
   async function check(scene) {
     await page.evaluate(() => document.fonts.ready)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), scene + width)
     assert.deepEqual(errors, [])
     if (process.env.SCREENS) await page.screenshot({ path: process.env.SCREENS + '/pointer-' + scene + '-' + width + '.png' })
   }
+
   await page.goto(origin)
   await link('使用企業帳號登入').waitFor()
   await page.locator('.poster img').evaluate(img => img.decode())
@@ -112,9 +495,15 @@ async function exercise(browser, width, height) {
   await verification.fill('123456')
   await button('驗證').click()
   await page.getByText('待處理告警', { exact: true }).waitFor()
+  await page.getByText('系統健康', { exact: true }).waitFor()
   await page.locator('.count').waitFor({ state: 'attached' })
   assert.ok((await page.locator('.count').innerText()).includes('99+'))
   assert.equal(await page.locator('.ring strong').innerText(), '3')
+  if (width >= 1120) {
+    const leftBox = await page.locator('.priority-alerts').boundingBox()
+    const rightBox = await page.locator('.layer-2-side').boundingBox()
+    assert.ok(leftBox && rightBox && leftBox.y === rightBox.y && leftBox.width > rightBox.width)
+  }
   await check('home')
 
   if (mobile) {
@@ -212,6 +601,23 @@ async function exercise(browser, width, height) {
     assert.ok(await primary.evaluate(el => el === document.activeElement))
   }
 
+  // Layer 1 clickable funnel & severity navigation on 1440 / 390.
+  if (width === 1440 || width === 390) {
+    await page.locator('a[href="/vulnerabilities?major=true"]').click()
+    await page.waitForURL(origin + '/vulnerabilities?major=true')
+    await page.getByText('共 1 個漏洞', { exact: true }).waitFor()
+    await page.goto(origin)
+    await page.locator('a[href="/alerts?state=active&codeUsage=used,possibly_used"]').click()
+    await page.waitForURL(origin + '/alerts?state=active&codeUsage=used,possibly_used')
+    await page.getByText('共 2 筆告警', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('程式碼使用').inputValue(), 'used,possibly_used')
+    await page.goto(origin)
+    await page.locator('a[href="/alerts?state=active&severity=critical"]').click()
+    await page.waitForURL(origin + '/alerts?state=active&severity=critical')
+    await page.getByText('共 1 筆告警', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('嚴重度').inputValue(), 'critical')
+  }
+
   if (mobile) await primary.click()
   await link('告警與處理').click()
   await page.getByText('共 3 筆告警').waitFor()
@@ -237,9 +643,39 @@ async function exercise(browser, width, height) {
   await page.locator('article.record a').click()
   await button('接手').waitFor()
   assert.equal(await link('告警').getAttribute('aria-current'), 'true')
+  await page.getByRole('heading', { name: '區塊一：版本與部署影響', level: 2 }).waitFor()
+  await page.getByRole('heading', { name: '區塊二：受影響功能面與程式碼使用分析', level: 2 }).waitFor()
+  await page.getByText('src/handler/OrderCodec.java:88:15').waitFor()
   await check('detail')
   await button('接手').click()
   await button('開始處理').waitFor()
+
+  if (width === 1440 || width === 390) {
+    // Two-stage actions on AlertDetailPage: manual trigger, confirm, and report exports.
+    await button('強制重新分析').click()
+    await page.getByText('已完成程式碼使用分析。').waitFor()
+    await button('確認未使用').click()
+    await page.getByLabel('確認依據（必填）').fill('經檢視呼叫點設定並未啟用反序列化路徑')
+    await button('送出確認').click()
+    await page.getByText('人工確認稽核紀錄').waitFor()
+    await page.getByText('經檢視呼叫點設定並未啟用反序列化路徑').waitFor()
+
+    const [mdDl] = await Promise.all([page.waitForEvent('download'), button('匯出 Markdown').click()])
+    assert.equal(mdDl.suggestedFilename(), 'pointer-alert-1-CVE-2099-10000-report.md')
+    const [pdfDl] = await Promise.all([page.waitForEvent('download'), button('匯出 PDF').click()])
+    assert.equal(pdfDl.suggestedFilename(), 'pointer-alert-1-CVE-2099-10000-report.pdf')
+
+    // Two-stage VulnerabilityDetailPage including unlisted_version and exports.
+    await page.goto(origin + '/vulnerabilities/CVE-2099-10000')
+    await page.getByRole('heading', { name: '區塊一：版本與部署影響', level: 2 }).waitFor()
+    await page.getByRole('heading', { name: '區塊二：受影響功能面與程式碼使用分析', level: 2 }).waitFor()
+    await page.getByText('版本範圍不明（未知）').first().waitFor()
+    await page.getByText('Decoder.decodePayload').first().waitFor()
+    const [vMdDl] = await Promise.all([page.waitForEvent('download'), button('匯出 Markdown').click()])
+    assert.equal(vMdDl.suggestedFilename(), 'pointer-CVE-2099-10000-impact-report.md')
+    await check('vuln-detail')
+  }
+
   if (mobile) await primary.click()
   await link('Pointer').click()
   await page.locator('h1').getByText('總覽').waitFor()
@@ -267,13 +703,31 @@ async function exercise(browser, width, height) {
     await success.waitFor()
     await check('success')
     await success.waitFor({ state: 'hidden' })
+
+    // Verify /integrations agent option & /code-analysis admin page.
+    await page.goto(origin + '/integrations')
+    await button('新增憑證').click()
+    assert.ok(await page.getByLabel('用途').locator('option[value="agent"]').count() === 1)
+    await page.goto(origin + '/code-analysis')
+    await page.getByRole('heading', { name: '程式碼分析代理' }).waitFor()
+    await page.getByLabel('分析模式').selectOption('webhook')
+    await page.getByLabel('分析端點網址（HTTPS）').fill('https://agent.example.invalid/analyze')
+    await page.getByLabel('回呼驗證憑證').selectOption('10')
+    await button('儲存設定').click()
+    await page.getByText('已儲存受控程式碼分析代理設定。').waitFor()
+    await check('code-analysis')
   }
   if (width === 1440 || width === 390) {
     roles = ['security_admin']
     await page.goto(origin)
-    await page.getByText('公司風險尚未評估。', { exact: true }).waitFor()
+    await page.locator('strong', { hasText: '公司風險尚未評估。' }).waitFor()
     assert.equal(await page.getByText('目前沒有待處理的告警。').count(), 0)
     await page.getByRole('cell', { name: '範例團隊' }).waitFor()
+    if (width >= 1120) {
+      const leftBox = await page.locator('.priority-alerts').boundingBox()
+      const rightBox = await page.locator('.layer-2-side').boundingBox()
+      assert.ok(leftBox && rightBox && leftBox.y === rightBox.y && leftBox.width > rightBox.width)
+    }
     await check('security')
     if (mobile) await primary.click()
     assert.equal(await link('系統管理').getAttribute('href'), '/retention')
@@ -298,13 +752,13 @@ async function exercise(browser, width, height) {
   await button('登出').click()
   await name.waitFor()
   assert.deepEqual(errors, [])
-  await page.close()
+  await context.close()
   console.log(width, height, 'OK')
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
 try {
-  for (const [w, h] of [[1440,900],[390,844],[1920,1080],[1280,800],[1024,768],[960,700],[640,400],[320,568]]) {
+  for (const [w, h] of [[1440, 900], [390, 844], [1920, 1080], [1280, 800], [1024, 768], [960, 700], [640, 400], [320, 568]]) {
     await exercise(browser, w, h)
   }
 } finally { await browser.close() }
