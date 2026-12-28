@@ -2,11 +2,15 @@ package identity
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -30,7 +34,10 @@ func validSecret(kind, secret string) bool {
 	if len(secret) == 0 || len(secret) > 8192 {
 		return false
 	}
-	return kind != "cd" || len(secret) >= 32 && !strings.ContainsAny(secret, " \r\n\t")
+	if kind == "cd" || kind == "agent" {
+		return len(secret) >= 32 && !strings.ContainsAny(secret, " \r\n\t")
+	}
+	return true
 }
 func label(id, version int64) string { return fmt.Sprintf("integration:%d:%d", id, version) }
 
@@ -201,6 +208,90 @@ func (c *Call) authorizeCD(service int64, environment string) (int64, error) {
 	}
 	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", id)
 	return id, err
+}
+
+// AuthorizeAgent authenticates an inbound callback from the Controlled Analysis
+// Agent via reachability_setting.callback_credential_id (HMAC-SHA256 with
+// X-Pointer-Timestamp ±300s or constant-time Bearer token). On denial it
+// returns a non-nil Problem as denied after recording a rate-limited audit event.
+func (c *Call) AuthorizeAgent(rawBody []byte) (denied any, err error) {
+	err = c.authorizeAgent(rawBody)
+	if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) || errors.Is(err, disabled) {
+		if c.actor == "" {
+			c.actor = "anonymous"
+		}
+		return err, c.auditDenial("agent.callback.access")
+	}
+	return nil, err
+}
+
+func (c *Call) authorizeAgent(rawBody []byte) error {
+	var credID, version int64
+	var ciphertext []byte
+	err := c.Row(`SELECT ic.id,ic.ciphertext,ic.version
+ FROM reachability_setting rs JOIN integration_credential ic ON ic.id=rs.callback_credential_id
+ WHERE rs.mode<>'off' AND ic.kind='agent' AND ic.revoked_at IS NULL FOR UPDATE OF ic`).
+		Scan(&credID, &ciphertext, &version)
+	if errors.Is(err, pgx.ErrNoRows) || ciphertext == nil {
+		return unauthorized
+	}
+	if err != nil {
+		return err
+	}
+	key, err := c.open(ciphertext, label(credID, version))
+	if err != nil {
+		return err
+	}
+	if sigHeader := c.Req.Header.Get("X-Pointer-Signature"); sigHeader != "" {
+		tsHeader := strings.TrimSpace(c.Req.Header.Get("X-Pointer-Timestamp"))
+		if tsHeader == "" {
+			return unauthorized
+		}
+		var ts time.Time
+		if sec, parseErr := strconv.ParseInt(tsHeader, 10, 64); parseErr == nil {
+			ts = time.Unix(sec, 0)
+		} else if parsed, parseErr := time.Parse(time.RFC3339Nano, tsHeader); parseErr == nil {
+			ts = parsed
+		} else {
+			return unauthorized
+		}
+		diff := time.Since(ts)
+		if diff < -300*time.Second || diff > 300*time.Second {
+			return unauthorized
+		}
+		hexSig, ok := strings.CutPrefix(sigHeader, "sha256=")
+		if !ok {
+			return unauthorized
+		}
+		gotSig, hexErr := hex.DecodeString(strings.ToLower(hexSig))
+		if hexErr != nil || len(gotSig) != sha256.Size {
+			return unauthorized
+		}
+		mac := hmac.New(sha256.New, []byte(key))
+		mac.Write([]byte(tsHeader))
+		mac.Write([]byte("."))
+		mac.Write(rawBody)
+		if subtle.ConstantTimeCompare(mac.Sum(nil), gotSig) != 1 {
+			return unauthorized
+		}
+	} else if bearer, ok := strings.CutPrefix(c.Req.Header.Get("Authorization"), "Bearer "); ok && bearer != "" {
+		matched := subtle.ConstantTimeCompare(digest(key), digest(bearer)) == 1
+		if !matched {
+			if rawID, sec, hasDot := strings.Cut(bearer, "."); hasDot {
+				if parsedID, parseErr := strconv.ParseInt(rawID, 10, 64); parseErr == nil && parsedID == credID {
+					matched = subtle.ConstantTimeCompare(digest(key), digest(sec)) == 1
+				}
+			}
+		}
+		if !matched {
+			return unauthorized
+		}
+	} else {
+		return unauthorized
+	}
+	c.actor = fmt.Sprintf("agent:%d", credID)
+	_, err = c.Tx.Exec(c, "UPDATE integration_credential SET last_used_at=now() WHERE id=$1", credID)
+	return err
 }
 
 // OpenIntegration decrypts a credential of one kind for a module that is about

@@ -45,6 +45,7 @@ var rank = map[string]int{"watch": 1, "daily": 2, "immediate": 3}
 // hit sums up the present judgements of one vulnerability in one build.
 type hit struct {
 	Confirmed, Suspected, Undetermined bool
+	Downgraded, CodeExcluded           bool
 	Score                              *float64
 	KEV                                bool
 	Assessment                         *int64
@@ -104,10 +105,12 @@ type alert struct {
 	Predecessor *int64
 
 	// The judgement that confirms each version now.
-	assessments map[int64]*int64
-	successor   *alert
-	notice      string
-	events      []event
+	storedAssessments map[int64]*int64
+	assessments       map[int64]*int64
+	refreshed         map[int64]*int64
+	successor         *alert
+	notice            string
+	events            []event
 }
 
 func (a *alert) active() bool { return a.State != closed && a.State != excluded && a.State != promoted }
@@ -129,8 +132,9 @@ type facts struct {
 }
 
 // evaluate applies the present evidence to all alerts and returns those that
-// changed or are new. Repeating it with the same facts changes nothing.
-func (f *facts) evaluate() []*alert {
+// changed or are new, plus active alerts whose alert_version.assessment_id
+// moved to a replacement assessment without triggering alert events.
+func (f *facts) evaluate() ([]*alert, []*alert) {
 	for _, a := range f.alerts {
 		if a.active() {
 			f.revise(a)
@@ -151,9 +155,23 @@ func (f *facts) evaluate() []*alert {
 		f.begin(k, nil)
 	}
 	f.promote()
-	var changed []*alert
+	var changed, refreshed []*alert
 	for _, a := range f.alerts {
 		if len(a.events) == 0 {
+			if a.active() {
+				for id := range a.Versions {
+					want := f.hits[key{id, a.Vulnerability}].Assessment
+					if want != nil && (a.storedAssessments[id] == nil || *want != *a.storedAssessments[id]) {
+						if a.refreshed == nil {
+							a.refreshed = map[int64]*int64{}
+						}
+						a.refreshed[id] = want
+					}
+				}
+				if len(a.refreshed) > 0 {
+					refreshed = append(refreshed, a)
+				}
+			}
 			continue
 		}
 		a.assessments = map[int64]*int64{}
@@ -162,7 +180,7 @@ func (f *facts) evaluate() []*alert {
 		}
 		changed = append(changed, a)
 	}
-	return changed
+	return changed, refreshed
 }
 
 // present reports whether nothing proves that the build stopped running.
@@ -198,7 +216,7 @@ func (f *facts) revise(a *alert) {
 			next = exited
 		case h.Confirmed || h.Suspected:
 			next = affected
-		case b.Matched && !h.Undetermined && (judged || !overlap(b.Missing, a.Categories)):
+		case b.Matched && !h.Undetermined && (judged || h.CodeExcluded || !overlap(b.Missing, a.Categories)):
 			next = excluded
 		}
 		if next != a.Versions[id] {
@@ -221,7 +239,7 @@ func (f *facts) revise(a *alert) {
 			}
 		}
 	}
-	score, kev, standing, judged := f.level(a)
+	score, kev, standing, judged, downgraded := f.level(a)
 	if len(moved) > 0 || standing != a.Standing {
 		detail := map[string]any{"standing": standing}
 		for state, names := range moved {
@@ -240,13 +258,13 @@ func (f *facts) revise(a *alert) {
 		}
 	}
 	if judged {
-		f.rescore(a, score, kev)
+		f.rescore(a, score, kev, downgraded)
 	}
 }
 
 // level takes the highest score among the affected versions. A disputed hit
 // counts only while nothing is confirmed, so an existing alert stays.
-func (f *facts) level(a *alert) (score *float64, kev bool, standing string, judged bool) {
+func (f *facts) level(a *alert) (score *float64, kev bool, standing string, judged bool, downgraded bool) {
 	standing = cleared
 	var confirmed, suspected []hit
 	for id, state := range a.Versions {
@@ -269,6 +287,10 @@ func (f *facts) level(a *alert) (score *float64, kev bool, standing string, judg
 	used := confirmed
 	if len(confirmed) > 0 {
 		standing = affected
+		downgraded = true
+		for _, h := range confirmed {
+			downgraded = downgraded && h.Downgraded
+		}
 	} else if len(suspected) > 0 {
 		used, standing = suspected, disputed
 	}
@@ -283,15 +305,18 @@ func (f *facts) level(a *alert) (score *float64, kev bool, standing string, judg
 			}
 		}
 	}
-	return score, kev, standing, len(used) > 0
+	return score, kev, standing, len(used) > 0, downgraded
 }
 
 // rescore announces a rise to another level, a new KEV entry and a score that
 // becomes critical. Smaller changes only update the alert.
-func (f *facts) rescore(a *alert, score *float64, kev bool) {
+func (f *facts) rescore(a *alert, score *float64, kev, downgraded bool) {
 	high := func(s *float64) bool { return s != nil && *s >= critical }
 	urgency := Urgency(score, kev)
-	raised := rank[urgency] > rank[a.Urgency] || kev && !a.KEV || high(score) && !high(a.Score)
+	if downgraded {
+		urgency = "watch"
+	}
+	raised := !downgraded && (rank[urgency] > rank[a.Urgency] || kev && !a.KEV || high(score) && !high(a.Score))
 	same := (score == nil) == (a.Score == nil) && (score == nil || *score == *a.Score)
 	if same && kev == a.KEV && urgency == a.Urgency {
 		return
@@ -299,7 +324,11 @@ func (f *facts) rescore(a *alert, score *float64, kev bool) {
 	detail := map[string]any{"score": score, "kev": kev, "urgency": urgency, "previousScore": a.Score, "previousUrgency": a.Urgency}
 	a.Score, a.KEV, a.Urgency = score, kev, urgency
 	if !raised {
-		a.log("rescored", "", detail)
+		action := "rescored"
+		if downgraded && detail["previousUrgency"] != "watch" {
+			action = "code_usage_downgraded"
+		}
+		a.log(action, "", detail)
 		return
 	}
 	to := ""
@@ -328,8 +357,13 @@ func (f *facts) begin(k key, p *place) {
 	} else {
 		a.Build = &k.build
 	}
-	a.Score, a.KEV, _, _ = f.level(a)
-	if a.Urgency = Urgency(a.Score, a.KEV); a.Urgency == "watch" {
+	var downgraded bool
+	a.Score, a.KEV, _, _, downgraded = f.level(a)
+	a.Urgency = Urgency(a.Score, a.KEV)
+	if downgraded {
+		a.Urgency = "watch"
+	}
+	if a.Urgency == "watch" {
 		return
 	}
 	for _, old := range f.alerts {

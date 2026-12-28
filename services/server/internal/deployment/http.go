@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/alerts"
 	"pointer/server/internal/identity"
+	"pointer/server/internal/reachability"
 )
 
 // Production reads the environment names that count as production, separated by
@@ -338,7 +339,13 @@ func refresh(c *identity.Call, environment int64, production bool, added report)
 			return err
 		}
 	}
-	return alerts.Reconcile(c, c.Tx, alerts.Change{Services: []int64{c.ID()}, Builds: reopened})
+	if err := alerts.Reconcile(c, c.Tx, alerts.Change{Services: []int64{c.ID()}, Builds: reopened}); err != nil {
+		return err
+	}
+	if production {
+		return reachability.PlanForChange(c, c.Tx, reachability.Change{Services: []int64{c.ID()}, Builds: nil})
+	}
+	return nil
 }
 
 func visible(c *identity.Call) error {

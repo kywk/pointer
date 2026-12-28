@@ -12,6 +12,7 @@ import (
 	"pointer/server/internal/alerts"
 	"pointer/server/internal/intelligence"
 	"pointer/server/internal/platform"
+	"pointer/server/internal/reachability"
 )
 
 // batchSize bounds the vulnerabilities that one transaction locks and judges.
@@ -107,8 +108,21 @@ func (t *task) next(ctx context.Context, job *platform.Job) ([]int64, error) {
 type pair struct{ component, vulnerability int64 }
 
 type current struct {
-	id     int64
-	digest []byte
+	id      int64
+	digest  []byte
+	verdict string
+}
+
+type surfaceKey struct {
+	vulnerability int64
+	packageKey    string
+}
+
+type replacement struct {
+	oldID, newID int64
+	ok           bool
+	newVerdict   string
+	surfRev      int
 }
 
 func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision int64, n *tally) error {
@@ -120,6 +134,7 @@ func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision
 		return err
 	}
 	batch, services := &pgx.Batch{}, map[int64]bool{}
+	var replaced []*replacement
 	for _, p := range f.pairs {
 		c := f.components[p.component]
 		var statements []statement
@@ -137,6 +152,7 @@ func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision
 			continue
 		}
 		services[c.Service] = true
+		var rep *replacement
 		if exists {
 			reason := "replaced"
 			if !ok {
@@ -144,18 +160,83 @@ func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision
 			}
 			batch.Queue("UPDATE assessment SET superseded_at=now(),closed_reason=$2 WHERE id=$1", old.id, reason)
 			n.Closed++
+			rep = &replacement{
+				oldID:      old.id,
+				ok:         ok,
+				newVerdict: j.Verdict,
+				surfRev:    f.surfaceRevision(p.vulnerability, c.Package, c.Product),
+			}
+			replaced = append(replaced, rep)
 		}
 		if ok {
-			batch.Queue(`INSERT INTO assessment(revision_id,component_id,category,vulnerability_id,verdict,reason,disputed,urgency,score,kev,evidence,digest,basis,rule_version,job_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, c.Revision, c.ID, c.Category, p.vulnerability, j.Verdict, j.Reason, j.Disputed,
+			q := batch.Queue(`INSERT INTO assessment(revision_id,component_id,category,vulnerability_id,verdict,reason,disputed,urgency,score,kev,evidence,digest,basis,rule_version,job_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, c.Revision, c.ID, c.Category, p.vulnerability, j.Verdict, j.Reason, j.Disputed,
 				j.Urgency, j.Score, j.KEV, j.Evidence, j.Digest, j.Basis, ruleVersion, job)
+			if rep != nil {
+				target := rep
+				q.QueryRow(func(row pgx.Row) error { return row.Scan(&target.newID) })
+			}
 			n.Added++
 		}
 	}
 	if err = tx.SendBatch(ctx, batch).Close(); err != nil {
 		return err
 	}
-	return alerts.Reconcile(ctx, tx, alerts.Change{Services: slices.Collect(maps.Keys(services)), Vulnerabilities: ids})
+	serviceIDs := slices.Collect(maps.Keys(services))
+	slices.Sort(serviceIDs)
+	if len(replaced) > 0 {
+		// Lock services before code_usage_assessment -> analysis_job to preserve global lock order.
+		if _, err := tx.Exec(ctx, "SELECT FROM service WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE", serviceIDs); err != nil {
+			return err
+		}
+		if err := carryoverCodeUsage(ctx, tx, replaced); err != nil {
+			return err
+		}
+	}
+	if err := alerts.Reconcile(ctx, tx, alerts.Change{Services: serviceIDs, Vulnerabilities: ids}); err != nil {
+		return err
+	}
+	return reachability.PlanForChange(ctx, tx, reachability.Change{Services: serviceIDs, Vulnerabilities: ids})
+}
+
+func carryoverCodeUsage(ctx context.Context, tx pgx.Tx, replaced []*replacement) error {
+	oldIDs := make([]int64, 0, len(replaced))
+	byOld := make(map[int64]*replacement, len(replaced))
+	for _, r := range replaced {
+		oldIDs = append(oldIDs, r.oldID)
+		byOld[r.oldID] = r
+	}
+	rows, err := tx.Query(ctx, `SELECT id,assessment_id,surface_revision
+ FROM code_usage_assessment WHERE assessment_id=ANY($1) AND superseded_at IS NULL ORDER BY id FOR UPDATE`, oldIDs)
+	if err != nil {
+		return err
+	}
+	type cuRow struct {
+		id, assessmentID int64
+		surfRev          int
+	}
+	active, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x cuRow, err error) {
+		return x, r.Scan(&x.id, &x.assessmentID, &x.surfRev)
+	})
+	if err != nil || len(active) == 0 {
+		return err
+	}
+	batch := &pgx.Batch{}
+	var toSupersede []int64
+	for _, cu := range active {
+		rep := byOld[cu.assessmentID]
+		if rep != nil && rep.ok && rep.newVerdict == confirmed && cu.surfRev == rep.surfRev && rep.newID != 0 {
+			batch.Queue("UPDATE code_usage_assessment SET assessment_id=$2,updated_at=now() WHERE id=$1", cu.id, rep.newID)
+		} else {
+			toSupersede = append(toSupersede, cu.id)
+		}
+	}
+	if len(toSupersede) > 0 {
+		batch.Queue("UPDATE code_usage_assessment SET superseded_at=now(),updated_at=now() WHERE id=ANY($1)", toSupersede)
+		batch.Queue(`UPDATE analysis_job SET status='cancelled',finished_at=now(),last_error='assessment_superseded'
+ WHERE code_usage_id=ANY($1) AND status IN ('queued','dispatched','running')`, toSupersede)
+	}
+	return tx.SendBatch(ctx, batch).Close()
 }
 
 // compared marks an inventory as judged against every advisory. Only now does
@@ -172,7 +253,10 @@ func compared(ctx context.Context, tx pgx.Tx, revision int64) error {
 	if err != nil {
 		return err
 	}
-	return alerts.Reconcile(ctx, tx, alerts.Change{Services: []int64{service}, Builds: []int64{build}})
+	if err := alerts.Reconcile(ctx, tx, alerts.Change{Services: []int64{service}, Builds: []int64{build}}); err != nil {
+		return err
+	}
+	return reachability.PlanForChange(ctx, tx, reachability.Change{Services: []int64{service}, Builds: []int64{build}})
 }
 
 type scope struct {
@@ -194,13 +278,31 @@ type facts struct {
 	kev        map[int64][]int64
 	reviews    map[scope]review
 	current    map[pair]current
+	surfaces   map[surfaceKey]int
+}
+
+func (f *facts) surfaceRevision(vulnID int64, pkgKey, prodKey string) int {
+	if pkgKey != "" {
+		if rev, ok := f.surfaces[surfaceKey{vulnID, pkgKey}]; ok {
+			return rev
+		}
+	}
+	if prodKey != "" {
+		if rev, ok := f.surfaces[surfaceKey{vulnID, prodKey}]; ok {
+			return rev
+		}
+	}
+	if rev, ok := f.surfaces[surfaceKey{vulnID, ""}]; ok {
+		return rev
+	}
+	return 0
 }
 
 // gather finds the components of effective inventories that any trusted
 // advisory names, and those with an existing judgement that may have to close.
 func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts, error) {
 	f := &facts{components: map[int64]component{}, statements: map[int64][]statement{}, scores: map[int64][]score{},
-		kev: map[int64][]int64{}, reviews: map[scope]review{}, current: map[pair]current{}}
+		kev: map[int64][]int64{}, reviews: map[scope]review{}, current: map[pair]current{}, surfaces: map[surfaceKey]int{}}
 	err := f.collectCandidates(ctx, tx, ids, revision)
 	if err != nil || len(f.pairs) == 0 {
 		return f, err
@@ -255,9 +357,17 @@ func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts
 	}
 	var p pair
 	var old current
-	err = each(ctx, tx, `SELECT component_id,vulnerability_id,id,digest FROM assessment
+	err = each(ctx, tx, `SELECT component_id,vulnerability_id,id,digest,verdict FROM assessment
  WHERE vulnerability_id=ANY($1) AND component_id=ANY($2) AND superseded_at IS NULL`, []any{ids, components},
-		[]any{&p.component, &p.vulnerability, &old.id, &old.digest}, func() { f.current[p] = old; old = current{} })
+		[]any{&p.component, &p.vulnerability, &old.id, &old.digest, &old.verdict}, func() { f.current[p] = old; old = current{} })
+	if err != nil {
+		return nil, err
+	}
+	var sk surfaceKey
+	var surfRev int
+	err = each(ctx, tx, `SELECT DISTINCT ON (vulnerability_id,package_key) vulnerability_id,package_key,revision
+ FROM vulnerable_surface WHERE vulnerability_id=ANY($1) ORDER BY vulnerability_id,package_key,revision DESC`,
+		[]any{ids}, []any{&sk.vulnerability, &sk.packageKey, &surfRev}, func() { f.surfaces[sk] = surfRev })
 	return f, err
 }
 

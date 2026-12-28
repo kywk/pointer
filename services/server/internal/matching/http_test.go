@@ -379,3 +379,70 @@ func TestGatherScopesInventoryButNotAdvisory(t *testing.T) {
 		}
 	}
 }
+
+func TestAssessmentSupersessionCarryoverAndCancel(t *testing.T) {
+	c := start(t)
+	c.build("1.4")
+	c.publish(advisory{source: "vendor", trust: "A", spans: below("1.5"), base: 8.9})
+	c.current()
+	c.work()
+
+	oldAssessID := testapi.Value[int64](c.api, `SELECT a.id FROM assessment a JOIN build b ON b.revision_id=a.revision_id WHERE b.name='b1.4' AND a.superseded_at IS NULL AND a.vulnerability_id IS NOT NULL`)
+	buildID := testapi.Value[int64](c.api, `SELECT id FROM build WHERE name='b1.4'`)
+	vulnID := testapi.Value[int64](c.api, `SELECT id FROM vulnerability WHERE key='CVE-2026-0001'`)
+
+	// Seed a code_usage_assessment (with human review) and an active analysis_job on oldAssessID.
+	cuID := testapi.Value[int64](c.api, `INSERT INTO code_usage_assessment
+ (assessment_id,build_id,vulnerability_id,package_key,surface_revision,verdict,reviewed_by,reviewed_at,review_conclusion,review_action,review_note)
+ VALUES($1,$2,$3,$4,1,'not_used',1,now(),'not_used','downgrade','未使用') RETURNING id`,
+		oldAssessID, buildID, vulnID, ledgerKey)
+	testdb.Exec(t, c.api.DB, `INSERT INTO vulnerable_surface
+ (vulnerability_id,package_key,revision,status,summary,provider,basis)
+ VALUES($1,$2,1,'ready','摘要','openai','\x01')`, vulnID, ledgerKey)
+	jobID := testapi.Value[int64](c.api, `INSERT INTO analysis_job(code_usage_id,status) VALUES($1,'running') RETURNING id`, cuID)
+
+	// Score changes 8.9 -> 9.0 while surface_revision stays 1 -> carryover re-links code_usage_assessment to new assessment!
+	c.publish(advisory{source: "vendor", trust: "A", spans: below("1.5"), base: 9.0})
+	c.current()
+	c.work()
+
+	newAssessID := testapi.Value[int64](c.api, `SELECT a.id FROM assessment a JOIN build b ON b.revision_id=a.revision_id WHERE b.name='b1.4' AND a.superseded_at IS NULL AND a.vulnerability_id IS NOT NULL`)
+	if newAssessID == oldAssessID {
+		t.Fatal("expected new assessment id after score change")
+	}
+	linkedAssessID := testapi.Value[int64](c.api, `SELECT assessment_id FROM code_usage_assessment WHERE id=$1 AND superseded_at IS NULL`, cuID)
+	if linkedAssessID != newAssessID {
+		t.Fatalf("expected code_usage_assessment carried over to %d, got %d", newAssessID, linkedAssessID)
+	}
+
+	// Surface revision changes 1 -> 2, and score changes 9.0 -> 9.1 -> old code_usage superseded & job cancelled!
+	testdb.Exec(t, c.api.DB, `INSERT INTO vulnerable_surface
+ (vulnerability_id,package_key,revision,status,summary,provider,basis)
+ VALUES($1,$2,2,'ready','新摘要','openai','\x02')`, vulnID, ledgerKey)
+	c.publish(advisory{source: "vendor", trust: "A", spans: below("1.5"), base: 9.1})
+	c.current()
+	c.work()
+
+	if sup := testapi.Value[bool](c.api, `SELECT superseded_at IS NOT NULL FROM code_usage_assessment WHERE id=$1`, cuID); !sup {
+		t.Fatal("expected old code_usage_assessment superseded on surface revision change")
+	}
+	if status := testapi.Value[string](c.api, `SELECT status FROM analysis_job WHERE id=$1`, jobID); status != "cancelled" {
+		t.Fatalf("expected active job cancelled on supersession, got %q", status)
+	}
+
+	// Withdrawal (no_longer_stated) also supersedes active code_usage_assessment and cancels active job.
+	latestAssessID := testapi.Value[int64](c.api, `SELECT a.id FROM assessment a JOIN build b ON b.revision_id=a.revision_id WHERE b.name='b1.4' AND a.superseded_at IS NULL AND a.vulnerability_id IS NOT NULL`)
+	cu2 := testapi.Value[int64](c.api, `INSERT INTO code_usage_assessment
+ (assessment_id,build_id,vulnerability_id,package_key,surface_revision,verdict)
+ VALUES($1,$2,$3,$4,2,'pending') RETURNING id`, latestAssessID, buildID, vulnID, ledgerKey)
+	job2 := testapi.Value[int64](c.api, `INSERT INTO analysis_job(code_usage_id,status) VALUES($1,'queued') RETURNING id`, cu2)
+	c.publish(advisory{source: "vendor", trust: "A", spans: below("1.5"), withdrawn: true})
+	c.current()
+	c.work()
+	if sup := testapi.Value[bool](c.api, `SELECT superseded_at IS NOT NULL FROM code_usage_assessment WHERE id=$1`, cu2); !sup {
+		t.Fatal("expected code_usage_assessment superseded on withdrawal")
+	}
+	if status := testapi.Value[string](c.api, `SELECT status FROM analysis_job WHERE id=$1`, job2); status != "cancelled" {
+		t.Fatalf("expected job cancelled on withdrawal, got %q", status)
+	}
+}

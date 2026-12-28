@@ -49,12 +49,13 @@ func impact(c *identity.Call) (any, error) {
    WHERE a.service_id=batch.id AND a.vulnerability_id=$2 AND a.state<>'promoted' ORDER BY a.closed_at IS NOT NULL,a.id DESC LIMIT 10) x),
  'environments',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'production',e.production,'state',e.state,'completeAt',e.complete_at,'versions',`+versions+`) ORDER BY e.production DESC,e.name),'[]')
    FROM environment e WHERE e.service_id=s.id),
- 'hits',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY `+inProduction+` DESC,CASE a.verdict WHEN 'confirmed' THEN 1 WHEN 'suspected' THEN 2 ELSE 3 END,b.id DESC,a.id) AS place,jsonb_build_object('assessmentId',a.id,'verdict',a.verdict,
+ 'hits',(SELECT coalesce(jsonb_agg(item ORDER BY place),'[]') FROM (SELECT row_number() OVER (ORDER BY `+inProduction+` DESC,CASE WHEN a.verdict='confirmed' AND cu.verdict='used' THEN 0 ELSE 1 END,CASE a.verdict WHEN 'confirmed' THEN 1 WHEN 'suspected' THEN 2 ELSE 3 END,b.id DESC,a.id) AS place,jsonb_build_object('assessmentId',a.id,'verdict',a.verdict,
     'reason',a.reason,'urgency',a.urgency,'exempt',b.historical AND b.retired_at IS NOT NULL,'build',jsonb_build_object('id',b.id,'name',b.name,'version',b.version),'sbomId',a.revision_id,'running',`+running+`,
+    'source',`+alerts.SourceCoordinatesSQL("b")+`,'codeUsage',`+alerts.CodeUsageSelectSQL("cu", "b")+`,
     'component',jsonb_build_object('id',o.id,'softwareId',o.software_id,'name',o.name,'version',o.version,'category',o.category),'path',dependency_path(o.id),
     'parents',(SELECT count(*) FROM dependency_edge WHERE child_id=o.id)) AS item
    FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.vulnerability_id=$2 AND a.verdict IN ('confirmed','suspected','undetermined')
-   JOIN component_occurrence o ON o.id=a.component_id WHERE b.service_id=s.id ORDER BY place LIMIT 20) x),
+   JOIN component_occurrence o ON o.id=a.component_id LEFT JOIN code_usage_assessment cu ON cu.assessment_id=a.id AND cu.superseded_at IS NULL WHERE b.service_id=s.id ORDER BY place LIMIT 20) x),
  'total',(SELECT count(*) FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL AND a.vulnerability_id=$2 AND a.verdict IN ('confirmed','suspected','undetermined') WHERE b.service_id=s.id))
  FROM service s JOIN project p ON p.id=s.project_id LEFT JOIN team t ON t.id=s.owner_id WHERE s.id=batch.id`, c.AccountID, id)
 }

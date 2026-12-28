@@ -257,3 +257,36 @@ func TestUnlistedUnknownExposure(t *testing.T) {
 	list := c.reader.Do("GET", fmt.Sprintf("services/%d/comparison/vulnerabilities", c.pay)+pair, nil, 200)
 	c.is(list, map[string]string{"items.0.change": "unclear", "items.0.unproven.0": "b1.6"})
 }
+
+func TestImpactCodeUsageSortingAndEvidence(t *testing.T) {
+	c := start(t)
+	c.publish("CVE-2026-0001", "ledger", "1.5", 9.1)
+	c.owner.Import(c.pay, "b1.4-not", "app>web@2.0", "web@2.0>ledger@1.4")
+	c.owner.Import(c.pay, "b1.4-used", "app>web@2.0", "web@2.0>ledger@1.4")
+	c.work()
+	c.runs(c.pay, "b1.4-not:2", "b1.4-used:2")
+
+	vulnID := testapi.Value[int64](c.api, "SELECT id FROM vulnerability WHERE key='CVE-2026-0001'")
+	notAssess := testapi.Value[int64](c.api, `SELECT a.id FROM assessment a JOIN build b ON b.revision_id=a.revision_id WHERE b.name='b1.4-not' AND a.superseded_at IS NULL AND a.vulnerability_id=$1`, vulnID)
+	usedAssess := testapi.Value[int64](c.api, `SELECT a.id FROM assessment a JOIN build b ON b.revision_id=a.revision_id WHERE b.name='b1.4-used' AND a.superseded_at IS NULL AND a.vulnerability_id=$1`, vulnID)
+	notBuild := testapi.Value[int64](c.api, `SELECT id FROM build WHERE name='b1.4-not'`)
+	usedBuild := testapi.Value[int64](c.api, `SELECT id FROM build WHERE name='b1.4-used'`)
+
+	testdb.Exec(t, c.api.DB, `UPDATE build SET repo_url='https://github.com/org/pay',commit_sha=$1,source_provider='github' WHERE id=$2`, strings.Repeat("a", 40), usedBuild)
+	testdb.Exec(t, c.api.DB, `INSERT INTO code_usage_assessment(assessment_id,build_id,vulnerability_id,verdict) VALUES($1,$2,$3,'not_used')
+ ON CONFLICT (assessment_id) WHERE superseded_at IS NULL DO UPDATE SET verdict='not_used',failure_reason=''`, notAssess, notBuild, vulnID)
+	testdb.Exec(t, c.api.DB, `INSERT INTO code_usage_assessment(assessment_id,build_id,vulnerability_id,verdict,evidence_chain)
+ VALUES($1,$2,$3,'used','[{"dependencyPath":[],"callSites":[{"file":"Main.java","line":12}]}]'::jsonb)
+ ON CONFLICT (assessment_id) WHERE superseded_at IS NULL DO UPDATE SET verdict='used',failure_reason='',evidence_chain=excluded.evidence_chain`, usedAssess, usedBuild, vulnID)
+
+	seen := c.reader.Do("GET", "vulnerabilities/CVE-2026-0001/impact", nil, 200)
+	c.is(seen, map[string]string{
+		"items.0.hits.0.build.name":                    "b1.4-used",
+		"items.0.hits.0.source.sourceProvider":         "github",
+		"items.0.hits.0.codeUsage.verdict":             "used",
+		"items.0.hits.0.codeUsage.evidenceChain.0.callSites.0.file": "Main.java",
+		"items.0.hits.1.build.name":                    "b1.4-not",
+		"items.0.hits.1.source":                        "<nil>",
+		"items.0.hits.1.codeUsage.verdict":             "not_used",
+	})
+}

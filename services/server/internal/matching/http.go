@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/intelligence"
 	"pointer/server/internal/inventory"
@@ -29,12 +30,14 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 const assessmentItem = `jsonb_build_object('id',a.id,'verdict',a.verdict,'reason',a.reason,'disputed',a.disputed,'urgency',a.urgency,
  'score',a.score,'kev',a.kev,'category',a.category,'exempt',b.historical AND b.retired_at IS NOT NULL,'createdAt',a.created_at,
  'current',a.superseded_at IS NULL AND b.revision_id=a.revision_id,
+ 'codeUsageVerdict',cu.verdict,
  'service',jsonb_build_object('id',s.id,'name',s.name),'build',jsonb_build_object('id',b.id,'name',b.name,'version',b.version),'sbomId',a.revision_id,
  'component',CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('id',c.id,'name',c.name,'version',c.version,'purl',c.purl) END,
  'vulnerability',CASE WHEN v.id IS NOT NULL THEN jsonb_build_object('id',v.id,'key',v.key) END)`
 
 const assessmentTables = ` FROM assessment a JOIN sbom_revision r ON r.id=a.revision_id JOIN build b ON b.id=r.build_id JOIN service s ON s.id=b.service_id
- LEFT JOIN component_occurrence c ON c.id=a.component_id LEFT JOIN vulnerability v ON v.id=a.vulnerability_id `
+ LEFT JOIN component_occurrence c ON c.id=a.component_id LEFT JOIN vulnerability v ON v.id=a.vulnerability_id
+ LEFT JOIN code_usage_assessment cu ON cu.assessment_id=a.id AND cu.superseded_at IS NULL `
 
 func assessments(c *identity.Call) (any, error) {
 	f := c.Filter(`SELECT a.id FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL
@@ -44,6 +47,7 @@ func assessments(c *identity.Call) (any, error) {
 	f.Add("verdict", "a.verdict=$?")
 	f.Add("reason", "a.reason=$?")
 	f.Add("urgency", "a.urgency=$?")
+	f.Add("codeUsage", "EXISTS(SELECT FROM code_usage_assessment cu WHERE cu.assessment_id=a.id AND cu.superseded_at IS NULL AND cu.verdict=$?)")
 	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
 		f.Args = append(f.Args, intelligence.Names(q), q)
 		f.Query += fmt.Sprintf(` AND (a.vulnerability_id=ANY(ARRAY(SELECT id FROM vulnerability WHERE key=ANY($%[1]d) UNION SELECT vulnerability_id FROM vulnerability_alias WHERE alias=ANY($%[1]d)))
@@ -56,6 +60,7 @@ func assessment(c *identity.Call) (any, error) {
 	var item map[string]any
 	var component *int64
 	err := c.Row("SELECT "+assessmentItem+`||jsonb_build_object('ruleVersion',a.rule_version,'supersededAt',a.superseded_at,'closedReason',a.closed_reason,
+ 'codeUsage',`+alerts.CodeUsageSelectSQL("cu", "b")+`,
  'evidence',(SELECT coalesce(jsonb_agg(jsonb_build_object('role',e->>'role','reason',e->>'reason','package',e->>'package','span',e->'span',
    'document',CASE WHEN d.id IS NOT NULL THEN jsonb_build_object('id',d.id,'title',coalesce(x.title,y.title),'url',coalesce(x.url,y.url),
      'revision',x.id,'modifiedAt',x.modified_at,'current',x.id IS NULL OR x.id=d.revision_id,'source',p.name,'trust',p.trust,'origins',coalesce(x.origins,y.origins)) END,

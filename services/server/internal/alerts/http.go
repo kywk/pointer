@@ -26,8 +26,53 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 	auth.Route(m, "POST", "risk-requests/{id}/decisions", "security", 16<<10, decideRisk)
 }
 
+// SourceCoordinatesSQL projects build source coordinates as SourceCoordinates or NULL.
+func SourceCoordinatesSQL(b string) string {
+	return fmt.Sprintf(`CASE WHEN %[1]s.repo_url IS NOT NULL OR %[1]s.commit_sha IS NOT NULL OR %[1]s.branch IS NOT NULL OR %[1]s.source_provider IS NOT NULL
+ THEN jsonb_build_object('repoUrl',%[1]s.repo_url,'commitSha',%[1]s.commit_sha,'branch',%[1]s.branch,'sourceProvider',%[1]s.source_provider) END`, b)
+}
+
+// CodeUsageSelectSQL projects a code_usage_assessment row (with surface and source)
+// as CodeUsageAssessment or NULL.
+func CodeUsageSelectSQL(cu, b string) string {
+	return fmt.Sprintf(`CASE WHEN %[1]s.id IS NOT NULL THEN jsonb_build_object(
+ 'id',%[1]s.id,
+ 'assessmentId',%[1]s.assessment_id,
+ 'verdict',%[1]s.verdict,
+ 'confidence',%[1]s.confidence::float8,
+ 'surfaceRevision',%[1]s.surface_revision,
+ 'surface',(SELECT jsonb_build_object(
+   'id',sf.id,'packageKey',sf.package_key,'revision',sf.revision,'status',sf.status,'summary',sf.summary,
+   'affectedModules',sf.affected_modules,'affectedSymbols',sf.affected_symbols,'requiredConditions',sf.required_conditions,
+   'citations',sf.citations,'provider',sf.provider,'generator',sf.generator,'confidence',sf.confidence::float8,'generatedAt',sf.generated_at)
+  FROM vulnerable_surface sf WHERE sf.id=%[1]s.surface_id),
+ 'source',`+SourceCoordinatesSQL(b)+`,
+ 'evidenceChain',%[1]s.evidence_chain,
+ 'searchScope',%[1]s.search_scope,
+ 'failureReason',%[1]s.failure_reason,
+ 'sourceHash',%[1]s.source_hash,
+ 'cachedFromId',%[1]s.cached_from_id,
+ 'triggerKind',%[1]s.trigger_kind,
+ 'triggeredBy',(SELECT jsonb_build_object('id',ta.id,'name',ta.name) FROM account ta WHERE ta.id=%[1]s.triggered_by),
+ 'reviewedBy',(SELECT jsonb_build_object('id',ra.id,'name',ra.name) FROM account ra WHERE ra.id=%[1]s.reviewed_by),
+ 'reviewedAt',%[1]s.reviewed_at,
+ 'reviewConclusion',%[1]s.review_conclusion,
+ 'reviewAction',%[1]s.review_action,
+ 'reviewNote',%[1]s.review_note,
+ 'createdAt',%[1]s.created_at,
+ 'updatedAt',%[1]s.updated_at) END`, cu)
+}
+
+const alertCodeUsageVerdict = `(SELECT CASE min(CASE cu.verdict
+  WHEN 'used' THEN 1 WHEN 'possibly_used' THEN 2 WHEN 'pending' THEN 3 WHEN 'undetermined' THEN 4 WHEN 'not_used' THEN 5
+ END)
+ WHEN 1 THEN 'used' WHEN 2 THEN 'possibly_used' WHEN 3 THEN 'pending' WHEN 4 THEN 'undetermined' WHEN 5 THEN 'not_used' END
+ FROM alert_version x JOIN code_usage_assessment cu ON cu.assessment_id=x.assessment_id AND cu.superseded_at IS NULL
+ WHERE x.alert_id=a.id)`
+
 const item = `jsonb_build_object('id',a.id,'kind',CASE WHEN a.environment_id IS NULL THEN 'build' ELSE 'production' END,'state',a.state,'standing',a.standing,
  'urgency',a.urgency,'score',a.score,'kev',a.kev,'version',a.version,'openedAt',a.opened_at,'closedAt',a.closed_at,'acceptedUntil',a.accepted_until,
+ 'codeUsageVerdict',` + alertCodeUsageVerdict + `,
  'service',jsonb_build_object('id',s.id,'name',s.name),'vulnerability',jsonb_build_object('id',v.id,'key',v.key),
  'environment',CASE WHEN e.id IS NOT NULL THEN jsonb_build_object('id',e.id,'name',e.name,'state',e.state,'completeAt',e.complete_at) END,
  'assignee',CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id',p.id,'name',p.name) END,
@@ -51,6 +96,7 @@ func list(c *identity.Call) (any, error) {
 	f.Add("state", "(a.state=$? OR $?='active' AND a.closed_at IS NULL)")
 	f.Add("urgency", "a.urgency=$?")
 	f.Add("kind", "($?='build')=(a.build_id IS NOT NULL)")
+	f.Add("codeUsage", alertCodeUsageVerdict+"=$?")
 	f.Add("mine", "$?::text<>'' AND a.assignee_id=$1")
 	f.Add("pending", "$?::text<>'' AND EXISTS(SELECT FROM risk_request WHERE alert_id=a.id AND decision IS NULL)")
 	if q := strings.TrimSpace(c.Req.URL.Query().Get("q")); q != "" {
@@ -99,10 +145,13 @@ func detail(c *identity.Call) (any, error) {
 	var out map[string]any
 	err = c.Row("SELECT "+item+`||jsonb_build_object('waitingSince',a.waiting_since,
  'versions',(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'version',b.version,'state',x.state,'changedAt',x.changed_at,'sbomId',b.revision_id,
-   'count',d.instances,'status',d.status,'assessment',CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('id',w.id,'verdict',w.verdict,'reason',w.reason,
-    'component',o.name||coalesce(' '||nullif(o.version,''),'')) END) ORDER BY x.state,b.id)
+   'count',d.instances,'status',d.status,'source',`+SourceCoordinatesSQL("b")+`,
+   'assessment',CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('id',w.id,'verdict',w.verdict,'reason',w.reason,
+    'component',o.name||coalesce(' '||nullif(o.version,''),'')) END,
+   'codeUsage',`+CodeUsageSelectSQL("cu", "b")+`) ORDER BY x.state,b.id)
   FROM alert_version x JOIN build b ON b.id=x.build_id LEFT JOIN deployed_version d ON d.environment_id=a.environment_id AND d.build_name=b.name
-  LEFT JOIN assessment w ON w.id=x.assessment_id LEFT JOIN component_occurrence o ON o.id=w.component_id WHERE x.alert_id=a.id),
+  LEFT JOIN assessment w ON w.id=x.assessment_id LEFT JOIN component_occurrence o ON o.id=w.component_id
+  LEFT JOIN code_usage_assessment cu ON cu.assessment_id=w.id AND cu.superseded_at IS NULL WHERE x.alert_id=a.id),
  'conflicts',coalesce(e.conflicts,'[]'),
  'predecessor',(SELECT jsonb_build_object('id',o.id,'state',o.state,'closedAt',o.closed_at) FROM alert o WHERE o.id=a.predecessor_id),
  'successor',(SELECT jsonb_build_object('id',o.id,'state',o.state,'closedAt',o.closed_at) FROM alert o WHERE o.id=coalesce(a.successor_id,(SELECT min(id) FROM alert WHERE predecessor_id=a.id))),

@@ -46,7 +46,8 @@ func Reconcile(ctx context.Context, tx pgx.Tx, change Change) error {
 	if err != nil {
 		return err
 	}
-	return save(ctx, tx, f.evaluate())
+	changed, refreshed := f.evaluate()
+	return save(ctx, tx, changed, refreshed)
 }
 
 func lock(ctx context.Context, tx pgx.Tx, services []int64) error {
@@ -103,7 +104,7 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 		p.Versions = append(p.Versions, d)
 	}
 	f.alerts, err = collect(ctx, tx, func(r pgx.Rows, a **alert) error {
-		x := &alert{Versions: map[int64]string{}}
+		x := &alert{Versions: map[int64]string{}, storedAssessments: map[int64]*int64{}}
 		*a = x
 		return r.Scan(&x.ID, &x.Service, &x.Vulnerability, &x.Environment, &x.Build, &x.State, &x.Standing, &x.Urgency, &x.Score, &x.KEV, &x.Categories, &x.Scope)
 	}, `SELECT id,service_id,vulnerability_id,environment_id,build_id,state,standing,urgency,score::float8,kev,categories,
@@ -121,14 +122,16 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 	type covers struct {
 		alert, build int64
 		state        string
+		assessment   *int64
 	}
-	list, err := collect(ctx, tx, func(r pgx.Rows, c *covers) error { return r.Scan(&c.alert, &c.build, &c.state) },
-		"SELECT alert_id,build_id,state FROM alert_version WHERE alert_id=ANY($1)", ids)
+	list, err := collect(ctx, tx, func(r pgx.Rows, c *covers) error { return r.Scan(&c.alert, &c.build, &c.state, &c.assessment) },
+		"SELECT alert_id,build_id,state,assessment_id FROM alert_version WHERE alert_id=ANY($1)", ids)
 	if err != nil {
 		return nil, err
 	}
 	for _, c := range list {
 		known[c.alert].Versions[c.build] = c.state
+		known[c.alert].storedAssessments[c.build] = c.assessment
 		if known[c.alert].active() {
 			relevant[c.build] = true
 		}
@@ -141,13 +144,21 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 		key
 		hit
 	}
+	const activeConfirmed = `a.verdict='confirmed' AND NOT (coalesce(cu.review_conclusion,'')='not_used' AND coalesce(cu.review_action,'')='exclude')`
 	hits, err := collect(ctx, tx, func(r pgx.Rows, h *judged) error {
-		return r.Scan(&h.build, &h.vulnerability, &h.Confirmed, &h.Suspected, &h.Undetermined, &h.Score, &h.KEV, &h.Assessment, &h.Categories)
-	}, `SELECT b.id,a.vulnerability_id,bool_or(a.verdict='confirmed') AS confirmed,bool_or(a.verdict='suspected'),bool_or(a.verdict='undetermined'),
- (CASE WHEN bool_or(a.verdict='confirmed') THEN max(a.score) FILTER (WHERE a.verdict='confirmed') ELSE max(a.score) FILTER (WHERE a.verdict='suspected') END)::float8,
- bool_or(a.kev AND a.verdict IN ('confirmed','suspected')),min(a.id) FILTER (WHERE a.verdict='confirmed'),
- coalesce(array_agg(DISTINCT a.category) FILTER (WHERE a.verdict='confirmed'),'{}')
+		return r.Scan(&h.build, &h.vulnerability, &h.Confirmed, &h.Suspected, &h.Undetermined, &h.Score, &h.KEV, &h.Assessment, &h.Categories, &h.Downgraded, &h.CodeExcluded)
+	}, `SELECT b.id,a.vulnerability_id,
+ bool_or(`+activeConfirmed+`) AS confirmed,
+ bool_or(a.verdict='suspected'),
+ bool_or(a.verdict='undetermined'),
+ (CASE WHEN bool_or(`+activeConfirmed+`) THEN max(a.score) FILTER (WHERE `+activeConfirmed+`) ELSE max(a.score) FILTER (WHERE a.verdict='suspected') END)::float8,
+ bool_or(a.kev AND (`+activeConfirmed+` OR a.verdict='suspected')),
+ min(a.id) FILTER (WHERE `+activeConfirmed+`),
+ coalesce(array_agg(DISTINCT a.category) FILTER (WHERE `+activeConfirmed+`),'{}'),
+ coalesce(bool_and(coalesce(cu.review_conclusion,'')='not_used' AND coalesce(cu.review_action,'')='downgrade') FILTER (WHERE `+activeConfirmed+`),false),
+ bool_or(a.verdict='confirmed' AND coalesce(cu.review_conclusion,'')='not_used' AND coalesce(cu.review_action,'')='exclude')
  FROM build b JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL
+ LEFT JOIN code_usage_assessment cu ON cu.assessment_id=a.id AND cu.superseded_at IS NULL
  WHERE b.service_id=ANY($1) AND a.vulnerability_id IS NOT NULL AND ($2::bigint[] IS NULL OR a.vulnerability_id=ANY($2)) AND ($3::bigint[] IS NULL OR b.id=ANY($3))
  GROUP BY 1,2`, change.Services, change.Vulnerabilities, only)
 	if err != nil {
@@ -169,7 +180,7 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 
 // save writes new alerts first, since a build warning may refer to the
 // production alert that takes over.
-func save(ctx context.Context, tx pgx.Tx, changed []*alert) error {
+func save(ctx context.Context, tx pgx.Tx, changed, refreshed []*alert) error {
 	batch, fresh := &pgx.Batch{}, map[*alert]bool{}
 	for _, a := range changed {
 		if a.ID != 0 {
@@ -211,6 +222,11 @@ func save(ctx context.Context, tx pgx.Tx, changed []*alert) error {
 		// A request that no longer fits must be made again.
 		if !slices.Contains(requestable, a.State) {
 			batch.Queue("UPDATE risk_request SET decision='withdrawn',decided_at=now() WHERE alert_id=$1 AND decision IS NULL", a.ID)
+		}
+	}
+	for _, a := range refreshed {
+		for _, id := range slices.Sorted(maps.Keys(a.refreshed)) {
+			batch.Queue("UPDATE alert_version SET assessment_id=$3 WHERE alert_id=$1 AND build_id=$2", a.ID, id, a.refreshed[id])
 		}
 	}
 	return tx.SendBatch(ctx, batch).Close()

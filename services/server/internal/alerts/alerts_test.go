@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/alerts"
 	"pointer/server/internal/deployment"
 	"pointer/server/internal/identity"
@@ -460,4 +461,78 @@ func TestUnlistedUnknownSafety(t *testing.T) {
 	c.deploy(true, "b16")
 	c.blockers(2, "unlisted_version[b16]")
 	c.is(c.act(c.developer, 2, 409, "verify"), "code", "not_proven")
+}
+
+func TestCodeUsageExclusionAndDowngradeAggregation(t *testing.T) {
+	c := start(t)
+	// Build with two vulnerable components: ledger (9.8, excluded via not_used/exclude)
+	// and second (7.2, remaining active confirmed).
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	form.WriteField("buildId", "b-two")
+	form.WriteField("version", "b-two")
+	part, _ := form.CreateFormFile("file", "bom.json")
+	part.Write([]byte(`{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"component":{"bom-ref":"app","type":"application","name":"b-two"}},
+ "components":[
+   {"bom-ref":"ledger","type":"library","group":"org.example","name":"ledger","version":"1.4","purl":"pkg:maven/org.example/ledger@1.4"},
+   {"bom-ref":"helper","type":"library","group":"org.example","name":"helper","version":"1.0","purl":"pkg:maven/org.example/helper@1.0"}
+ ],
+ "dependencies":[{"ref":"app","dependsOn":["ledger","helper"]},{"ref":"ledger"},{"ref":"helper"}]}`))
+	form.Close()
+	c.owner.Do("POST", fmt.Sprintf("services/%d/sboms", c.service), testapi.Upload{Type: form.FormDataContentType(), Body: body.Bytes()}, 202, "Idempotency-Key", rand.Text())
+	c.work()
+
+	// Publish high-score KEV advisory for ledger and lower-score non-KEV advisory for helper under CVE-2026-0001.
+	testapi.Value[int64](c.api, `WITH s AS (INSERT INTO source(name,kind,url,trust,interval_minutes) VALUES('vendor','osv','https://vendor','A',60) RETURNING id),
+ d AS (INSERT INTO document(source_id,external_id,kind) SELECT id,'CVE-2026-0001','vulnerability' FROM s RETURNING id),
+ r AS (INSERT INTO document_revision(document_id,digest,title,body,url,raw) SELECT id,sha256(gen_random_uuid()::text::bytea),'合成公告','','https://vendor/1','{}' FROM d RETURNING id),
+ p1 AS (INSERT INTO affected_package(revision_id,package_key,name,otherwise,spans)
+  SELECT id,'maven/org.example/ledger','org.example/ledger','unaffected',jsonb_build_array(jsonb_build_object('status','affected','from','0','before','1.5')) FROM r),
+ p2 AS (INSERT INTO affected_package(revision_id,package_key,name,otherwise,spans)
+  SELECT id,'maven/org.example/helper','org.example/helper','unaffected',jsonb_build_array(jsonb_build_object('status','affected','from','0','before','2.0')) FROM r),
+ w1 AS (INSERT INTO score_revision(revision_id,package_key,origin,cvss,vector,base) SELECT id,'maven/org.example/ledger','vendor','3.1','synthetic',9.8 FROM r),
+ w2 AS (INSERT INTO score_revision(revision_id,package_key,origin,cvss,vector,base) SELECT id,'maven/org.example/helper','vendor','3.1','synthetic',7.2 FROM r),
+ v AS (INSERT INTO vulnerability(key) VALUES('CVE-2026-0001') RETURNING id),
+ l AS (INSERT INTO document_vulnerability SELECT d.id,v.id FROM d,v),
+ j AS (INSERT INTO job(kind,payload) SELECT 'match',jsonb_build_object('vulnerabilities',jsonb_build_array(id)) FROM v)
+ SELECT r.id FROM r`)
+	testdb.Exec(t, c.api.DB, "UPDATE document d SET revision_id=(SELECT max(id) FROM document_revision WHERE document_id=d.id)")
+	c.work()
+	c.deploy(true, "b-two")
+
+	// Initially alert uses max score 9.8 and immediate urgency.
+	c.want("build promoted affected immediate 9.8 b-two=affected; production open affected immediate 9.8 b-two=affected")
+
+	// Exclude ledger via code_usage_assessment -> alert must drop ledger's 9.8 and reflect helper's 7.2/daily!
+	buildID := testapi.Value[int64](c.api, "SELECT id FROM build WHERE name='b-two'")
+	vulnID := testapi.Value[int64](c.api, "SELECT id FROM vulnerability WHERE key='CVE-2026-0001'")
+	ledgerAssess := testapi.Value[int64](c.api, `SELECT a.id FROM assessment a JOIN component_occurrence c ON c.id=a.component_id
+ WHERE a.superseded_at IS NULL AND c.name='org.example/ledger'`)
+	helperAssess := testapi.Value[int64](c.api, `SELECT a.id FROM assessment a JOIN component_occurrence c ON c.id=a.component_id
+ WHERE a.superseded_at IS NULL AND c.name='org.example/helper'`)
+
+	testdb.Exec(t, c.api.DB, `INSERT INTO code_usage_assessment
+ (assessment_id,build_id,vulnerability_id,package_key,verdict,reviewed_by,reviewed_at,review_conclusion,review_action,review_note)
+ VALUES($1,$2,$3,'maven/org.example/ledger','not_used',1,now(),'not_used','exclude','未使用 ledger')
+ ON CONFLICT (assessment_id) WHERE superseded_at IS NULL DO UPDATE
+ SET verdict='not_used',failure_reason='',reviewed_by=1,reviewed_at=now(),review_conclusion='not_used',review_action='exclude',review_note='未使用 ledger'`, ledgerAssess, buildID, vulnID)
+	if err := pgx.BeginFunc(t.Context(), c.api.DB, func(tx pgx.Tx) error {
+		return alerts.Reconcile(t.Context(), tx, alerts.Change{Services: []int64{c.service}, Vulnerabilities: []int64{vulnID}, Builds: []int64{buildID}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.want("build promoted affected immediate 9.8 b-two=affected; production open affected daily 7.2 b-two=affected")
+
+	// Downgrade helper too -> all remaining active confirmed components are downgraded -> urgency becomes watch!
+	testdb.Exec(t, c.api.DB, `INSERT INTO code_usage_assessment
+ (assessment_id,build_id,vulnerability_id,package_key,verdict,reviewed_by,reviewed_at,review_conclusion,review_action,review_note)
+ VALUES($1,$2,$3,'maven/org.example/helper','not_used',1,now(),'not_used','downgrade','降級追蹤 helper')
+ ON CONFLICT (assessment_id) WHERE superseded_at IS NULL DO UPDATE
+ SET verdict='not_used',failure_reason='',reviewed_by=1,reviewed_at=now(),review_conclusion='not_used',review_action='downgrade',review_note='降級追蹤 helper'`, helperAssess, buildID, vulnID)
+	if err := pgx.BeginFunc(t.Context(), c.api.DB, func(tx pgx.Tx) error {
+		return alerts.Reconcile(t.Context(), tx, alerts.Change{Services: []int64{c.service}, Vulnerabilities: []int64{vulnID}, Builds: []int64{buildID}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.want("build promoted affected immediate 9.8 b-two=affected; production open affected watch 7.2 b-two=affected")
 }

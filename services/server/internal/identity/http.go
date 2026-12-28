@@ -69,8 +69,8 @@ type Action func(*Call) (any, error)
 const bodyLimit = 32 << 10
 
 // Route registers an endpoint below /api/v1/. Access is public, login, cd,
-// ingest, member, system, security or admin, where admin accepts either company
-// role. Limit bounds the request body in bytes.
+// ingest, agent, member, system, security or admin, where admin accepts either
+// company role. Limit bounds the request body in bytes.
 func (s *Server) Route(m *http.ServeMux, method, path, access string, limit int64, fn Action) {
 	s.route(m, method, path, access, limit, 12*time.Second, func(c *Call) (any, error) { return c.Transact(fn) })
 }
@@ -178,7 +178,7 @@ func (s *Server) Register(m *http.ServeMux) {
 }
 
 func (c *Call) execute(fn Action) (any, error) {
-	if c.Req.Method != http.MethodGet && c.Req.Method != http.MethodHead && c.access != "cd" && c.access != "ingest" {
+	if c.Req.Method != http.MethodGet && c.Req.Method != http.MethodHead && c.access != "cd" && c.access != "ingest" && c.access != "agent" {
 		if c.Req.Header.Get("Origin") != c.origin {
 			return nil, Forbidden
 		}
@@ -212,7 +212,7 @@ func (c *Call) Transact(fn Action) (any, error) {
 	c.Tx = tx
 	defer func() { c.Tx = nil }()
 	switch access := c.access; access {
-	case "public", "login", "cd", "ingest":
+	case "public", "login", "cd", "ingest", "agent":
 	case "member", "system", "security", "admin":
 		if err := c.authenticate(); err != nil {
 			return nil, err

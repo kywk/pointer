@@ -27,8 +27,10 @@ import (
 	"pointer/server/internal/notification"
 	"pointer/server/internal/overview"
 	"pointer/server/internal/platform"
+	"pointer/server/internal/reachability"
 	"pointer/server/internal/recovery"
 	"pointer/server/internal/retention"
+	"pointer/server/internal/surface"
 	"pointer/server/internal/watch"
 )
 
@@ -113,6 +115,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	surfaces := surface.New(db, assistant)
+	reach, err := reachability.New(db, auth)
+	if err != nil {
+		return err
+	}
 	var wg sync.WaitGroup
 	work := func() {
 		// Nothing is sent before a restored copy was recognized.
@@ -137,6 +144,10 @@ func run() error {
 		write := platform.Lane{"ai.digest": assistant.Digest}
 		wg.Go(func() { platform.Consume(ctx, db, write, write) })
 		wg.Go(func() { assistant.Schedule(ctx) })
+		surf := platform.Lane{"ai.surface": surfaces.Extract}
+		wg.Go(func() { platform.Consume(ctx, db, surf, surf) })
+		wg.Go(func() { surfaces.Schedule(ctx) })
+		wg.Go(func() { reach.Schedule(ctx) })
 		wg.Go(func() { retention.Schedule(ctx, db) })
 		// Neither of these is urgent, so they share a lane.
 		wg.Go(func() {
@@ -163,6 +174,8 @@ func run() error {
 		overview.Register(mux, auth)
 		exposure.Register(mux, auth)
 		assistant.Register(mux)
+		surface.Register(mux, auth)
+		reach.Register(mux)
 		retention.Register(mux, auth)
 		recovery.Register(mux, auth)
 		notification.RegisterRecovery(mux, auth)
