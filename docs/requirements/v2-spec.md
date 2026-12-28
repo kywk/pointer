@@ -2,6 +2,8 @@
 
 本文件延伸[第一版規格](spec.md)，定義 Pointer 第二版（M7～M11）的核心行為與驗收案例。領域用語以 [GLOSSARY.md](../../GLOSSARY.md) 為準，系統架構與流程圖見[第二版架構與機制](../architecture/v2-mechanisms.md)，分批實作計畫見[第二版實作計畫](../v2-implementation-plan.md)，UI 與左側欄規範見 [DESIGN.md](../../DESIGN.md)。
 
+> **與第一版文件的取代關係**：本規格與 `DESIGN.md` v2.0.0 取代第一版文件（[experience.md](experience.md)、[mvp.md](mvp.md)）中的頂欄導覽、平鋪首頁、`unlisted is unknown` 待決註記，以及「CI/CD 主動推送 SBOM 延後」邊界；其餘第一版資料隔離、授權與告警狀態機規則維持不變。
+
 ## 核心定位與產品線分工
 
 Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產品線中與上下游分工如下：
@@ -37,14 +39,15 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
    - **手動觸發**：中／低風險（CVSS < 7.0）、未上線建置版本或前次分析失敗者，提供授權成員手動觸發／重試分析。
 4. **告警權威與人工確認原則（對應 [ADR-0011](../adr/0011-two-stage-impact-and-controlled-code-analysis.md)）**：
    - 第一階段版本命中與通報門檻仍由確定性規則決定，AI 或受控代理異常時不影響基本通報。
-   - 當第二階段判定為「未發現使用」時，告警保留不自動靜音，於畫面上明確標示「未發現使用（AI 研判，待人工確認）」，提供授權人員一鍵採納並填寫確認紀錄以排除（轉為 `excluded`）或降級追蹤，保留完整稽核軌跡。
+   - 當第二階段判定為「未發現使用」時，告警保留不自動靜音，於畫面上明確標示「未發現使用（AI 研判，待人工確認）」，提供授權人員一鍵採納並填寫確認紀錄：選擇**排除（`exclude`）**會將告警轉為 `excluded` 並於 VEX 輸出 `not_affected`（須具備完整審查者、時間與理由）；選擇**降級追蹤（`downgrade`）**保留告警開啟與觀察狀態，VEX 仍輸出 `affected`。全程保留稽核軌跡。
+   - **受控分析代理設定（`/code-analysis`，僅系統管理者）**：透過 `GET/PUT /api/v1/admin/code-analysis` 管理模式（`off`、`webhook`、`corgi`）、端點網址、專案／代理名稱、派發憑證（`credentialId`）與獨立回呼憑證（`callbackCredentialId`，二者皆為 `/integrations` 管理的 `agent` 類型憑證，至少 32 字元無空白）及逾時（`30–7200` 秒）。代理透過 `POST /api/v1/internal/analysis-jobs/{id}/result` 帶回呼憑證回報結果；任務狀態機為 `queued → dispatched → running → succeeded | failed | timed_out | cancelled`。
 5. **跨建置快取（Deduplication）**：
    - 相同 `(漏洞、套件座標與版本、受影響功能面修訂、原始碼 commitSha 或相關檔案雜湊)` 的分析結果自動重用快取，避免連續建置重複消耗受控代理算力；支援強制重新分析。
 
 ### 影響報告匯出與 VEX 輸出
 
 - 單一 CVE 影響報告與單一告警詳情支援匯出 **Markdown** 與 **PDF**（可列印格式），固定包含「漏洞概要與分數、區塊一版本與部署影響、區塊二功能面與程式碼使用證據鏈、處理狀態與核准紀錄」。
-- 經人工確認「未發現使用」或「確認不受影響」的項目，支援匯出標準 **VEX（OpenVEX／CycloneDX VEX JSON）**，供 Husky、SonarQube 或企業合規稽核端匯入，避免同一誤報在下游工具重複觸發。
+- 服務詳情頁與告警詳情頁提供服務層級 **VEX（OpenVEX／CycloneDX VEX JSON）** 匯出（`GET /api/v1/services/{id}/vex`），經人工確認「未發現使用＋排除」或第一階段「確認不受影響」的項目才輸出 `not_affected`，供 Husky、SonarQube 或企業合規稽核端匯入，避免同一誤報在下游工具重複觸發。
 
 ## 2　CVE 分數、四級嚴重度與立即處理規範
 
@@ -57,7 +60,7 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
 | **重** | `CVSS 7.0 – 8.9` | 明確顯示數值，例如 `CVSS 7.5 · 重` |
 | **中** | `CVSS 4.0 – 6.9` | 明確顯示數值，例如 `CVSS 5.3 · 中` |
 | **輕** | `CVSS 0.1 – 3.9` | 明確顯示數值，例如 `CVSS 3.1 · 輕` |
-| **未評分** | 尚無有效 CVSS 分數 | 明確顯示 `CVSS 未評分`，不留白 |
+| **未評分** | 尚無有效 CVSS 分數（含 `null` 或 `0.0`） | 明確顯示 `CVSS 未評分`，不留白 |
 
 ## 3　總覽三層聚焦與左側欄導覽
 
@@ -78,9 +81,14 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
 
 ## 4　CI/CD 主動推送 SBOM（對接 Husky Plugin）
 
-- 新增受授權的 CI/CD SBOM 推送 API（使用服務／專案範圍 API Token，支援輪替與撤銷，記錄稽核日誌）。
-- 支援上傳 CycloneDX JSON 1.6／1.7 清冊，並於請求欄位或 CycloneDX `metadata` 攜帶**原始碼座標**（`repoUrl`、`commitSha`、`branch`、`buildId`、`imageDigest`）。
+- 新增受授權的 CI/CD SBOM 推送 API（`POST /api/v1/services/{id}/sboms/ingest`），使用**服務範圍 API Token**（`service_id` 綁定、scope 為 `sbom:ingest`，支援 `/ingest-tokens/{tokenId}/rotate` 輪替與撤銷，記錄稽核日誌）。
+- 支援上傳 CycloneDX JSON 1.6／1.7 清冊，並於請求欄位或 CycloneDX `metadata` 攜帶**原始碼座標**（`repoUrl`、`commitSha`〔40 或 64 碼十六進位〕、`branch`、`sourceProvider`〔`github|gitlab|gitea|bitbucket|azure_devops|other`〕、`buildId`、`imageDigest`）。
 - 推送成功後自動建立或更新對應建置版本與清冊修訂，立即觸發第一階段版本比對，並依規則接續排程第二階段程式碼使用分析。
+
+### 告警與判定可分享篩選網址參數
+
+- `/alerts` 支援 `q`、`state`（預設未結案 `active`，可選 `all` 或各狀態）、`urgency`、`kind`、`severity`（`critical|high|medium|low|unscored`）、`codeUsage`（單值或逗號分隔：`used,possibly_used`、`not_used,undetermined,pending,unanalyzed` 等）、`mine=1`、`pending=1`、`service`。
+- `/assessments` 支援 `service`、`verdict`、`codeUsage`；`/vulnerabilities` 支援 `major=true`、`severity`。
 
 ## 驗收案例（V2-01 ～ V2-10）
 

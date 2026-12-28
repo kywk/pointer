@@ -19,7 +19,7 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 
 以本頁和 [DESIGN.md](../../DESIGN.md) 為入口。下列路徑是瀏覽器網址，後端 HTTP 路徑與欄位以 OpenAPI 為準。歷史任務的截圖、計時和決策編號供追溯。
 
-1. **先建資料與授權。** 空庫以 [Flyway](../../db/migrations/) 依序升到 V22，保留 V19 空號。採 [Go 模組邊界](../architecture/overview.md#程式與模組)與[交易規則](../architecture/mechanisms.md)。準備兩隊、各隊成員、純系統管理者與資安管理者，逐種驗證可見範圍。
+1. **先建資料與授權。** 空庫以 [Flyway](../../db/migrations/) 依序升到 V27（保留 V19 空號；V23～V27 支援第二版分析與比對索引）。採 [Go 模組邊界](../architecture/overview.md#程式與模組)與[交易規則](../architecture/mechanisms.md)。準備兩隊、各隊成員、純系統管理者與資安管理者，逐種驗證可見範圍。
 2. **建立可離線閱讀的情報站。** 同源提供前端與 `/api/v1`，保留直接開啟詳情與重新整理。未登入先顯示登入表單。登入後讀取身分，只有獲授權者可開啟資料。先用沒有清冊、AI 停用與外網中斷的組合驗收。
 3. **接上判定、告警和通知。** 走完下方付款案例，再用 [MVP](mvp.md) 補驗風險接受、來源衝突與版本未知。分別測試匯入單份清冊與公告改版。前者只重評指定清冊，後者須重評所有相關有效清冊，包含需撤銷舊判定者。
 4. **復原與發布。** 以 [S01～S16](security-operations.md) 驗證失敗路徑，再按 [R01～R11](release.md) 記錄同一候選版的功能、容量與外部整合證據。只有本機合成測試時維持未驗證項目。
@@ -33,13 +33,15 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 | 軟體資產 | `/services[/數字]`、`/projects/:id`、`/components[/數字]`、`/sboms/:id`、`/services/:id/{sboms,deployments,comparison}` | 專案歸屬、相依路徑、兩版比較及部署快照 |
 | 告警與處理 | `/alerts[/數字]`、`/assessments[/數字]` | 可分享篩選、判定證據、版本與歷程。告警依回傳的 `actions` 顯示可執行操作，送出時帶目前版本 |
 | 通知中心 | `/notifications[/數字]`、`/notification-policies` | 未讀屬於個人，收件設定按管理範圍限制 |
-| 系統管理 | `/accounts`、`/integrations`、`/notification-settings`、`/ai`、`/deliveries`、`/recovery`、`/retention`、`/audit` | 系統管理者可進入全部管理頁。僅具資安管理角色者可進入資料保存。無管理權限的深連結顯示原因與回總覽入口 |
+| 系統管理 | `/accounts`、`/integrations`、`/notification-settings`、`/ai`、`/code-analysis`、`/deliveries`、`/recovery`、`/retention`、`/audit` | 系統管理者可進入全部管理頁。僅具資安管理角色者可進入資料保存。無管理權限的深連結顯示原因與回總覽入口 |
 
 方括號代表可選路段，大括號擇一。未列出的網址回總覽。導覽只決定入口，API 仍須逐次檢查角色與服務授權。一般成員、協作團隊和管理者的資料範圍依 [MVP](mvp.md) 核對。
 
 ## 核心行為
 
-同版交付 Vue 3／TypeScript 網站、Go API 與背景工作、離線打包工具 `pointer-cli`。Docker Compose 可搭配隨附或既有 PostgreSQL，資料庫同時承擔搜尋、工作佇列與待送通知。
+同版交付 Vue 3／TypeScript 網站、Go API 與背景工作（CLI 入口支援 `pointer all|api|worker|bootstrap|reset-account|health|recover [--stopped-at TIME]`）、離線打包工具 `pointer-cli`。Docker Compose 可搭配隨附或既有 PostgreSQL，資料庫同時承擔搜尋、工作佇列與待送通知。
+
+- **驗證與安全契約。** 本機密碼以 Argon2id 雜湊、機密憑證以 AES-256-GCM（`MASTER_KEY`）加密；預設連續失敗 5 次鎖定 15 分鐘，工作階段 Cookie 採 `Secure; HttpOnly; SameSite=Lax`（預設 8 小時）。寫入請求須驗證 `Origin` 與 `X-CSRF-Token`（登入前由 `GET /api/v1/sessions/options`、登入後由 `GET /api/v1/me` 取得）。TOTP 採 SHA-1／6 位數／30 秒（容許 ±30 秒偏差、單次使用、驗證挑戰 3 分鐘逾期）。OIDC 採 PKCE S256 與預先綁定之 `issuer`+`subject`（不依 email 自動關聯），系統／資安管理者須 `amr` 含 `"mfa"` 或補過 TOTP。
 
 - **情報與公司影響分開。** 新聞、訂閱與 AI 摘要可引導查證。AI 僅接收公開情資並附出處。內網依公告、元件身分與版本判定，授權範圍同時限制明細、搜尋、統計及通知連結。
 - **先判定適用性，再決定急迫性。** 公告修訂、清冊匯入或部署變動都要重評。只有明確補登且有停止運行證據的歷史建置免發預警。可信版本證據衝突時，新案送疑似覆核，舊案保留並標示爭議。確認命中後，KEV（含無分數）或 CVSS ≥ 9.0 立即通報，7.0～8.9 納入每日摘要，其餘留站追蹤。
@@ -64,6 +66,6 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 
 - 登入支援本機帳號與 OIDC，系統及資安管理者都須 MFA。情資可直連、經企業代理或匯入受信任簽署者的完整包與增量包。
 - AI 可停用、使用 OpenAI 相容端點或 Corgi。通知支援站內、瀏覽器彈窗、電子郵件及 Slack。還原備份後先核對待送項目，送達狀態不明時交由人工處理。
-- 清冊以 CycloneDX JSON 1.6／1.7 檔案匯入。部署可由授權人員附證據登錄，或由 CD 回報事件與完整快照。
+- 清冊以 CycloneDX JSON 1.6／1.7 檔案匯入，第二版已擴充 CI/CD 主動推送（見[第二版規格](v2-spec.md)）。部署可由授權人員附證據登錄，或由 CD 回報事件與完整快照。
 
-後續階段處理 Sonatype API、SPDX、CI/CD 主動上傳 SBOM、通用獨立 A2A、互動式 AI 問答、Telegram、Microsoft Teams、通用 Webhook 及 Kubernetes 部署。Kubernetes 與 Argo CD 的部署資料整合另行評估。自動改寫程式與執行修復不納入本計畫。
+後續階段處理 Sonatype API、SPDX、通用獨立 A2A、互動式 AI 問答、Telegram、Microsoft Teams、通用 Webhook 及 Kubernetes 部署。Kubernetes 與 Argo CD 的部署資料整合另行評估。自動改寫程式與執行修復不納入本計畫。

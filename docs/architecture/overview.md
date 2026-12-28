@@ -38,7 +38,7 @@ Pointer 部署在企業內網。系統把公開情資帶入內網，再對照公
 
 ## 程式與模組
 
-前端採 Vue 3、TypeScript、Vite、Vue Router 與 Pinia。使用 PrimeVue 與共用樣式。以 Vue [ChartFrame](../../apps/web/src/ChartFrame.vue) 呈現趨勢與數值表，重建時須保留[圖表操作與表格檢視](../requirements/experience.md#版面與互動)。
+前端採 Vue 3、TypeScript、Vite、Vue Router 與 Pinia，搭配語意化原生 HTML 與共用樣式（無額外大型 UI 套件相依）。以 Vue [ChartFrame](../../apps/web/src/ChartFrame.vue) 呈現趨勢與數值表，重建時須保留[圖表操作與表格檢視](../requirements/experience.md#版面與互動)。
 
 ```text
 pointer/
@@ -57,6 +57,9 @@ pointer/
 │       ├── alerts/           告警、修復與風險接受
 │       ├── notification/     收件人、通知派送及重試
 │       ├── ai/               公開情資的 AI 串接
+│       ├── surface/          公開情資受影響功能面萃取
+│       ├── reachability/     受控程式碼使用分析、快取、人工確認與 VEX 匯出
+│       ├── report/           兩段式影響評估報告（JSON／Markdown／PDF）
 │       ├── exposure/         跨清冊比較與服務影響
 │       ├── bundle/           離線情資包格式與簽章
 │       ├── recovery/         還原與派送對帳

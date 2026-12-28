@@ -149,6 +149,17 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 
 V22 會回填部署歷程，建立觸發器時短暫擋住部署回報，CD 可用相同內容重送。正式資料量的遷移與重新比對時間尚未量測，請先以備份副本演練。
 
+## 從 V22 升級到 V27
+
+先備份並安排維護時段。遷移會自動執行（保留 `V19` 空號），新增第二版功能所需資料表與比對效能索引：
+
+- `V23`：服務層級 CI/CD SBOM 推送權杖與建置原始碼座標（`repo_url`、`commit_sha`、`branch`、`source_provider`）。
+- `V24`：公開情資受影響功能面（`vulnerable_surface`、`surface_extraction`、`surface_source`）與 `ai.surface` 背景工作類型。
+- `V25`：受控分析代理設定（`reachability_setting`）、`agent` 整合憑證類型、程式碼使用判定與分析工作佇列（`code_usage_assessment`、`analysis_job`）。
+- `V26`～`V27`：三層總覽聚合索引，以及漏洞合併、SBOM 匯入與清冊比對索引（`vulnerability_merged_into`、`sbom_revision_job`、`component_occurrence_rev_pkg/prod`、`affected_package_rev_pkg`）。
+
+升級後，系統管理者可在 `/integrations` 建立 `agent` 憑證並於 `/code-analysis` 啟用受控分析代理（未啟用時維持 `off`，不影響第一階段通報）；服務管理者可在服務詳情頁建立與輪替 CI/CD 推送權杖。
+
 ## 分開資料庫帳號
 
 | 帳號 | 用途 | 權限 |
