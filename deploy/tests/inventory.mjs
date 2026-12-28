@@ -1,6 +1,6 @@
 // Two teams and two synthetic inventories: formats 1.6 and 1.7, coverage,
 // dependency paths, rejected files and access, through the API and browser.
-import { chromium } from 'playwright-core'
+import { chromium, request } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { client as connect, random, sensitive } from './client.mjs'
@@ -88,6 +88,7 @@ try {
   await page.getByRole('button', { name: '匯入清冊' }).click()
   await page.getByText('匯入完成。').waitFor({ timeout: 20000 })
   await page.getByRole('link', { name: '建置 b1.3 · 版本 1.3' }).click()
+  await page.getByText('未綁定原始碼座標').waitFor()
   await page.getByRole('row', { name: /間接相依 部分列出/ }).getByText('缺少可比對版本 1 個').waitFor()
   await page.getByLabel('名稱或套件座標').fill('org.example/ledger')
   await page.getByRole('button', { name: '篩選' }).click()
@@ -99,6 +100,66 @@ try {
   await page.getByRole('button', { name: '撤回證據' }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+
+  await page.goto('/services/' + service)
+  await page.getByRole('heading', { name: 'CI/CD 推送權杖' }).waitFor()
+  await page.getByLabel('權杖名稱').fill('husky-ci')
+  await page.getByRole('button', { name: '建立推送權杖' }).click()
+  await page.getByText('此權杖僅於建立或輪替當下顯示一次，請立即妥善保存。').waitFor()
+  const ingestToken = (await page.locator('.token-value').innerText()).trim()
+  assert.match(ingestToken, /^\d+\..+$/)
+  sensitive.push(ingestToken)
+  const snippet = await page.locator('.curl-snippet').innerText()
+  assert.ok(snippet.includes('/api/v1/services/' + service + '/sboms/ingest'))
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+
+  const tokensPage = await owner('services/' + service + '/ingest-tokens')
+  assert.equal(tokensPage.total, 1)
+  await reader('services/' + service + '/ingest-tokens', null, 403)
+  await other('services/' + service + '/ingest-tokens', null, 404)
+  await root('services/' + service + '/ingest-tokens', null, 404)
+
+  const ci = await request.newContext({ ignoreHTTPSErrors: true, baseURL: origin + '/api/v1/' })
+  try {
+    const commitSha = '0123456789abcdef0123456789abcdef01234567'
+    const repoUrl = 'https://github.com/example/payment-service'
+    const res = await ci.post('services/' + service + '/sboms/ingest', {
+      headers: { Authorization: 'Bearer ' + ingestToken, 'User-Agent': 'husky/9.0' },
+      data: {
+        buildId: 'b-ci-1',
+        version: '1.8.0',
+        repoUrl,
+        commitSha,
+        branch: 'main',
+        sourceProvider: 'github',
+        sbom: JSON.parse(text),
+      },
+    })
+    assert.equal(res.status(), 202)
+    const acceptedCi = await res.json()
+    assert.equal(acceptedCi.buildName, 'b-ci-1')
+    await owner.job(acceptedCi.jobId)
+
+    await page.goto('/services/' + service + '/sboms')
+    const ciRecord = page.locator('.record', { hasText: '建置 b-ci-1 · 版本 1.8.0' })
+    await ciRecord.getByText('Husky CI/CD').waitFor()
+    await ciRecord.getByText('分支 main').waitFor()
+    await ciRecord.getByText(commitSha.slice(0, 8)).waitFor()
+    await ciRecord.getByRole('link', { name: '建置 b-ci-1 · 版本 1.8.0' }).click()
+    await page.getByRole('heading', { name: '原始碼座標' }).waitFor()
+    await page.getByText('GitHub').waitFor()
+    await page.locator('code', { hasText: repoUrl }).waitFor()
+    assert.equal(await page.getByRole('link', { name: repoUrl }).count(), 0)
+    await page.locator('code', { hasText: commitSha }).waitFor()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  } finally {
+    await ci.dispose()
+  }
+
+  await page.goto('/services/' + service)
+  page.once('dialog', d => d.accept())
+  await page.locator('.ingest-tokens .record', { hasText: 'husky-ci' }).getByRole('button', { name: '撤銷' }).click()
+  await page.locator('.ingest-tokens .record', { hasText: 'husky-ci' }).getByText('已撤銷').waitFor()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

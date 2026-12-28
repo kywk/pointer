@@ -1,0 +1,233 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { useSession } from './session'
+import { useTask } from './useTask'
+import { time } from './labels'
+import type { CreatedIngestToken, IngestToken } from './inventory'
+import SuccessNotice from './SuccessNotice.vue'
+
+const { serviceId } = defineProps<{ serviceId: number }>()
+const session = useSession()
+const { run, busy, error } = useTask()
+
+const tokens = shallowRef<IngestToken[]>([])
+const loaded = shallowRef(false)
+const created = shallowRef<CreatedIngestToken>()
+const name = shallowRef('')
+const days = shallowRef<string | number>('')
+const notice = shallowRef('')
+const copied = shallowRef(false)
+const secretPanel = useTemplateRef<HTMLElement>('secretPanel')
+
+const origin = computed(() => (typeof window !== 'undefined' ? window.location.origin : 'https://pointer.example'))
+const curlSnippet = computed(() => {
+  if (!created.value) return ''
+  return [
+    `curl -fsS -X POST "${origin.value}/api/v1/services/${serviceId}/sboms/ingest" \\`,
+    `  -H "Authorization: Bearer ${created.value.token}" \\`,
+    '  -F "file=@sbom.cdx.json" \\',
+    '  -F "buildId=$BUILD_ID" \\',
+    '  -F "version=$APP_VERSION" \\',
+    '  -F "commitSha=$GIT_COMMIT" \\',
+    '  -F "branch=$GIT_BRANCH" \\',
+    '  -F "repoUrl=$GIT_REMOTE"',
+  ].join('\n')
+})
+
+async function fetchTokens() {
+  tokens.value = await session.list<IngestToken>('services/' + serviceId + '/ingest-tokens')
+  loaded.value = true
+}
+
+function load() {
+  return run(fetchTokens)
+}
+
+onMounted(load)
+watch(() => serviceId, () => {
+  created.value = undefined
+  copied.value = false
+  loaded.value = false
+  load()
+})
+
+function isExpired(item: IngestToken) {
+  return Boolean(item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now())
+}
+
+function tokenStatus(item: IngestToken) {
+  if (item.revokedAt) return { label: '已撤銷', alarm: false }
+  if (isExpired(item)) return { label: '已到期', alarm: true }
+  return { label: '有效', alarm: false }
+}
+
+async function revealSecret(result: CreatedIngestToken, message: string) {
+  created.value = result
+  copied.value = false
+  notice.value = message
+  await fetchTokens()
+  await nextTick()
+  secretPanel.value?.focus()
+}
+
+function create() {
+  const rawDays = String(days.value ?? '').trim()
+  let expiresAt: string | undefined
+  if (rawDays) {
+    const parsed = Number(rawDays)
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3650) {
+      error.value = '有效天數須為 1 至 3650 之間的整數。'
+      return
+    }
+    expiresAt = new Date(Date.now() + parsed * 86_400_000).toISOString()
+  }
+  run(async () => {
+    const payload = expiresAt ? { name: name.value, expiresAt } : { name: name.value }
+    const result = await session.api<CreatedIngestToken>('services/' + serviceId + '/ingest-tokens', 'POST', payload)
+    name.value = ''
+    days.value = ''
+    await revealSecret(result, '已建立 CI/CD 推送權杖。')
+  })
+}
+
+function rotate(item: IngestToken) {
+  if (!window.confirm('確定輪替「' + item.name + '」？舊權杖將立即失效，且新權杖只會顯示一次。')) return
+  run(async () => {
+    const result = await session.api<CreatedIngestToken>(
+      'services/' + serviceId + '/ingest-tokens/' + item.id + '/rotate',
+      'POST',
+      { version: item.version },
+    )
+    await revealSecret(result, '已輪替推送權杖。')
+  })
+}
+
+function revoke(item: IngestToken) {
+  if (!window.confirm('確定撤銷「' + item.name + '」？此權杖將立即失效。')) return
+  run(async () => {
+    await session.api('services/' + serviceId + '/ingest-tokens/' + item.id, 'DELETE', { version: item.version })
+    if (created.value?.id === item.id) created.value = undefined
+    notice.value = '已撤銷推送權杖。'
+    await fetchTokens()
+  })
+}
+
+async function copyToken() {
+  if (!created.value) return
+  try {
+    await navigator.clipboard.writeText(created.value.token)
+    copied.value = true
+    notice.value = '已複製權杖。'
+  } catch {
+    error.value = '無法存取剪貼簿，請手動選取複製。'
+  }
+}
+</script>
+
+<template>
+  <section class="ingest-tokens">
+    <h2>CI/CD 推送權杖</h2>
+    <p class="muted">供 Husky 或 CI/CD 流水線自動推送此服務的 CycloneDX 清冊與原始碼座標，僅限此服務使用。</p>
+    <SuccessNotice v-model="notice" />
+    <p v-if="error" role="alert">{{ error }}</p>
+
+    <form class="create-form" @submit.prevent="create">
+      <div class="grid">
+        <label>權杖名稱<input v-model.trim="name" maxlength="160" placeholder="例如 github-actions" autocorrect="off" spellcheck="false" required /></label>
+        <label>有效天數（選填）<input v-model="days" type="number" min="1" max="3650" step="1" placeholder="留空表示無期限" /></label>
+      </div>
+      <div><button :disabled="busy">建立推送權杖</button></div>
+    </form>
+
+    <div v-if="created" ref="secretPanel" class="secret-panel" role="status" tabindex="-1">
+      <div class="row spread">
+        <strong>新權杖：{{ created.name }}</strong>
+        <button type="button" class="quiet" @click="created = undefined">關閉提示</button>
+      </div>
+      <p class="secret-warning">此權杖僅於建立或輪替當下顯示一次，請立即妥善保存。</p>
+      <div class="token-box">
+        <code class="mono token-value">{{ created.token }}</code>
+        <button type="button" class="quiet" @click="copyToken">{{ copied ? '已複製' : '複製權杖' }}</button>
+      </div>
+      <p class="muted">Husky / CI/CD 推送範例：</p>
+      <pre class="mono curl-snippet"><code>{{ curlSnippet }}</code></pre>
+    </div>
+
+    <p v-if="loaded && !tokens.length" class="muted">尚未建立 CI/CD 推送權杖。</p>
+    <article v-for="item in tokens" :key="item.id" class="record">
+      <div class="row spread">
+        <div class="token-meta">
+          <div class="row tags">
+            <strong>{{ item.name }}</strong>
+            <code class="mono">{{ item.tokenPrefix }}</code>
+            <span class="tag" :class="{ alarm: tokenStatus(item).alarm }">{{ tokenStatus(item).label }}</span>
+          </div>
+          <div class="row tags meta-line">
+            <span>建立者 {{ item.createdBy.name }}</span>
+            <span>建立於 <span class="mono">{{ time(item.createdAt) }}</span></span>
+            <span>到期時間 <span class="mono">{{ item.expiresAt ? time(item.expiresAt) : '無期限' }}</span></span>
+            <span>上次使用 <span class="mono">{{ time(item.lastUsedAt) }}</span></span>
+            <span v-if="item.revokedAt && item.revokedBy">由 {{ item.revokedBy.name }} 於 <span class="mono">{{ time(item.revokedAt) }}</span> 撤銷</span>
+          </div>
+        </div>
+        <div v-if="!item.revokedAt" class="row">
+          <button v-if="!isExpired(item)" type="button" class="quiet" :disabled="busy" @click="rotate(item)">輪替</button>
+          <button type="button" class="quiet" :disabled="busy" @click="revoke(item)">撤銷</button>
+        </div>
+      </div>
+    </article>
+  </section>
+</template>
+
+<style scoped>
+.ingest-tokens { overflow-x: visible; }
+.create-form { margin-top: .75rem; }
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.secret-panel {
+  margin-top: 1rem;
+  padding: 12px 16px;
+  border: 1px solid #ecd59b;
+  border-radius: var(--radius-sm);
+  background: #fff8e6;
+  max-width: 100%;
+  min-width: 0;
+}
+.secret-warning { margin: .4rem 0 .6rem; color: #6b4300; font-weight: 550; }
+.token-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  max-width: 100%;
+  min-width: 0;
+}
+.token-value {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+}
+.curl-snippet {
+  margin: .4rem 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: .85rem;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.token-meta { flex: 1 1 18rem; min-width: 0; }
+.meta-line { margin-top: 4px; }
+</style>

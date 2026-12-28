@@ -4,6 +4,7 @@ import { shallowRef, useTemplateRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import { reasonOf } from './labels'
+import { sourceProviders } from './inventory'
 
 const { serviceId } = defineProps<{ serviceId: number }>()
 const emit = defineEmits<{ imported: [] }>()
@@ -22,7 +23,12 @@ function send() {
     progress.value = '上傳並檢查中…'
     const data = new FormData(form.value!)
     data.set('historical', String(historical.value))
-    for (const name of ['imageDigest', 'retirementEvidence']) if (!data.get(name)) data.delete(name)
+    for (const name of ['imageDigest', 'retirementEvidence', 'repoUrl', 'commitSha', 'branch', 'sourceProvider']) {
+      const value = data.get(name)
+      const text = typeof value === 'string' ? value.trim() : ''
+      if (!text) data.delete(name)
+      else data.set(name, text)
+    }
     try {
       const { jobId } = await session.start('services/' + serviceId + '/sboms', key, data)
       key = crypto.randomUUID()
@@ -61,7 +67,25 @@ function changed() {
       <label><input v-model="historical" type="checkbox" aria-describedby="historical-help" /> 這是補登的歷史版本</label>
       <small id="historical-help">歷史標記不代表已停止運行。附上停止運行證據，才不會發出預警。</small>
       <label v-if="historical">停止運行證據（選填，也可稍後在清冊頁登錄）<textarea name="retirementEvidence" rows="2" maxlength="300"></textarea></label>
+      <details class="coords">
+        <summary>原始碼座標（選填）</summary>
+        <div class="grid coords-grid">
+          <label>儲存庫網址<input name="repoUrl" maxlength="500" placeholder="https://github.com/org/repo" autocorrect="off" spellcheck="false" /></label>
+          <label>Commit SHA<input name="commitSha" pattern="[0-9a-fA-F]{40}([0-9a-fA-F]{24})?" maxlength="64" placeholder="40 或 64 位十六進位字元" autocorrect="off" spellcheck="false" /></label>
+          <label>分支<input name="branch" maxlength="255" placeholder="main" autocorrect="off" spellcheck="false" /></label>
+          <label>來源平台<select name="sourceProvider">
+            <option value="">自動判斷／未指定</option>
+            <option v-for="(label, key) in sourceProviders" :key="key" :value="key">{{ label }}</option>
+          </select></label>
+        </div>
+      </details>
       <div><button :disabled="busy">匯入清冊</button></div>
     </form>
   </section>
 </template>
+
+<style scoped>
+.coords { border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 10px 12px; }
+.coords summary { cursor: pointer; font-weight: 550; }
+.coords-grid { margin-top: .75rem; }
+</style>

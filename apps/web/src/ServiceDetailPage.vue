@@ -13,6 +13,7 @@ import InventoryCoverage from './InventoryCoverage.vue'
 import OrganizationEditor from './OrganizationEditor.vue'
 import RiskSummary from './RiskSummary.vue'
 import ServiceEditor from './ServiceEditor.vue'
+import ServiceIngestTokens from './ServiceIngestTokens.vue'
 import ServiceTrail from './ServiceTrail.vue'
 import ServiceTrend from './ServiceTrend.vue'
 import SeverityBadge from './SeverityBadge.vue'
@@ -71,6 +72,7 @@ function saved(stays: boolean) {
       <DeployedEnvironment v-for="e in facts.environments" :key="e.id" :environment="e" />
       <InventoryCoverage :sboms="facts.sboms" />
     </template>
+    <ServiceIngestTokens v-if="service.canDeploy" :service-id="id" />
     <ServiceTrend :service-id="id" />
   </template>
 </template>

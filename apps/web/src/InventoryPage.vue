@@ -5,7 +5,7 @@ import { useSession } from './session'
 import { usePaged } from './usePaged'
 import { useTask } from './useTask'
 import { reasonOf, time } from './labels'
-import { categories, coverageStates, sbomStates, type Sbom } from './inventory'
+import { categories, coverageStates, ingestSources, sbomStates, type Sbom } from './inventory'
 import type { Service } from './exposure'
 import ServiceTrail from './ServiceTrail.vue'
 import SbomUpload from './SbomUpload.vue'
@@ -35,6 +35,9 @@ onMounted(() => {
         <span class="tag" :class="{ alarm: s.state === 'failed' }">{{ sbomStates[s.state] }}</span>
         <span v-if="s.effective" class="tag">目前有效</span>
         <span v-if="s.build.historical" class="tag">歷史補登</span>
+        <span v-if="s.build.ingestSource !== 'manual'" class="tag">{{ ingestSources[s.build.ingestSource] ?? s.build.ingestSource }}</span>
+        <span v-if="s.build.branch">分支 {{ s.build.branch }}</span>
+        <span v-if="s.build.commitSha">Commit <code class="mono" :title="s.build.commitSha">{{ s.build.commitSha.slice(0, 8) }}</code></span>
         <span>第 {{ s.number }} 次匯入</span><span>CycloneDX {{ s.specVersion }}</span>
         <span v-if="s.state === 'ready'">{{ s.components }} 個元件</span><span>{{ time(s.createdAt) }}</span>
       </div>
@@ -48,6 +51,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
 .coverage { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .88rem; }
 .partial, .unknown { color: #7a4d00; }
 </style>

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession, type Page } from './session'
 import { useTask } from './useTask'
 import { reasonOf, time } from './labels'
 import type { Assessment } from './assessment'
-import { categories, coverageStates, gapText, sbomStates, type Sbom } from './inventory'
+import { categories, coverageStates, gapText, ingestSources, sbomStates, sourceProviders, type Sbom } from './inventory'
 import type { Service } from './exposure'
 import BuildRetirement from './BuildRetirement.vue'
 import ComponentList from './ComponentList.vue'
@@ -18,6 +18,10 @@ const { run, error } = useTask()
 const sbom = shallowRef<Sbom>()
 const service = shallowRef<Service>()
 const unlisted = shallowRef<Page<Assessment>>()
+const hasSourceCoordinates = computed(() => {
+  const b = sbom.value?.build
+  return Boolean(b && (b.repoUrl || b.commitSha || b.branch || b.sourceProvider))
+})
 function load() {
   unlisted.value = undefined
   return run(async () => {
@@ -44,13 +48,27 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
     <div class="row tags">
       <span class="tag">{{ sbomStates[sbom.state] }}</span><span v-if="sbom.effective" class="tag">目前有效</span>
       <span v-if="sbom.build.historical" class="tag">歷史補登</span>
+      <span class="tag">{{ ingestSources[sbom.build.ingestSource] ?? sbom.build.ingestSource }}</span>
+      <span v-if="sbom.build.branch">分支 {{ sbom.build.branch }}</span>
+      <span v-if="sbom.build.commitSha">Commit <code class="mono" :title="sbom.build.commitSha">{{ sbom.build.commitSha.slice(0, 12) }}</code></span>
       <span>版本 {{ sbom.build.version }}</span><span>第 {{ sbom.number }} 次匯入</span><span>CycloneDX {{ sbom.specVersion }}</span>
-      <span>{{ time(sbom.createdAt) }}</span><span>摘要值 <code>{{ sbom.digest.slice(0, 12) }}</code></span>
+      <span>{{ time(sbom.createdAt) }}</span><span>摘要值 <code class="mono">{{ sbom.digest.slice(0, 12) }}</code></span>
       <RouterLink :to="'/services/' + sbom.service.id + '/sboms'">歷次清冊</RouterLink>
       <RouterLink v-if="sbom.effective" :to="{ path: '/assessments', query: { sbom: sbom.id } }">風險判定</RouterLink>
       <RouterLink v-if="sbom.state === 'ready'" :to="{ path: '/services/' + sbom.service.id + '/comparison', query: { to: sbom.id } }">與其他清冊比較</RouterLink>
     </div>
     <p v-if="sbom.errorCode" role="alert">匯入失敗，{{ reasonOf(sbom.errorCode) }}。</p>
+    <section>
+      <h2>原始碼座標</h2>
+      <dl v-if="hasSourceCoordinates" class="coords">
+        <dt>匯入方式</dt><dd>{{ ingestSources[sbom.build.ingestSource] ?? sbom.build.ingestSource }}</dd>
+        <template v-if="sbom.build.sourceProvider"><dt>來源平台</dt><dd>{{ sourceProviders[sbom.build.sourceProvider] ?? sbom.build.sourceProvider }}</dd></template>
+        <template v-if="sbom.build.repoUrl"><dt>儲存庫網址</dt><dd><code class="mono">{{ sbom.build.repoUrl }}</code></dd></template>
+        <template v-if="sbom.build.branch"><dt>分支</dt><dd><code class="mono">{{ sbom.build.branch }}</code></dd></template>
+        <template v-if="sbom.build.commitSha"><dt>Commit SHA</dt><dd><code class="mono">{{ sbom.build.commitSha }}</code></dd></template>
+      </dl>
+      <p v-else class="muted">未綁定原始碼座標（受控程式碼分析將無法檢出對應提交）。</p>
+    </section>
     <template v-if="sbom.state === 'ready'">
       <section>
         <h2>涵蓋程度</h2>
@@ -81,6 +99,8 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
 </template>
 
 <style scoped>
+.coords { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; margin: .6rem 0 0; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .unlisted { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--rule); }
 .unlisted h3 { font-size: 1rem; margin: 0 0 .35rem; }
 .unlisted ul { margin: .4rem 0; padding-left: 1.2rem; }
