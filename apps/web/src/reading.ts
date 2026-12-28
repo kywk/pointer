@@ -30,8 +30,43 @@ export type Watchlist = Named & {
   team: Named | null; severity: string | null; notify: boolean; version: number; canManage: boolean; createdAt: string; createdBy: Named; terms: Term[]
 }
 
+export type OverviewHealthIssue = {
+  kind: 'comparison' | 'inventory' | 'source' | 'agent'
+  severity: 'warning' | 'critical'
+  message: string
+  target: string
+}
+export type OverviewHealth = {
+  status: 'healthy' | 'warning' | 'critical'
+  agentMode: 'off' | 'webhook' | 'corgi'
+  agentUndetermined: number
+  agentFailed: number
+  issues: OverviewHealthIssue[]
+}
+export type OverviewFunnel = {
+  publicMajor: number
+  versionConfirmed: number
+  used: number
+  possiblyUsed: number
+  codeUsed: number
+  notUsed: number
+  pendingAnalysis: number
+}
+export type OverviewSeverityBands = {
+  total: number
+  immediate: number
+  critical: number
+  high: number
+  medium: number
+  low: number
+  unscored: number
+}
+
 export type Overview = {
   role: 'security' | 'team'
+  health: OverviewHealth
+  funnel: OverviewFunnel
+  severityBands: OverviewSeverityBands
   alerts: { immediate: number; other: number; waiting: number; assigned: number; items: AlertLine[] }
   inventory: {
     services: number; missing: number; incomplete: number; assessed: boolean; comparison: CompareState

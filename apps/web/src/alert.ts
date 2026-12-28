@@ -1,11 +1,13 @@
 import type { Named } from './session'
 import { urgencies } from './assessment'
-import { severityTier } from './severity'
+import type { CodeUsageAssessment, CodeUsageVerdict, SourceCoordinates } from './codeUsage'
+import { severityTier, type SeverityKey } from './severity'
 
 export type AlertVersion = Named & { version: string; state: 'affected' | 'exited' | 'excluded' }
 export type AlertItem = {
   id: number; kind: 'production' | 'build'; state: string; standing: 'affected' | 'disputed' | 'cleared'
   urgency: string; score: number | null; kev: boolean; version: number; openedAt: string; closedAt: string | null; acceptedUntil: string | null
+  codeUsageVerdict: CodeUsageVerdict | null; severity?: SeverityKey
   service: Named; vulnerability: { id: number; key: string }; environment: (Named & { state: string; completeAt: string | null }) | null
   assignee: Named | null; pending: boolean; versions: AlertVersion[]
 }
@@ -15,11 +17,14 @@ export type RiskRequest = {
   decision: 'approved' | 'rejected' | 'withdrawn' | null; decidedBy: Named | null; decidedAt: string | null; reason: string | null
 }
 export type AlertDetail = Omit<AlertItem, 'versions'> & {
+  canWork: boolean
   waitingSince: string | null; conflicts: { code: string; builds: string[] }[]; predecessor: Linked; successor: Linked
   requests: RiskRequest[]; blockers: { code: string; builds: string[] }[]; actions: string[]
   versions: (AlertVersion & {
     changedAt: string; sbomId: number | null; count: number | null; status: string | null
+    source: SourceCoordinates | null
     assessment: { id: number; verdict: string; reason: string; component: string } | null
+    codeUsage: CodeUsageAssessment | null
   })[]
 }
 export type Activity = {
@@ -50,6 +55,7 @@ export const blockerText = (b: AlertDetail['blockers'][number], kind: string) =>
 const actions: Record<string, string> = {
   opened: '發現確認命中', evidence: '受影響範圍改變', affected_again: '再次發現受影響版本，退回處理', scope_changed: '新增核准範圍以外的版本，需重新審查',
   rescored: '評分更新', raised: '風險升級', promoted: '建置已進入正式環境，改由正式環境告警追蹤', expired: '接受風險到期', assign: '指派負責人', released: '負責團隊或協作異動，原負責人已無處理權限', note: '備註',
+  code_usage_downgraded: '人工確認未使用，已降級告警優先度',
   risk_requested: '申請接受風險', risk_approved: '核准接受風險', risk_rejected: '拒絕接受風險', ...buttons,
 }
 export const actionText = (a: Activity) => a.action === 'expired' && a.to === 'fixed' ? '接受風險到期，已無受影響版本' : actions[a.action] ?? a.action

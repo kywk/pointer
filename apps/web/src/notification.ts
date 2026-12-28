@@ -1,6 +1,7 @@
 import type { Named } from './session'
 import type { Article, Vulnerability } from './reading'
-import { severityTier } from './severity'
+import type { CodeUsageVerdict } from './codeUsage'
+import { severityTier, type SeverityKey } from './severity'
 
 export type Notice = {
   id: number; kind: string; vulnerability: { id: number; key: string } | null; urgency: string | null; score: number | null; kev: boolean
@@ -10,6 +11,7 @@ export type Notice = {
 export type Received = Notice & { readAt: string | null; alerts: number }
 export type AlertLine = {
   id: number; state: string; urgency: string; score: number | null; kev: boolean; openedAt: string; closedAt: string | null; acceptedUntil: string | null
+  codeUsageVerdict: CodeUsageVerdict | null; severity: SeverityKey
   vulnerability: { id: number; key: string }; service: Named; environment: string | null; assignee: Named | null; event?: string
 }
 export type Digest = {

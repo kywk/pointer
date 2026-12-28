@@ -1,10 +1,12 @@
 import type { Named } from './session'
 import type { Span } from './spans'
 import type { Step } from './inventory'
+import type { CodeUsageAssessment, CodeUsageVerdict } from './codeUsage'
 
 export type Assessment = {
   id: number; verdict: string; reason: string; disputed: boolean; urgency: string; score: number | null; kev: boolean
   category: string; exempt: boolean; current: boolean; createdAt: string; sbomId: number
+  codeUsageVerdict: CodeUsageVerdict | null
   service: Named; build: Named & { version: string }
   component: (Named & { version: string; purl: string | null }) | null
   vulnerability: { id: number; key: string } | null
@@ -19,6 +21,7 @@ export type Evidence = {
 }
 export type Review = { id: number; conclusion: string; rationale: string; reviewedBy: number; reviewedAt: string; applies: boolean }
 export type AssessmentDetail = Assessment & {
+  canWork: boolean; codeUsage: CodeUsageAssessment | null
   ruleVersion: number; supersededAt: string | null; closedReason: string | null; evidence: Evidence[]
   scores: (Score & { source: string; trust: string; package: string | null; documentId: number })[]
   history: Pick<AssessmentDetail, 'id' | 'verdict' | 'reason' | 'urgency' | 'score' | 'kev' | 'createdAt' | 'supersededAt' | 'closedReason'>[]

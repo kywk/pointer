@@ -40,6 +40,7 @@ function save() {
   <section v-if="saved">
     <form aria-label="AI 供應端" @submit.prevent="save">
       <p class="muted">AI 只收到公開公告與新聞的文字，用於翻譯、摘要與分類。公司的清冊、服務、版本及告警不會送出。比對、告警與通知不使用 AI，停用或中斷都不受影響。</p>
+      <p class="muted">第二階段程式碼使用分析採用獨立的受控環境與設定，請前往<RouterLink to="/code-analysis">程式碼分析代理</RouterLink>管理。</p>
       <label>供應端<select v-model="form.mode"><option v-for="(name, value) in providers" :key="value" :value="value">{{ name }}</option></select></label>
       <template v-if="form.mode !== 'off'">
         <label>{{ form.mode === 'corgi' ? 'Corgi 網址（不含 /v1）' : 'API 基底網址' }}<input v-model.trim="form.endpoint" type="url" required maxlength="500"

@@ -65,7 +65,7 @@ function revoke(item: Integration) {
       <template v-else>
         <label>名稱<input v-model.trim="name" required /></label>
         <label>用途<select v-model="kind">
-          <option v-for="item in ['cd', 'smtp', 'slack', 'ai']" :key="item" :value="item">{{ item.toUpperCase() }}</option>
+          <option v-for="item in ['cd', 'smtp', 'slack', 'ai', 'agent']" :key="item" :value="item">{{ item.toUpperCase() }}</option>
         </select></label>
         <div v-if="kind === 'cd'" class="grid">
           <label>授權服務<select v-model="serviceId" required>
@@ -74,8 +74,8 @@ function revoke(item: Integration) {
           <label>環境<input v-model.trim="environment" required /></label>
         </div>
       </template>
-      <label>新密鑰<input v-model="secret" type="password" autocomplete="new-password" :minlength="kind === 'cd' ? 32 : 1" required /></label>
-      <small>儲存後無法查看密鑰。CD 請使用至少 32 字元的隨機值。</small>
+      <label>新密鑰<input v-model="secret" type="password" autocomplete="new-password" :minlength="kind === 'cd' || kind === 'agent' ? 32 : 1" :pattern="kind === 'cd' || kind === 'agent' ? '\\S+' : undefined" required /></label>
+      <small>儲存後無法查看密鑰。CD 與 AGENT 請使用至少 32 字元且不可包含空白的隨機值。</small>
       <div class="row"><button :disabled="busy">儲存憑證</button>
         <button type="button" class="quiet" @click="edit()">取消</button></div>
     </form>

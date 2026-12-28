@@ -40,6 +40,7 @@ const router = createRouter({
     { path: '/notification-policies', meta: { section: 'notifications' }, component: () => import('./PolicyPage.vue') },
     { path: '/notification-settings', meta: { section: 'administration', admin: true }, component: () => import('./NotificationSettingsPage.vue') },
     { path: '/ai', meta: { section: 'administration', admin: true }, component: () => import('./AiSettingsPage.vue') },
+    { path: '/code-analysis', meta: { section: 'administration', admin: true }, component: () => import('./CodeAnalysisSettingsPage.vue') },
     { path: '/deliveries', meta: { section: 'administration', admin: true }, component: () => import('./DeliveryPage.vue') },
     { path: '/accounts', meta: { section: 'administration', admin: true }, component: () => import('./AccountPage.vue') },
     { path: '/integrations', meta: { section: 'administration', admin: true }, component: () => import('./IntegrationPage.vue') },

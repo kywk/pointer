@@ -6,6 +6,8 @@ import { usePaged } from './usePaged'
 import { time } from './labels'
 import { urgencies } from './assessment'
 import { kinds, standings, states, type AlertItem } from './alert'
+import { codeUsageFilterOptions } from './codeUsage'
+import CodeUsageBadge from './CodeUsageBadge.vue'
 import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
@@ -16,24 +18,58 @@ const query = shallowRef('')
 const state = shallowRef('')
 const urgency = shallowRef('')
 const kind = shallowRef('')
+const severity = shallowRef('')
+const codeUsage = shallowRef('')
 const mine = shallowRef(false)
 const pending = shallowRef(false)
+
+const severityOptions = [
+  { value: 'critical', label: '嚴重（9.0–10.0）' },
+  { value: 'high', label: '重（7.0–8.9）' },
+  { value: 'medium', label: '中（4.0–6.9）' },
+  { value: 'low', label: '輕（0.1–3.9）' },
+  { value: 'unscored', label: 'CVSS 未評分' },
+]
+
 // The address holds the filters. Without one, only unfinished alerts show.
 watch(() => route.query, () => {
   query.value = read('q')
   state.value = read('state') || 'active'
   urgency.value = read('urgency')
   kind.value = read('kind')
+  severity.value = read('severity')
+  codeUsage.value = read('codeUsage')
   mine.value = !!read('mine')
   pending.value = !!read('pending')
-  load({ q: query.value, state: state.value === 'all' ? '' : state.value, urgency: urgency.value, kind: kind.value,
-    mine: read('mine'), pending: read('pending'), service: read('service') })
+  load({
+    q: query.value,
+    state: state.value === 'all' ? '' : state.value,
+    urgency: urgency.value,
+    kind: kind.value,
+    severity: severity.value,
+    codeUsage: codeUsage.value,
+    mine: read('mine'),
+    pending: read('pending'),
+    service: read('service'),
+  })
 }, { immediate: true })
 // "All states" alone hides nothing.
-const filtered = computed(() => ['q', 'urgency', 'kind', 'mine', 'pending', 'service'].some(read) || !['', 'all'].includes(read('state')))
+const filtered = computed(() =>
+  ['q', 'urgency', 'kind', 'severity', 'codeUsage', 'mine', 'pending', 'service'].some(read)
+  || !['', 'all'].includes(read('state')),
+)
 function search() {
-  const filters = { ...route.query, q: query.value, state: state.value === 'active' ? '' : state.value, urgency: urgency.value, kind: kind.value,
-    mine: mine.value ? '1' : '', pending: pending.value ? '1' : '' }
+  const filters = {
+    ...route.query,
+    q: query.value,
+    state: state.value === 'active' ? '' : state.value,
+    urgency: urgency.value,
+    kind: kind.value,
+    severity: severity.value,
+    codeUsage: codeUsage.value,
+    mine: mine.value ? '1' : '',
+    pending: pending.value ? '1' : '',
+  }
   router.push({ query: Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) })
 }
 </script>
@@ -50,6 +86,10 @@ function search() {
           <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
         <label>類型<select v-model="kind"><option value="">全部</option>
           <option v-for="(name, value) in kinds" :key="value" :value="value">{{ name }}</option></select></label>
+        <label>嚴重度<select v-model="severity"><option value="">全部</option>
+          <option v-for="opt in severityOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
+        <label>程式碼使用<select v-model="codeUsage"><option value="">全部</option>
+          <option v-for="opt in codeUsageFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
         <label class="check"><input v-model="mine" type="checkbox" /> 由我負責</label>
         <label class="check"><input v-model="pending" type="checkbox" /> 等待核准</label>
         <button :disabled="busy">篩選</button>
@@ -67,6 +107,7 @@ function search() {
       <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
       <div class="row tags">
         <SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" />
+        <CodeUsageBadge :verdict="a.codeUsageVerdict" compact />
         <span class="tag">{{ states[a.state] }}</span>
         <span v-if="a.pending" class="tag">等待核准接受風險</span>
         <span v-if="standings[a.standing] && !a.closedAt" class="tag">{{ standings[a.standing] }}</span>

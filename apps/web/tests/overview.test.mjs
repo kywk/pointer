@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { after, test } from 'node:test'
+import { createPinia, setActivePinia } from 'pinia'
+import { createServer } from 'vite'
+import { createSSRApp } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { renderToString } from 'vue/server-renderer'
+
+const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
+after(() => vite.close())
+
+const {
+  codeUsageFilterOptions,
+  codeUsageIndividualOptions,
+  codeUsageFunnelGroupOptions,
+  codeUsageLabel,
+  codeUsageTone,
+  failureReasonText,
+} = await vite.ssrLoadModule('/src/codeUsage.ts')
+const { actionText } = await vite.ssrLoadModule('/src/alert.ts')
+const { visibleSections } = await vite.ssrLoadModule('/src/navigation.ts')
+
+const CodeUsageBadge = (await vite.ssrLoadModule('/src/CodeUsageBadge.vue')).default
+const OverviewHealth = (await vite.ssrLoadModule('/src/OverviewHealth.vue')).default
+const OverviewFunnel = (await vite.ssrLoadModule('/src/OverviewFunnel.vue')).default
+const OverviewSeverity = (await vite.ssrLoadModule('/src/OverviewSeverity.vue')).default
+const AlertLines = (await vite.ssrLoadModule('/src/AlertLines.vue')).default
+const AlertPage = (await vite.ssrLoadModule('/src/AlertPage.vue')).default
+const VulnerabilityPage = (await vite.ssrLoadModule('/src/VulnerabilityPage.vue')).default
+const AssessmentPage = (await vite.ssrLoadModule('/src/AssessmentPage.vue')).default
+const AiSettingsPage = (await vite.ssrLoadModule('/src/AiSettingsPage.vue')).default
+const IntegrationPage = (await vite.ssrLoadModule('/src/IntegrationPage.vue')).default
+
+async function renderWithRouter(component, props = {}, initialUrl = '/') {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/:pathMatch(.*)*', component: { template: '<div />' } },
+    ],
+  })
+  await router.push(initialUrl)
+  await router.isReady()
+  const app = createSSRApp(component, props)
+  app.use(pinia)
+  app.use(router)
+  return renderToString(app)
+}
+
+test('codeUsage helpers expose labels, tones, failure reasons, and filter options', () => {
+  assert.equal(codeUsageLabel('used'), '確認使用')
+  assert.equal(codeUsageLabel('possibly_used'), '疑似使用')
+  assert.equal(codeUsageLabel('not_used'), '未發現使用')
+  assert.equal(codeUsageLabel('undetermined'), '無法判定')
+  assert.equal(codeUsageLabel('pending'), '分析中')
+  assert.equal(codeUsageLabel(null), '尚未分析')
+
+  assert.equal(codeUsageTone('used'), 'danger')
+  assert.equal(codeUsageTone('possibly_used'), 'warn')
+  assert.equal(codeUsageTone('pending'), 'warn')
+  assert.equal(codeUsageTone('not_used'), 'safe')
+  assert.equal(codeUsageTone('undetermined'), 'neutral')
+  assert.equal(codeUsageTone(null), 'neutral')
+
+  assert.match(failureReasonText('missing_coordinates'), /缺少原始碼座標/)
+  assert.match(failureReasonText('agent_timeout'), /逾時/)
+
+  assert.equal(codeUsageIndividualOptions.length, 6)
+  assert.equal(codeUsageFunnelGroupOptions.length, 2)
+  assert.deepEqual(
+    codeUsageFunnelGroupOptions.map(o => o.value),
+    ['used,possibly_used', 'not_used,undetermined,pending,unanalyzed'],
+  )
+  assert.equal(codeUsageFilterOptions.length, 8)
+})
+
+test('CodeUsageBadge renders verdicts, confidence, and review suffix cleanly', async () => {
+  const render = props => renderToString(createSSRApp(CodeUsageBadge, props))
+
+  const usedHtml = await render({ verdict: 'used', confidence: 0.92 })
+  assert.match(usedHtml, /確認使用/)
+  assert.match(usedHtml, /92%/)
+  assert.match(usedHtml, /tone-danger/)
+
+  const unreviewedNotUsed = await render({ verdict: 'not_used', confidence: 0.85, reviewed: false })
+  assert.match(unreviewedNotUsed, /未發現使用/)
+  assert.match(unreviewedNotUsed, /85%/)
+  assert.match(unreviewedNotUsed, /AI 研判，待人工確認/)
+  assert.match(unreviewedNotUsed, /tone-safe/)
+
+  const reviewedNotUsed = await render({ verdict: 'not_used', reviewed: true })
+  assert.match(reviewedNotUsed, /人工已確認/)
+
+  const unanalyzed = await render({ verdict: null })
+  assert.match(unanalyzed, /尚未分析/)
+  assert.match(unanalyzed, /tone-neutral/)
+})
+
+test('OverviewHealth renders single-line healthy bar and expanded warning banner with exact selectors', async () => {
+  const baseSources = {
+    enabled: 2,
+    failing: 0,
+    overdue: [],
+    latest: '2026-12-28T01:00:00Z',
+    offline: 0,
+    imported: null,
+    collected: null,
+  }
+  const healthyHtml = await renderWithRouter(OverviewHealth, {
+    health: { status: 'healthy', agentMode: 'webhook', agentUndetermined: 0, agentFailed: 0, issues: [] },
+    inventory: { services: 3, missing: 0, incomplete: 0, assessed: true, comparison: 'done', items: [] },
+    sources: baseSources,
+  })
+  assert.match(healthyHtml, /系統健康/)
+  assert.doesNotMatch(healthyHtml, /class="warning/)
+  assert.doesNotMatch(healthyHtml, /公司風險尚未評估/)
+
+  const missingHtml = await renderWithRouter(OverviewHealth, {
+    health: {
+      status: 'warning',
+      agentMode: 'off',
+      agentUndetermined: 1,
+      agentFailed: 0,
+      issues: [
+        { kind: 'comparison', severity: 'warning', message: '尚未匯入軟體清冊。', target: '/services' },
+        { kind: 'agent', severity: 'warning', message: '有 1 筆無法判定。', target: '/assessments?codeUsage=undetermined' },
+      ],
+    },
+    inventory: { services: 2, missing: 2, incomplete: 0, assessed: false, comparison: 'missing', items: [] },
+    sources: {
+      ...baseSources,
+      overdue: [{ id: 9, name: '情報已遭利用', lastSuccess: '2026-12-26T00:00:00Z', failures: 2 }],
+    },
+  })
+  assert.match(missingHtml, /<strong[^>]*>公司風險尚未評估。<\/strong>/)
+  assert.match(missingHtml, /href="\/services"/)
+  assert.match(missingHtml, /href="\/assessments\?codeUsage=undetermined"/)
+  assert.match(missingHtml, /情報已遭利用 上次成功 /)
+  assert.match(missingHtml, /連續失敗 2 次/)
+})
+
+test('OverviewFunnel and OverviewSeverity render clickable RouterLinks and incomplete matching warning', async () => {
+  const funnelHtml = await renderWithRouter(OverviewFunnel, {
+    funnel: {
+      publicMajor: 12,
+      versionConfirmed: 10,
+      used: 2,
+      possiblyUsed: 1,
+      codeUsed: 3,
+      notUsed: 4,
+      pendingAnalysis: 3,
+    },
+    comparison: 'pending',
+  })
+  assert.match(funnelHtml, /清冊比對中/)
+  assert.match(funnelHtml, /href="\/vulnerabilities\?major=true"/)
+  assert.match(funnelHtml, /href="\/alerts\?state=active"/)
+  assert.match(funnelHtml, /href="\/alerts\?state=active&amp;codeUsage=used,possibly_used"/)
+  assert.match(funnelHtml, /href="\/alerts\?state=active&amp;codeUsage=not_used,undetermined,pending,unanalyzed"/)
+  assert.match(funnelHtml, /確認使用 2 · 疑似使用 1/)
+
+  const severityHtml = await renderWithRouter(OverviewSeverity, {
+    bands: { total: 10, immediate: 3, critical: 2, high: 3, medium: 2, low: 2, unscored: 1 },
+  })
+  assert.match(severityHtml, /href="\/alerts\?state=active&amp;urgency=immediate"/)
+  assert.match(severityHtml, /href="\/alerts\?state=active&amp;severity=critical"/)
+  assert.match(severityHtml, /href="\/alerts\?state=active&amp;severity=high"/)
+  assert.match(severityHtml, /href="\/alerts\?state=active&amp;severity=medium"/)
+  assert.match(severityHtml, /href="\/alerts\?state=active&amp;severity=low"/)
+  assert.match(severityHtml, /href="\/alerts\?state=active&amp;severity=unscored"/)
+  assert.match(severityHtml, /CVSS 未評分/)
+})
+
+test('AlertLines renders SeverityBadge and CodeUsageBadge together', async () => {
+  const html = await renderWithRouter(AlertLines, {
+    items: [
+      {
+        id: 1,
+        state: 'open',
+        urgency: 'immediate',
+        score: 9.8,
+        kev: true,
+        openedAt: '2026-12-25T02:15:00Z',
+        closedAt: null,
+        acceptedUntil: null,
+        codeUsageVerdict: 'used',
+        severity: 'critical',
+        vulnerability: { id: 1, key: 'CVE-2026-99001' },
+        service: { id: 1, name: '付款服務' },
+        environment: 'production',
+        assignee: null,
+      },
+    ],
+  })
+  assert.match(html, /CVE-2026-99001 · 付款服務/)
+  assert.match(html, /立即處理/)
+  assert.match(html, /確認使用/)
+})
+
+test('AlertPage, VulnerabilityPage, and AssessmentPage expose Stage-2 and major/severity filters', async () => {
+  const alertHtml = await renderWithRouter(AlertPage, {}, '/alerts?severity=critical&codeUsage=used,possibly_used')
+  assert.match(alertHtml, /嚴重度/)
+  assert.match(alertHtml, /程式碼使用/)
+  assert.match(alertHtml, /value="used,possibly_used"/)
+  assert.match(alertHtml, /value="not_used,undetermined,pending,unanalyzed"/)
+  assert.match(alertHtml, /實際用到（確認＋疑似）/)
+  assert.match(alertHtml, /未發現使用／待分析/)
+
+  const vulnHtml = await renderWithRouter(VulnerabilityPage, {}, '/vulnerabilities?major=true')
+  assert.match(vulnHtml, /只顯示公開重大情資/)
+  assert.match(vulnHtml, /清除重大篩選/)
+
+  const assessHtml = await renderWithRouter(AssessmentPage, {}, '/assessments?service=7&codeUsage=undetermined')
+  assert.match(assessHtml, /程式碼使用/)
+  assert.match(assessHtml, /清除條件/)
+  assert.match(assessHtml, /href="\/assessments\?service=7"/)
+})
+
+test('alert activity text and navigation include Stage-2 code analysis admin page', async () => {
+  assert.match(actionText({
+    id: 1, action: 'code_usage_downgraded', from: null, to: null, actor: null, note: null, at: '', detail: {},
+  }), /人工確認未使用/)
+
+  const sysAdmin = visibleSections(admin => !admin || admin === true || admin === 'any')
+  const secAdmin = visibleSections(admin => !admin || admin === 'any')
+  assert.ok(sysAdmin.find(s => s.id === 'administration').pages.some(p => p.to === '/code-analysis'))
+  assert.ok(!secAdmin.find(s => s.id === 'administration').pages.some(p => p.to === '/code-analysis'))
+
+  const aiHtml = await renderWithRouter(AiSettingsPage)
+  assert.match(aiHtml, /AI 助理/)
+
+  const integrationHtml = await renderWithRouter(IntegrationPage)
+  assert.match(integrationHtml, /整合憑證/)
+  const integrationSource = readFileSync(new URL('../src/IntegrationPage.vue', import.meta.url), 'utf8')
+  assert.match(integrationSource, /'agent'/)
+  assert.match(integrationSource, /:minlength="kind === 'cd' \|\| kind === 'agent' \? 32 : 1"/)
+  assert.match(integrationSource, /CD 與 AGENT 請使用至少 32 字元且不可包含空白/)
+})
