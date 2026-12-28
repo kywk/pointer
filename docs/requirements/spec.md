@@ -4,7 +4,7 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 
 ## 交付範圍
 
-下列文件共同定義第一版。需求背景見[使用者故事](stories.md)，分批順序見[開發計畫](../implementation-plan.md)。[任務紀錄](../tasks.md#需求追溯)中的 Q01～Q54 是需求決策編號，與故事編號分開。
+下列文件共同定義第一版。需求背景見[使用者故事](stories.md)，分批順序見[開發計畫](../tracking/devlog/implementation-plan.md)。[任務紀錄](../tracking/devlog/tasks.md#需求追溯)中的 Q01～Q54 是需求決策編號，與故事編號分開。
 
 | 設計問題 | 規格與驗收依據 |
 | --- | --- |

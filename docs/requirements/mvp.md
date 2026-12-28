@@ -79,7 +79,7 @@ System Admin 與 Security Admin 均須完成多因素驗證。重要設定異動
 
 可信來源對版本是否適用有無法排除的矛盾時，新案件列為疑似命中，既有告警保留並標示爭議。兩者都交資安團隊覆核。最高分數只用於嚴重度判定。
 
-**公告未涵蓋的版本**　清冊有版本，但公告只列部分範圍，對其餘版本未下結論。例如套件 1.6 落在公告列出的 1.5 以前範圍之外，其他版本狀態為 unknown。[現行案例 `unlisted is unknown`](../../services/server/internal/matching/judge_test.go) 不產生該筆判定。是否改列疑似仍[待決定](../tasks.md#t15)。這與缺版本或版本格式無法比較的[疑似判定](../architecture/interfaces.md#比對與判定)不同。沒有判定不能當作已排除。
+**公告未涵蓋的版本**　清冊有版本，但公告只列部分範圍，對其餘版本未下結論。例如套件 1.6 落在公告列出的 1.5 以前範圍之外，其他版本狀態為 unknown。[現行案例 `unlisted is unknown`](../../services/server/internal/matching/judge_test.go) 不產生該筆判定。是否改列疑似仍[待決定](../tracking/devlog/tasks.md#t15)。這與缺版本或版本格式無法比較的[疑似判定](../architecture/interfaces.md#比對與判定)不同。沒有判定不能當作已排除。
 
 ## 什麼時候通報
 

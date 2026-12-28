@@ -1,6 +1,6 @@
 # Pointer 第二版規格｜兩階段影響分析、三層總覽與產品線整合
 
-本文件延伸[第一版規格](spec.md)，定義 Pointer 第二版（M7～M11）的核心行為與驗收案例。領域用語以 [GLOSSARY.md](../../GLOSSARY.md) 為準，系統架構與流程圖見[第二版架構與機制](../architecture/v2-mechanisms.md)，分批實作計畫見[第二版實作計畫](../v2-implementation-plan.md)，UI 與左側欄規範見 [DESIGN.md](../../DESIGN.md)。
+本文件延伸[第一版規格](spec.md)，定義 Pointer 第二版（M7～M11）的核心行為與驗收案例。領域用語以 [GLOSSARY.md](../../GLOSSARY.md) 為準，系統架構與流程圖見[第二版架構與機制](../architecture/v2-mechanisms.md)，分批實作計畫見[第二版實作計畫](../tracking/devlog/v2-implementation-plan.md)，UI 與左側欄規範見 [DESIGN.md](../../DESIGN.md)。
 
 > **與第一版文件的取代關係**：本規格與 `DESIGN.md` v2.0.0 取代第一版文件（[experience.md](experience.md)、[mvp.md](mvp.md)）中的頂欄導覽、平鋪首頁、`unlisted is unknown` 待決註記，以及「CI/CD 主動推送 SBOM 延後」邊界；其餘第一版資料隔離、授權與告警狀態機規則維持不變。
 

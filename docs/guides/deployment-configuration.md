@@ -1,0 +1,107 @@
+# Pointer 部署設定指南
+
+本指南整理 Pointer 正式與測試環境的完整部署設定、環境變數規格、安全邊界與容量建議。完整操作指令與首次登入救援另見 [deploy/README.md](../../deploy/README.md)。
+
+> **發布前置提醒**：正式上線前須先完成 [上線驗收表](../requirements/release.md) 內同一候選版的 R01～R11 實機證據與核准。
+
+---
+
+## 1. 四種支援的部署拓撲
+
+所有拓撲皆共用 [deploy/compose.yaml](../../deploy/compose.yaml)，依資料庫與 Worker 拆分方式疊加設定檔：
+
+| 拓撲 | 資料庫 | Worker | Compose 檔案組合 | `deploy/release.py` 參數 |
+| --- | --- | --- | --- | --- |
+| 單機整合（試用／小型） | 隨附 PostgreSQL | 與 API 同容器（`all`） | `-f deploy/compose.yaml -f deploy/postgres.yaml` | `--database bundled` |
+| 隨附庫＋分離 Worker | 隨附 PostgreSQL | 獨立 `worker` 容器 | `-f deploy/compose.yaml -f deploy/postgres.yaml -f deploy/split.yaml` | `--database bundled --split` |
+| 外部庫＋合併 Worker | 既有 PostgreSQL | 與 API 同容器（`all`） | `-f deploy/compose.yaml` | `--database external` |
+| 外部庫＋分離 Worker（正式推薦） | 既有 PostgreSQL | 獨立 `worker` 容器 | `-f deploy/compose.yaml -f deploy/split.yaml` | `--database external --split` |
+
+- **網路邊界**：僅 `web`（Nginx）對外提供 HTTPS（`${BIND_ADDRESS}:${HTTPS_PORT} -> 443`）；`api`、`worker`、`db` 皆不對宿主機公開連接埠。
+- **固定摘要**：映像於 Dockerfile 與 Compose 內皆以 SHA-256 摘要鎖定（PostgreSQL 17.12、Flyway 13.15.0），不會於重啟時漂移。
+
+---
+
+## 2. 完整環境變數對照表
+
+所有變數應由受管環境注入，勿將含實際密鑰的 `.env` 提交進版本庫。範本見 [deploy/.env.example](../../deploy/.env.example)。
+
+### 2.1 映像、網路與掛載目錄
+
+| 變數 | 必填 | 預設值 | 說明與安全規範 |
+| --- | --- | --- | --- |
+| `VERSION` | 是 | — | 不可重用的映像標籤（例如 Git SHA 或發佈版次）；`api` 與 `web` 須同版 |
+| `PUBLIC_ORIGIN` | 是 | — | 使用者實際開啟的 HTTPS 來源（含非預設埠、**結尾不加斜線**），用於 `Origin` 驗證與 OIDC 回呼 |
+| `BIND_ADDRESS` | 否 | `127.0.0.1` | 宿主機監聽位址；對內網開放時改為實際內網介面 IP |
+| `HTTPS_PORT` | 否 | `8443` | 宿主機 HTTPS 監聽埠 |
+| `TLS_DIR` | 是 | — | 掛載至 Nginx `/tls:ro` 的絕對路徑，內含 `site.crt` 與未加密 `site.key`（限擁有者可讀） |
+| `PGDATA_DIR` | 隨附庫必填 | — | 隨附 PostgreSQL 資料目錄（絕對路徑、無符號連結、與其他掛載目錄互不包含） |
+| `BACKUP_DIR` | 是 | — | 備份輸出目錄（建議掛載異機儲存空間、絕對路徑） |
+
+### 2.2 資料庫連線與三帳分權
+
+| 變數 | 必填 | 預設值 | 說明與安全規範 |
+| --- | --- | --- | --- |
+| `PGHOST` | 外部庫必填 | `db` | 資料庫主機 DNS 名稱（`db` 保留給隨附庫） |
+| `PGPORT` | 否 | `5432` | PostgreSQL 連接埠 |
+| `PGDATABASE` | 否 | `pointer` | 專用資料庫名稱（首次安裝須為空庫） |
+| `PGSSLMODE` | 外部庫建議 `verify-full` | `disable` | 外部庫強制設定 `verify-full`，並確保 Go／Flyway／備份容器信任 CA |
+| `PGUSER` / `PGPASSWORD` | 是 | `pointer` / — | 資料庫擁有者，**僅供 `migrate` 與 `restore` 使用** |
+| `APP_PGUSER` / `APP_PGPASSWORD` | 正式建議必填 | `pointer_app` / — | `api` 與 `worker` 執行帳號（讀寫業務資料；`audit` 僅允許新增與更新結果欄） |
+| `BACKUP_PGUSER` / `BACKUP_PGPASSWORD` | 正式建議必填 | `pointer_backup` / — | `backup` 執行帳號（唯讀＋寫入備份紀錄） |
+| `PG_SHARED_BUFFERS` | 否 | `1GB` | 隨附庫 `shared_buffers`（32 GiB 主機建議 `8GB`） |
+| `PG_CACHE_SIZE` | 否 | `3GB` | 隨附庫 `effective_cache_size`（32 GiB 主機建議 `20GB`） |
+
+> 帳號命名規範：小寫英數、底線或連字號，且以小寫字母或底線開頭；三組密碼必須各自獨立。外部庫須由 DBA 先建立非超級使用者且非擁有者成員的 `APP_PGUSER` 與 `BACKUP_PGUSER`，Flyway 每次遷移後會經 `afterMigrate.sql` 自動重新授權。
+
+### 2.3 安全、身分驗證與 OIDC
+
+| 變數 | 必填 | 預設值 | 說明與安全規範 |
+| --- | --- | --- | --- |
+| `MASTER_KEY` | 是 | — | 32 位元組隨機值的標準 Base64（`openssl rand -base64 32`），用於 AES-256-GCM 加密 TOTP 與整合密鑰；**與資料庫備份分開保管，不可任意更換** |
+| `SESSION_TTL` | 否 | `8h` | 工作階段 Cookie（`Secure; HttpOnly; SameSite=Lax`）有效期 |
+| `LOGIN_LIMIT` | 否 | `5` | 15 分鐘內本機登入連續失敗上限，達標即鎖定並寫入稽核 |
+| `REQUIRE_MFA` | 否 | `false` | 設為 `true` 時強制所有帳號皆須 MFA（系統與資安管理者無論此設定一律強制 MFA） |
+| `OIDC_ISSUER` | 啟用 OIDC 時必填 | 空 | OIDC Provider 發行者網址（三欄須同時填寫或同時留空） |
+| `OIDC_CLIENT_ID` | 啟用 OIDC 時必填 | 空 | OIDC Client ID（需支援 Authorization Code + PKCE S256 + `openid`） |
+| `OIDC_CLIENT_SECRET` | 啟用 OIDC 時必填 | 空 | OIDC Client Secret；回呼網址為 `<PUBLIC_ORIGIN>/api/v1/oidc/callback` |
+
+### 2.4 情資來源、代理、檔案上限、部署與備份
+
+| 變數 | 必填 | 預設值 | 說明與安全規範 |
+| --- | --- | --- | --- |
+| `SOURCE_PROXY` | 否 | 空 | 對外情資來源、Slack 與公開 AI 端點共用的企業代理網址（如 `http://proxy.example:3128`） |
+| `SOURCE_INTERNAL_HOSTS` | 否 | 空 | 逗號分隔之內網白名單主機名稱（內網情資鏡像、內網 AI 或受控分析代理端點）；列入者直連不經代理 |
+| `SLACK_API_URL` | 否 | `https://slack.com/api` | 經企業內部閘道轉送 Slack API 時指定的 HTTPS 位址 |
+| `PRODUCTION_ENVIRONMENTS` | 否 | `production,prod` | 逗號分隔之正式環境名稱（不分大小寫），決定是否開立正式告警與自動觸發第二階段程式碼分析 |
+| `SBOM_MAX_BYTES` | 否 | `20971520`（20 MiB） | 單份 SBOM 上限（最高約 64 MiB；若調高超過 64 MiB 須同步調整 [apps/web/nginx.conf](../../apps/web/nginx.conf)） |
+| `BUNDLE_MAX_BYTES` | 否 | `2147483648`（2 GiB） | 離線情資包上傳上限（最高 4 GiB；API 與 Worker 的 `/tmp` 須各有等量空間） |
+| `BACKUP_AT` | 否 | `02:30,14:30` | 每日排程備份時間（依系統「通知設定」時區） |
+| `BACKUP_KEEP_DAYS` | 否 | `30` | 備份檔保留天數 |
+
+---
+
+## 3. 預檢與核准發布流程
+
+1. **靜態預檢（不啟動容器、不修改資料）**：
+   ```bash
+   python3 -B deploy/release.py check --project pointer --database external --split
+   ```
+   檢查必要變數、掛載目錄權限與隔離、TLS 憑證／私鑰配對與 `docker compose config --quiet`。
+2. **核准後套用**：
+   ```bash
+   python3 -B deploy/release.py apply --project pointer --database external --split \
+     --approved-version "${APPROVED_VERSION:?}"
+   ```
+3. **上線後確認**：
+   - `curl -fsS "$PUBLIC_ORIGIN/health/ready"` 回傳 `200` 與 `{"status":"ready"}`。
+   - `curl -fsS "$PUBLIC_ORIGIN/api/v1/status"` 回傳的 `version` 與核准版次一致。
+   - 核對 `migrate` 成功退出（最新 `V27`）、Worker 日誌心跳、來源更新與備份排程正常。
+
+---
+
+## 4. 容量與資料庫調校參考
+
+- **參考硬體**：8 vCPU、32 GiB RAM、SSD（同機部署應用與 PostgreSQL，約 1,000 服務／500 萬元件／50 萬漏洞）。
+- **外部 PostgreSQL 建議**：`shared_buffers=8GB`、`effective_cache_size=20GB`、`work_mem=16MB`、`random_page_cost=1.1`（應用程式連線已自動 `SET jit=off`，`pgxpool` 預設 `MaxConns >= 32`）。
+- **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、`V15`～`V27` 索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。

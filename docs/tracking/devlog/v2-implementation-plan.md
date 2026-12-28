@@ -1,6 +1,6 @@
 # Pointer 第二版開發計畫與分工任務（M7 ～ M11）
 
-本計畫依[第二版規格](requirements/v2-spec.md)、[第二版系統機制](architecture/v2-mechanisms.md)與 [DESIGN.md v2.0.0](../DESIGN.md) 拆為五個可獨立驗收的里程碑（M7～M11，任務編號接續第一版自 `T16` 起編列）。
+本計畫依[第二版規格](../../requirements/v2-spec.md)、[第二版系統機制](../../architecture/v2-mechanisms.md)與 [DESIGN.md v2.0.0](../../../DESIGN.md) 拆為五個可獨立驗收的里程碑（M7～M11，任務編號接續第一版自 `T16` 起編列）。
 
 ## 分批交付路線圖
 
@@ -18,7 +18,7 @@
 
 | 任務 | 里程碑 | 主責角色 | 直接前置 | 涉及檔案與模組 | 驗收條件 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **T16 左側欄外殼與響應式導覽** | M7 | 前端架構 | 無 | `apps/web/src/App.vue`、`navigation.ts`、`main.css`、側欄元件、`deploy/tests/ui-alignment.mjs` | 對齊 [DESIGN.md](../DESIGN.md) `2.0.0`：`≥1280px` 展開 248px、`961–1279px` 收合 68px（記憶 `pointer.sidebar`）、`≤960px` 抽屜、左下「更多功能」、180ms 過渡、無側邊彩條、WCAG 2.2 AA 與多尺寸截圖通過 | 已完成 |
+| **T16 左側欄外殼與響應式導覽** | M7 | 前端架構 | 無 | `apps/web/src/App.vue`、`navigation.ts`、`main.css`、側欄元件、`deploy/tests/ui-alignment.mjs` | 對齊 [DESIGN.md](../../../DESIGN.md) `2.0.0`：`≥1280px` 展開 248px、`961–1279px` 收合 68px（記憶 `pointer.sidebar`）、`≤960px` 抽屜、左下「更多功能」、180ms 過渡、無側邊彩條、WCAG 2.2 AA 與多尺寸截圖通過 | 已完成 |
 | **T17 分數分級統一與未涵蓋版本標註** | M7 | 全端開發 | 無 | `apps/web/src/reading.ts`、`assessment.ts`、各清單／詳情頁、`services/server/internal/matching/`、`exposure/` | 全站統一顯示明確 CVSS 數值＋`輕/中/重/嚴重`＋`立即處理`＋`CVSS 未評分`；`unlisted is unknown` 於清冊品質與 CVE 報告明示「版本範圍不明（未知）」（V2-07、V2-10） | 已完成 |
 | **T18 Husky CI/CD SBOM 推送與原始碼座標** | M8 | 資產與身分 | 無（可與 M7 平行） | `V23__source_coordinates_and_ci_ingest.sql`、`contracts/openapi.yaml`、`internal/inventory/`、`internal/identity/`、服務設定頁 | 提供服務範圍 CI Token 管理與 `POST /services/{id}/sboms/ingest`，儲存 `repoUrl`/`commitSha`/`branch` 並觸發比對；越權 Token 拒絕並記稽核（V2-01） | 已完成 |
 | **T19 公開情資受影響功能面萃取** | M9 | AI 情資 | 無（可與 M8 平行） | `V24__vulnerable_surface.sql`、`internal/surface/`、`internal/ai/`、`contracts/openapi.yaml` | 公開 AI 僅讀公開公告，輸出結構化功能面／符號／條件與出處；缺乏依據時標示「功能面資訊不足」；AI 停用時不影響比對（V2-02 前半） | 已完成 |
@@ -30,6 +30,6 @@
 
 ## 開發與驗收共同規則
 
-1. **契約與遷移同步**：任何 HTTP 路徑或欄位異動必須同步更新 [contracts/openapi.yaml](../contracts/openapi.yaml)、Go 後端與 Vue 前端；新增 `V23`～`V26` 遷移必須同步更新 [schema](../services/server/internal/platform/http.go) 並保留 `V19` 空號。
+1. **契約與遷移同步**：任何 HTTP 路徑或欄位異動必須同步更新 [contracts/openapi.yaml](../../../contracts/openapi.yaml)、Go 後端與 Vue 前端；新增 `V23`～`V26` 遷移必須同步更新 [schema](../../../services/server/internal/platform/http.go) 並保留 `V19` 空號。
 2. **測試環境隔離**：所有測試產物、快取、截圖（`SCREENS`）與 Docker 持久化目錄一律置於 `~/workspace/` 下（例如 `~/workspace/tests/pointer/<task>/`），不可寫入專案來源目錄或 `/tmp`。
 3. **平行推進建議**：開工初期 `T16`（左側欄 UI）、`T17`（分數分級）、`T18`（Husky SBOM API）與 `T19`（公開功能面萃取）彼此無硬性依賴，可由多個 Agent 或分批依序推進，每完成一個里程碑即獨立驗證並安全提交。

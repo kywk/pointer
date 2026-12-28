@@ -1,6 +1,6 @@
 # Pointer 第一版開發計畫
 
-依[第一版規格](requirements/spec.md)分六批交付。下表為原始計畫 T01～T14，M6 追加的 T15 審查修正與目前進度見[任務表](tasks.md)。接續工作見[交接](handoff.md)。
+依[第一版規格](../../requirements/spec.md)分六批交付。下表為原始計畫 T01～T14，M6 追加的 T15 審查修正與目前進度見[任務表](tasks.md)。接續工作見[交接](../handoff/handoff.md)。
 
 ## 第一版界線
 
@@ -22,7 +22,7 @@
 
 ## 任務與完成條件
 
-路徑依[架構設計](architecture/overview.md)規劃。下表的模組名稱對應 `services/server/internal/`，相關 API 契約放在 `contracts/`，結構異動由 `db/migrations/` 的 Flyway 遷移管理。R 編號對應發布條件，S 編號對應[安全與維運情境](requirements/security-operations.md)。
+路徑依[架構設計](../../architecture/overview.md)規劃。下表的模組名稱對應 `services/server/internal/`，相關 API 契約放在 `contracts/`，結構異動由 `db/migrations/` 的 Flyway 遷移管理。R 編號對應發布條件，S 編號對應[安全與維運情境](../../requirements/security-operations.md)。
 
 ### M1　建立可部署的基礎
 
@@ -51,7 +51,7 @@
 
 | 任務 | 前置 | 交付與檢查 |
 | --- | --- | --- |
-| T09 情報站與關注清單 | T03、T08 | 依[使用流程](requirements/experience.md)完成角色首頁、新聞、漏洞、KEV、訂閱及來源狀態。無 SBOM 時仍可閱讀及追蹤。確認新聞與 CVE 的多對多關聯及資料延遲警示 |
+| T09 情報站與關注清單 | T03、T08 | 依[使用流程](../../requirements/experience.md)完成角色首頁、新聞、漏洞、KEV、訂閱及來源狀態。無 SBOM 時仍可閱讀及追蹤。確認新聞與 CVE 的多對多關聯及資料延遲警示 |
 | T10 服務影響與歷程 | T07、T09 | 建立專案、服務及元件檢視，從 CVE 追到授權範圍內的相依路徑、部署與修復進度。比較非相鄰清冊，分辨清冊已修補與正式環境已更新（R03～R05） |
 | T11 繁體中文情報助理 | T09 | 在 `ai` 與情報頁支援停用、OpenAI 相容 API、Corgi。實作翻譯、關聯、摘要、分類、公開修補建議及每日公開情報。核對來源、未知資訊標記、公司資料隔離及 AI 離線仍能發報（S04、R07） |
 
@@ -66,7 +66,7 @@
 
 | 任務 | 前置 | 交付與檢查 |
 | --- | --- | --- |
-| T14 發布候選版驗證 | T10、T11、T13 | 依[第一版案例](requirements/mvp.md)、S01～S16、R01～R11 驗證同一版次。交付測試負載、P95、比對與發報延遲、實際整合證據、資安檢查、部署與復原手冊。未驗證或未通過項目逐一列出 |
+| T14 發布候選版驗證 | T10、T11、T13 | 依[第一版案例](../../requirements/mvp.md)、S01～S16、R01～R11 驗證同一版次。交付測試負載、P95、比對與發報延遲、實際整合證據、資安檢查、部署與復原手冊。未驗證或未通過項目逐一列出 |
 
 ## 已核定的跨任務規則
 

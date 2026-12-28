@@ -33,18 +33,18 @@
 
 | 已核定範圍 | 主要任務 | 驗收入口 |
 | --- | --- | --- |
-| Q01～Q05　獨立情報站、權限、版本、門檻與 AI 邊界 | T02、T05、T07、T09、T11 | [功能案例](requirements/mvp.md) |
-| Q06～Q10　來源、SBOM、相依與可信度 | T03～T05 | [比對與證據](architecture/mechanisms.md) |
-| Q11～Q14　部署、告警、通報與 AI | T06～T08、T11 | [系統流程](architecture/flows.md) |
-| Q15～Q19　技術、部署及網路 | T01、T03、T12 | [架構](architecture/overview.md) |
-| Q20～Q24　角色、責任、評分與修復 | T02、T05～T08 | [第一版需求](requirements/mvp.md) |
-| Q25～Q30　首頁、訂閱、詳情及快照 | T06、T09、T10 | [使用流程](requirements/experience.md) |
-| Q31～Q35　彙整、接手、摘要與來源健康 | T03、T07～T09、T11 | [使用流程](requirements/experience.md) |
-| Q36～Q40　登入、密鑰、外部內容與離線包 | T02～T04、T11、T12 | [安全與維運](requirements/security-operations.md) |
-| Q41～Q44　可靠性、保存與復原 | T08、T13 | [安全與維運](requirements/security-operations.md) |
-| Q45～Q46　容量與發布條件 | T14 | [上線驗收表](requirements/release.md) |
+| Q01～Q05　獨立情報站、權限、版本、門檻與 AI 邊界 | T02、T05、T07、T09、T11 | [功能案例](../../requirements/mvp.md) |
+| Q06～Q10　來源、SBOM、相依與可信度 | T03～T05 | [比對與證據](../../architecture/mechanisms.md) |
+| Q11～Q14　部署、告警、通報與 AI | T06～T08、T11 | [系統流程](../../architecture/flows.md) |
+| Q15～Q19　技術、部署及網路 | T01、T03、T12 | [架構](../../architecture/overview.md) |
+| Q20～Q24　角色、責任、評分與修復 | T02、T05～T08 | [第一版需求](../../requirements/mvp.md) |
+| Q25～Q30　首頁、訂閱、詳情及快照 | T06、T09、T10 | [使用流程](../../requirements/experience.md) |
+| Q31～Q35　彙整、接手、摘要與來源健康 | T03、T07～T09、T11 | [使用流程](../../requirements/experience.md) |
+| Q36～Q40　登入、密鑰、外部內容與離線包 | T02～T04、T11、T12 | [安全與維運](../../requirements/security-operations.md) |
+| Q41～Q44　可靠性、保存與復原 | T08、T13 | [安全與維運](../../requirements/security-operations.md) |
+| Q45～Q46　容量與發布條件 | T14 | [上線驗收表](../../requirements/release.md) |
 | Q47～Q52　補登、衝突、回滾、權責、離線包與復原 | T02～T08、T12、T13 | [跨任務規則](implementation-plan.md) |
-| Q53～Q54　實測負載與雙環境驗收 | T14 | [上線驗收表](requirements/release.md) |
+| Q53～Q54　實測負載與雙環境驗收 | T14 | [上線驗收表](../../requirements/release.md) |
 
 ## 每批交付
 
@@ -57,17 +57,17 @@
 | M5 | T12～T13 | 離線更新、資料保存、備份還原及通知對帳 | 完成（開發驗收） |
 | M6 | T14、T15 | 同一版次的 R01～R11 證據及發布判定 | 進行中，尚不可發布 |
 
-每批在下方追加紀錄，包含版次、完成任務、驗證命令與實際結果、未通過或未驗證項、證據位置、清理狀態及下一項。同步更新上方任務狀態與[交接文件](handoff.md)的接續點。僅在取得實測證據後更新上線驗收表。
+每批在下方追加紀錄，包含版次、完成任務、驗證命令與實際結果、未通過或未驗證項、證據位置、清理狀態及下一項。同步更新上方任務狀態與[交接文件](../handoff/handoff.md)的接續點。僅在取得實測證據後更新上線驗收表。
 
 ### 2026-12-23　M1 / T01　pointer-20261223-rjuw69
 
-- 本機 macOS arm64、OrbStack。隔離副本執行 `go test ./...`（尚無 Go 測例）、`go vet ./...`、`npm run build`、Swagger Parser 驗證、`docker compose -f compose.yaml build api web`、`python3 -Bu deploy/tests/verify.py`。重跑見[部署手冊](../deploy/README.md)。
+- 本機 macOS arm64、OrbStack。隔離副本執行 `go test ./...`（尚無 Go 測例）、`go vet ./...`、`npm run build`、Swagger Parser 驗證、`docker compose -f compose.yaml build api web`、`python3 -Bu deploy/tests/verify.py`。重跑見[部署手冊](../../../deploy/README.md)。
 - 隨附與獨立 PostgreSQL 17 各跑 all 和 api + worker，4/4 通過。驗證空庫 Flyway V1、掛載、HTTPS、Chrome 讀取同版 API、背景心跳與正常停止。all 額外核對未遷移、資料庫中斷的 503、存活與恢復。拆分模式核對雙向獨立啟停。
 - 已移除專用容器、網路、測試映像、資料、快取及副本。`~/workspace/tests/pointer/T01/20261223.rjuw69/` 保留 `evidence/matrix.txt` 與 `KEEP.md`。R01 尚缺登入驗證。下一項 T02。
 
 ### 2026-12-23　M1 / T02　pointer-20261223-bw6u2r
 
-T01 提交 `0be8657` 後完成身分與授權。以本機 macOS arm64、OrbStack、Go 1.27.4、Node 22.24.0、Chrome 執行 `bash deploy/check.sh`。Go 單元測試、`go vet`、OpenAPI 解析、Vue 型別檢查及同版容器建置均通過。重現方式與首次帳號建立見[部署手冊](../deploy/README.md)。
+T01 提交 `0be8657` 後完成身分與授權。以本機 macOS arm64、OrbStack、Go 1.27.4、Node 22.24.0、Chrome 執行 `bash deploy/check.sh`。Go 單元測試、`go vet`、OpenAPI 解析、Vue 型別檢查及同版容器建置均通過。重現方式與首次帳號建立見[部署手冊](../../../deploy/README.md)。
 
 | 範圍 | 實際結果 | 尚待驗證 |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ T01 提交 `0be8657` 後完成身分與授權。以本機 macOS arm64、OrbStack
 
 ### 2026-12-23　M2 / T03～T05
 
-本機 macOS arm64、OrbStack、Go 1.27、Node 22.24.0、Chrome。每項任務各執行 `bash deploy/check.sh <任務>`，內含 `go vet`、Go 測試（真實 PostgreSQL 17）、OpenAPI 驗證、映像建置，以及四種部署組合的 HTTPS、API 與瀏覽器驗收。三次最終執行都是 4/4 通過。重現方式見[部署手冊](../deploy/README.md)。
+本機 macOS arm64、OrbStack、Go 1.27、Node 22.24.0、Chrome。每項任務各執行 `bash deploy/check.sh <任務>`，內含 `go vet`、Go 測試（真實 PostgreSQL 17）、OpenAPI 驗證、映像建置，以及四種部署組合的 HTTPS、API 與瀏覽器驗收。三次最終執行都是 4/4 通過。重現方式見[部署手冊](../../../deploy/README.md)。
 
 | 任務 | 提交與受測版次 | 實際結果 |
 | --- | --- | --- |
@@ -205,7 +205,7 @@ T11 以 30 萬筆漏洞、2 萬篇新聞及 6.8 萬筆 AI 紀錄量測。挑選�
 
 使用者可見的規則由實作決定，需要時可調整
 
-- 資料包以 Ed25519 簽署，私鑰只留在連網主機，理由見 [ADR 0010](adr/0010-bundle-signing-and-key-custody.md)。資安管理者登錄公鑰，系統管理者匯入。
+- 資料包以 Ed25519 簽署，私鑰只留在連網主機，理由見 [ADR 0010](../../adr/0010-bundle-signing-and-key-custody.md)。資安管理者登錄公鑰，系統管理者匯入。
 - 內網沒有的來源匯入後為 C 級並停用，核准後才作為判定依據。已啟用連網更新的來源拒收資料包。
 - 完整包可換成另一系列，但涵蓋日期不得倒退。離線來源超過 7 天沒有更新時標為逾期。上傳上限預設 2 GiB，最高 4 GiB。
 - 保存天數依規格預設，首次清理延後一天。保留以建置為單位，已清除清冊的建置名稱仍留在告警歷程中。
