@@ -134,3 +134,84 @@ func TestParseRejects(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestExtractMetadataFallbacks(t *testing.T) {
+	raw := `{
+		"bomFormat": "CycloneDX",
+		"specVersion": "1.6",
+		"serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+		"metadata": {
+			"properties": [
+				{"name": "ci:buildId", "value": "fallback-build"},
+				{"name": "pointer:buildId", "value": "  preferred-build  "},
+				{"name": "buildVersion", "value": "1.2.3"},
+				{"name": "cdx:git:remote", "value": "https://github.com/org/repo.git"},
+				{"name": "vcs:commit", "value": "0123456789abcdef0123456789abcdef01234567"},
+				{"name": "git:branch", "value": "main"},
+				{"name": "sourceProvider", "value": "github"},
+				{"name": "imageDigest", "value": "sha256:0000000000000000000000000000000000000000000000000000000000000001"}
+			],
+			"component": {
+				"bom-ref": "app",
+				"type": "application",
+				"name": "payment",
+				"version": "0.9.0",
+				"externalReferences": [
+					{"type": "website", "url": "https://example.com"},
+					{"type": "vcs", "url": "https://gitlab.example.com/org/ignored"}
+				]
+			}
+		}
+	}`
+	d, err := parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.meta.buildID != "preferred-build" {
+		t.Errorf("buildID=%q", d.meta.buildID)
+	}
+	if d.meta.version != "1.2.3" {
+		t.Errorf("version=%q", d.meta.version)
+	}
+	if d.meta.repoURL != "https://github.com/org/repo.git" {
+		t.Errorf("repoURL=%q", d.meta.repoURL)
+	}
+	if d.meta.commitSHA != "0123456789abcdef0123456789abcdef01234567" {
+		t.Errorf("commitSHA=%q", d.meta.commitSHA)
+	}
+	if d.meta.branch != "main" {
+		t.Errorf("branch=%q", d.meta.branch)
+	}
+	if d.meta.sourceProvider != "github" {
+		t.Errorf("sourceProvider=%q", d.meta.sourceProvider)
+	}
+	if d.meta.imageDigest != "sha256:0000000000000000000000000000000000000000000000000000000000000001" {
+		t.Errorf("imageDigest=%q", d.meta.imageDigest)
+	}
+
+	// Fallback to metadata.component.version and externalReferences[type=vcs] when properties omit them.
+	extOnly := `{
+		"bomFormat": "CycloneDX",
+		"specVersion": "1.7",
+		"metadata": {
+			"properties": [{"name": "pointer:buildId", "value": ""}],
+			"component": {
+				"bom-ref": "app",
+				"type": "application",
+				"name": "payment",
+				"version": " 2.0.0 ",
+				"externalReferences": [
+					{"type": "documentation", "url": "https://docs.example.com"},
+					{"type": "vcs", "url": " ssh://git@git.example.com/org/app.git "}
+				]
+			}
+		}
+	}`
+	d, err = parse([]byte(extOnly))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.meta.buildID != "" || d.meta.version != "2.0.0" || d.meta.repoURL != "ssh://git@git.example.com/org/app.git" {
+		t.Fatalf("unexpected fallback meta: %+v", d.meta)
+	}
+}

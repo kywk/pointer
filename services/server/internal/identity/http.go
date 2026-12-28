@@ -69,8 +69,8 @@ type Action func(*Call) (any, error)
 const bodyLimit = 32 << 10
 
 // Route registers an endpoint below /api/v1/. Access is public, login, cd,
-// member, system, security or admin, where admin accepts either company role.
-// Limit bounds the request body in bytes.
+// ingest, member, system, security or admin, where admin accepts either company
+// role. Limit bounds the request body in bytes.
 func (s *Server) Route(m *http.ServeMux, method, path, access string, limit int64, fn Action) {
 	s.route(m, method, path, access, limit, 12*time.Second, func(c *Call) (any, error) { return c.Transact(fn) })
 }
@@ -170,11 +170,15 @@ func (s *Server) Register(m *http.ServeMux) {
 	route("PUT", "admin/credentials/{id}", "system", rotateIntegration)
 	route("DELETE", "admin/credentials/{id}", "system", revokeIntegration)
 	route("POST", "services/{id}/deployment-access", "cd", checkDeployment)
+	route("GET", "services/{id}/ingest-tokens", "member", ingestTokens)
+	route("POST", "services/{id}/ingest-tokens", "member", createIngestToken)
+	route("POST", "services/{id}/ingest-tokens/{tokenId}/rotate", "member", rotateIngestToken)
+	route("DELETE", "services/{id}/ingest-tokens/{tokenId}", "member", revokeIngestToken)
 	route("GET", "jobs/{id}", "member", job)
 }
 
 func (c *Call) execute(fn Action) (any, error) {
-	if c.Req.Method != http.MethodGet && c.Req.Method != http.MethodHead && c.access != "cd" {
+	if c.Req.Method != http.MethodGet && c.Req.Method != http.MethodHead && c.access != "cd" && c.access != "ingest" {
 		if c.Req.Header.Get("Origin") != c.origin {
 			return nil, Forbidden
 		}
@@ -208,7 +212,7 @@ func (c *Call) Transact(fn Action) (any, error) {
 	c.Tx = tx
 	defer func() { c.Tx = nil }()
 	switch access := c.access; access {
-	case "public", "login", "cd":
+	case "public", "login", "cd", "ingest":
 	case "member", "system", "security", "admin":
 		if err := c.authenticate(); err != nil {
 			return nil, err

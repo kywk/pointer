@@ -27,19 +27,27 @@ var (
 	errSize      = identity.Problem{Status: 413, Code: "sbom_too_large", Message: "清冊超過允許的大小或元件數量。"}
 )
 
+type externalReference struct {
+	Type string `json:"type"`
+	URL  string `json:"url"`
+}
+
+type property struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 type sourceComponent struct {
-	Ref        string            `json:"bom-ref"`
-	Type       string            `json:"type"`
-	Group      string            `json:"group"`
-	Name       string            `json:"name"`
-	Version    string            `json:"version"`
-	PURL       string            `json:"purl"`
-	CPE        string            `json:"cpe"`
-	Components []sourceComponent `json:"components"`
-	Properties []struct {
-		Name  string `json:"name"`
-		Value string `json:"value"`
-	} `json:"properties"`
+	Ref                string              `json:"bom-ref"`
+	Type               string              `json:"type"`
+	Group              string              `json:"group"`
+	Name               string              `json:"name"`
+	Version            string              `json:"version"`
+	PURL               string              `json:"purl"`
+	CPE                string              `json:"cpe"`
+	Components         []sourceComponent   `json:"components"`
+	ExternalReferences []externalReference `json:"externalReferences"`
+	Properties         []property          `json:"properties"`
 }
 
 // source reads the source package that Trivy or Syft notes beside a binary
@@ -79,7 +87,8 @@ type sourceDocument struct {
 	Spec     string `json:"specVersion"`
 	Serial   string `json:"serialNumber"`
 	Metadata struct {
-		Component *sourceComponent `json:"component"`
+		Component  *sourceComponent `json:"component"`
+		Properties []property       `json:"properties"`
 	} `json:"metadata"`
 	Components   []sourceComponent `json:"components"`
 	Services     []sourceService   `json:"services"`
@@ -100,9 +109,14 @@ type component struct {
 	declared, unsourced                 bool
 }
 
+type sbomMetadata struct {
+	buildID, version, imageDigest, repoURL, commitSHA, branch, sourceProvider string
+}
+
 // document is a checked inventory. Edges refer to positions in components.
 type document struct {
 	spec, serial string
+	meta         sbomMetadata
 	components   []component
 	edges        [][2]int
 	coverage     []coverage
@@ -138,7 +152,7 @@ func parse(data []byte) (*document, error) {
 	if in.Spec != "1.6" && in.Spec != "1.7" {
 		return nil, errVersion
 	}
-	d := &document{spec: in.Spec, serial: in.Serial}
+	d := &document{spec: in.Spec, serial: in.Serial, meta: extractMetadata(&in)}
 	if !valid(in.Serial) {
 		return nil, errStructure
 	}
@@ -199,6 +213,48 @@ func parse(data []byte) (*document, error) {
 	})
 	d.measure(root != nil, len(in.Dependencies) > 0, declared)
 	return d, nil
+}
+
+func firstProperty(props []property, keys ...string) string {
+	for _, key := range keys {
+		for _, p := range props {
+			if p.Name == key {
+				if v := strings.TrimSpace(p.Value); v != "" {
+					return v
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func extractMetadata(in *sourceDocument) sbomMetadata {
+	props := in.Metadata.Properties
+	m := sbomMetadata{
+		buildID:        firstProperty(props, "pointer:buildId", "buildId", "ci:buildId"),
+		version:        firstProperty(props, "pointer:version", "buildVersion"),
+		imageDigest:    firstProperty(props, "pointer:imageDigest", "imageDigest"),
+		repoURL:        firstProperty(props, "pointer:repoUrl", "cdx:git:remote", "git:remote", "vcs:url", "repoUrl"),
+		commitSHA:      firstProperty(props, "pointer:commitSha", "cdx:git:commit", "git:commit", "vcs:commit", "commitSha"),
+		branch:         firstProperty(props, "pointer:branch", "cdx:git:branch", "git:branch", "vcs:branch", "branch"),
+		sourceProvider: firstProperty(props, "pointer:sourceProvider", "sourceProvider"),
+	}
+	if root := in.Metadata.Component; root != nil {
+		if m.version == "" {
+			m.version = strings.TrimSpace(root.Version)
+		}
+		if m.repoURL == "" {
+			for _, ref := range root.ExternalReferences {
+				if ref.Type == "vcs" {
+					if u := strings.TrimSpace(ref.URL); u != "" {
+						m.repoURL = u
+						break
+					}
+				}
+			}
+		}
+	}
+	return m
 }
 
 func valid(values ...string) bool {

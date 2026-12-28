@@ -584,6 +584,82 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Id'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/ingest-tokens:
+    get:
+      summary: 主要負責團隊或資安管理者查閱服務的 CI/CD 清冊推送權杖
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IngestTokenPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      summary: 主要負責團隊或資安管理者建立服務的 CI/CD 清冊推送權杖，明文僅顯示一次
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateIngestToken'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedIngestToken'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/ingest-tokens/{tokenId}/rotate:
+    post:
+      summary: 輪替服務的 CI/CD 清冊推送權杖並立即停用舊密鑰，新明文僅顯示一次
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: path, name: tokenId, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Version'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedIngestToken'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/ingest-tokens/{tokenId}:
+    delete:
+      summary: 撤銷服務的 CI/CD 清冊推送權杖
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: path, name: tokenId, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Version'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Id'}
+        default: {$ref: '#/components/responses/Problem'}
   /api/v1/admin/credentials:
     get:
       summary: 系統管理者查閱整合設定，不含密鑰
@@ -895,6 +971,31 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Accepted'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/sboms/ingest:
+    post:
+      summary: CI/CD 推送 CycloneDX JSON 1.6 或 1.7（含原始碼座標），檢查通過後回傳處理工作
+      security: [{Ingest: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 8, maxLength: 200}, description: 同鍵同內容回傳既有工作，同鍵不同內容回 409}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SbomIngestRequest'}
+          application/vnd.cyclonedx+json:
+            schema: {type: object}
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/SbomIngestForm'}
+      responses:
+        '202':
+          description: 已接受，依 Location 查詢工作
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SbomIngestAccepted'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/sboms/{id}:
     get:
@@ -2202,6 +2303,7 @@ components:
     Session: {type: apiKey, in: cookie, name: __Host-pointer}
     Form: {type: apiKey, in: cookie, name: __Host-pointer-form, description: 第二步另須 __Host-pointer-mfa}
     CD: {type: http, scheme: bearer, bearerFormat: 'id.secret'}
+    Ingest: {type: http, scheme: bearer, bearerFormat: 'id.secret'}
   parameters:
     ID: {in: path, name: id, required: true, schema: {type: integer, minimum: 1}}
     Cursor: {in: query, name: cursor, schema: {type: string}}
@@ -2832,6 +2934,102 @@ components:
         historical: {type: boolean, default: false, description: 標為歷史補登，不等於已停止運行}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
         retirementEvidence: {type: string, maxLength: 1000, description: 僅限歷史補登。匯入時一併登錄停止運行證據，不會發出預警}
+        repoUrl: {type: string, maxLength: 500}
+        commitSha: {type: string, pattern: '^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$'}
+        branch: {type: string, maxLength: 255}
+        sourceProvider: {type: string, enum: [github, gitlab, gitea, bitbucket, azure_devops, other]}
+    SbomIngestRequest:
+      type: object
+      additionalProperties: false
+      required: [sbom]
+      properties:
+        buildId: {type: string}
+        version: {type: string}
+        buildVersion: {type: string}
+        imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        repoUrl: {type: string, maxLength: 500}
+        commitSha: {type: string, pattern: '^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$'}
+        branch: {type: string, maxLength: 255}
+        sourceProvider: {type: string, enum: [github, gitlab, gitea, bitbucket, azure_devops, other]}
+        ingestSource: {type: string, enum: [husky, ci]}
+        historical: {type: boolean, default: false}
+        sbom: {type: object}
+    SbomIngestForm:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        file: {type: string, format: binary}
+        buildId: {type: string}
+        version: {type: string}
+        buildVersion: {type: string}
+        imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        repoUrl: {type: string, maxLength: 500}
+        commitSha: {type: string, pattern: '^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$'}
+        branch: {type: string, maxLength: 255}
+        sourceProvider: {type: string, enum: [github, gitlab, gitea, bitbucket, azure_devops, other]}
+        ingestSource: {type: string, enum: [husky, ci]}
+        historical: {type: boolean, default: false}
+    SbomIngestAccepted:
+      type: object
+      additionalProperties: false
+      required: [jobId, sbomId, buildId, buildName]
+      properties:
+        jobId: {type: integer, format: int64, minimum: 1}
+        sbomId: {type: integer, format: int64, minimum: 1}
+        buildId: {type: integer, format: int64, minimum: 1}
+        buildName: {type: string}
+    CreateIngestToken:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 160}
+        expiresAt: {type: string, format: date-time, nullable: true}
+        scopes: {type: array, items: {type: string, enum: [sbom:ingest]}}
+    IngestToken:
+      type: object
+      additionalProperties: false
+      required: [id, serviceId, name, tokenPrefix, scopes, createdBy, createdAt, expiresAt, revokedAt, revokedBy, lastUsedAt, version]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        serviceId: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        tokenPrefix: {type: string}
+        scopes: {type: array, items: {type: string, enum: [sbom:ingest]}}
+        createdBy: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, nullable: true}
+        revokedAt: {type: string, format: date-time, nullable: true}
+        revokedBy: {type: object, nullable: true, additionalProperties: false, required: [id, name], properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        lastUsedAt: {type: string, format: date-time, nullable: true}
+        version: {type: integer, format: int64, minimum: 1}
+    CreatedIngestToken:
+      type: object
+      additionalProperties: false
+      required: [id, serviceId, name, tokenPrefix, scopes, createdBy, createdAt, expiresAt, revokedAt, revokedBy, lastUsedAt, version, token]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        serviceId: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        tokenPrefix: {type: string}
+        scopes: {type: array, items: {type: string, enum: [sbom:ingest]}}
+        createdBy: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, nullable: true}
+        revokedAt: {type: string, format: date-time, nullable: true}
+        revokedBy: {type: object, nullable: true, additionalProperties: false, required: [id, name], properties: {id: {type: integer, format: int64, minimum: 1}, name: {type: string}}}
+        lastUsedAt: {type: string, format: date-time, nullable: true}
+        version: {type: integer, format: int64, minimum: 1}
+        token: {type: string}
+    IngestTokenPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/IngestToken'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
     Coverage:
       type: object
       additionalProperties: false
@@ -2844,7 +3042,7 @@ components:
     Build:
       type: object
       additionalProperties: false
-      required: [id, name, version, imageDigest, historical, rowVersion, retiredAt, retiredBy, retirementEvidence]
+      required: [id, name, version, imageDigest, historical, rowVersion, retiredAt, retiredBy, retirementEvidence, repoUrl, commitSha, branch, sourceProvider, ingestSource]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
@@ -2855,6 +3053,11 @@ components:
         retiredAt: {type: string, format: date-time, nullable: true}
         retiredBy: {type: integer, nullable: true}
         retirementEvidence: {type: string, nullable: true}
+        repoUrl: {type: string, nullable: true}
+        commitSha: {type: string, nullable: true}
+        branch: {type: string, nullable: true}
+        sourceProvider: {type: string, nullable: true, enum: [github, gitlab, gitea, bitbucket, azure_devops, other, null]}
+        ingestSource: {type: string, enum: [manual, husky, ci]}
     ServiceName:
       type: object
       additionalProperties: false
@@ -2865,7 +3068,7 @@ components:
     Sbom:
       type: object
       additionalProperties: false
-      required: [id, number, specVersion, digest, state, errorCode, effective, components, coverage, unlistedUnknown, createdAt, createdBy, jobId, service, build]
+      required: [id, number, specVersion, digest, state, errorCode, effective, components, coverage, unlistedUnknown, createdAt, createdBy, ingestTokenId, jobId, service, build]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         number: {type: integer}
@@ -2878,7 +3081,8 @@ components:
         coverage: {type: array, items: {$ref: '#/components/schemas/Coverage'}}
         unlistedUnknown: {type: integer, minimum: 0, description: 公告未涵蓋此元件版本的未知判定數量}
         createdAt: {type: string, format: date-time}
-        createdBy: {type: integer, format: int64, minimum: 1}
+        createdBy: {type: integer, format: int64, minimum: 1, nullable: true}
+        ingestTokenId: {type: integer, format: int64, minimum: 1, nullable: true}
         jobId: {type: integer, nullable: true}
         service: {$ref: '#/components/schemas/ServiceName'}
         build: {$ref: '#/components/schemas/Build'}

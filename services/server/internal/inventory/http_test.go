@@ -134,3 +134,88 @@ func TestInventoryRoutes(t *testing.T) {
 	owner.Do("PUT", build, body, 200)
 	expect(reader.Do("GET", current, nil, 200), "total", "0")
 }
+
+func TestRepoURLAndCoordinateValidation(t *testing.T) {
+	valid := []struct {
+		url, host, provider string
+	}{
+		{"https://github.com/org/repo.git", "github.com", "github"},
+		{"http://gitea.internal:3000/org/repo", "gitea.internal", "gitea"},
+		{"https://gitlab.corp.local/group/sub/repo.git", "gitlab.corp.local", "gitlab"},
+		{"https://bitbucket.org/org/repo", "bitbucket.org", "bitbucket"},
+		{"https://dev.azure.com/org/proj/_git/repo", "dev.azure.com", "azure_devops"},
+		{"https://myorg.visualstudio.com/proj/_git/repo", "myorg.visualstudio.com", "azure_devops"},
+		{"ssh://git@github.com/org/repo.git", "github.com", "github"},
+		{"ssh://git@git.internal.local:2222/team/app.git", "git.internal.local", ""},
+		{"git@github.com:org/repo.git", "github.com", "github"},
+		{"git@git.company.internal:team/app.git", "git.company.internal", ""},
+	}
+	for _, tc := range valid {
+		host, ok := parseRepoURL(tc.url)
+		if !ok || host != tc.host {
+			t.Errorf("parseRepoURL(%q) = (%q, %v), want (%q, true)", tc.url, host, ok, tc.host)
+		}
+		if got := inferSourceProvider(host); got != tc.provider {
+			t.Errorf("inferSourceProvider(%q) = %q, want %q", host, got, tc.provider)
+		}
+	}
+
+	invalid := []string{
+		"https://token@github.com/org/repo.git",
+		"https://user:pass@github.com/org/repo.git",
+		"https://@github.com/org/repo.git",
+		"http://user@gitlab.com/org/repo",
+		"ssh://git:secret@github.com/org/repo.git",
+		"ssh://git:@github.com/org/repo.git",
+		"ssh://@github.com/org/repo.git",
+		"ssh://:secret@github.com/org/repo.git",
+		"git:secret@github.com:org/repo.git",
+		"@github.com:org/repo.git",
+		"git@github.com:",
+		"git@github.com:/",
+		"https://github.com",
+		"https://github.com/",
+		"https://github.com/org/repo?token=1",
+		"https://github.com/org/repo#frag",
+		"git://github.com/org/repo.git",
+		"file:///tmp/repo",
+		"javascript:alert(1)",
+		"https://github.com/org/repo with space",
+		"https://github.com/org/repo\n",
+		"https://github.com/org/" + strings.Repeat("a", 490),
+	}
+	for _, raw := range invalid {
+		if host, ok := parseRepoURL(raw); ok {
+			t.Errorf("parseRepoURL(%q) unexpectedly accepted with host %q", raw, host)
+		}
+	}
+
+	// normalizeForm checks ingestSource User-Agent fallback, commit normalization, and branch limits.
+	f := &form{build: "b1", version: "1.0", commitSHA: "  " + strings.Repeat("ABCDEF01", 5) + "  ", repoURL: "git@github.com:org/repo.git", branch: " main "}
+	if err := normalizeForm(f, "husky-cli/1.0", true); err != nil {
+		t.Fatal(err)
+	}
+	if f.commitSHA != strings.Repeat("abcdef01", 5) || f.branch != "main" || f.sourceProvider != "github" || f.ingestSource != "husky" {
+		t.Fatalf("unexpected normalized form: %+v", f)
+	}
+
+	f2 := &form{build: "b2", version: "1.0"}
+	if err := normalizeForm(f2, "curl/8.0", true); err != nil {
+		t.Fatal(err)
+	}
+	if f2.ingestSource != "ci" {
+		t.Fatalf("ingestSource=%q, want ci", f2.ingestSource)
+	}
+	f3 := &form{build: "b3", version: "1.0", ingestSource: "manual"}
+	if err := normalizeForm(f3, "", true); err == nil {
+		t.Fatal("expected manual ingestSource to be rejected on ingest")
+	}
+	f4 := &form{build: "b4", version: "1.0", commitSHA: "not-hex"}
+	if err := normalizeForm(f4, "", true); err == nil {
+		t.Fatal("expected invalid commitSha to be rejected")
+	}
+	f5 := &form{build: "b5", version: "1.0", branch: strings.Repeat("x", 256)}
+	if err := normalizeForm(f5, "", true); err == nil {
+		t.Fatal("expected overlong branch to be rejected")
+	}
+}
