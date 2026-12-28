@@ -193,6 +193,11 @@ func judgeBatch(ctx context.Context, tx pgx.Tx, job int64, ids []int64, revision
 			return err
 		}
 	}
+	// For revision imports, compared() runs alerts.Reconcile and
+	// reachability.PlanForChange once for the whole build after all batches finish.
+	if revision != 0 {
+		return nil
+	}
 	if err := alerts.Reconcile(ctx, tx, alerts.Change{Services: serviceIDs, Vulnerabilities: ids}); err != nil {
 		return err
 	}
@@ -312,7 +317,12 @@ func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts
 	components := make([]int64, 0, len(f.components))
 	for id, c := range f.components {
 		components = append(components, id)
-		keys = append(keys, c.Package, c.Product)
+		if c.Package != "" {
+			keys = append(keys, c.Package)
+		}
+		if c.Product != "" {
+			keys = append(keys, c.Product)
+		}
 		if c.Package == "" && c.Product == "" {
 			names = append(names, c.Name)
 		}
@@ -363,11 +373,13 @@ func gather(ctx context.Context, tx pgx.Tx, ids []int64, revision int64) (*facts
 	if err != nil {
 		return nil, err
 	}
-	var sk surfaceKey
-	var surfRev int
-	err = each(ctx, tx, `SELECT DISTINCT ON (vulnerability_id,package_key) vulnerability_id,package_key,revision
+	if len(f.current) > 0 {
+		var sk surfaceKey
+		var surfRev int
+		err = each(ctx, tx, `SELECT DISTINCT ON (vulnerability_id,package_key) vulnerability_id,package_key,revision
  FROM vulnerable_surface WHERE vulnerability_id=ANY($1) ORDER BY vulnerability_id,package_key,revision DESC`,
-		[]any{ids}, []any{&sk.vulnerability, &sk.packageKey, &surfRev}, func() { f.surfaces[sk] = surfRev })
+			[]any{ids}, []any{&sk.vulnerability, &sk.packageKey, &surfRev}, func() { f.surfaces[sk] = surfRev })
+	}
 	return f, err
 }
 

@@ -932,8 +932,8 @@ func failureReasonText(code string) string {
 	switch code {
 	case "missing_coordinates":
 		return "缺少原始碼座標（missing_coordinates）"
-	case "agent_off":
-		return "受控分析代理未啟用（agent_off）"
+	case "agent_not_configured", "agent_off":
+		return "受控分析代理未啟用（" + code + "）"
 	case "agent_timeout":
 		return "受控分析代理分析逾時（agent_timeout）"
 	case "agent_unauthorized":

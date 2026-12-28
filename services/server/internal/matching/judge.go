@@ -237,12 +237,35 @@ func stronger(a, b opinion) bool {
 // for the exact release, then the more trusted source. Two documents without a
 // common advisory stay independent even if a third one cites both.
 func withoutRelays(opinions []opinion) []opinion {
-	original := func(o opinion) bool {
-		own, _ := advisories(o.statement)
-		return own != "" && slices.ContainsFunc(opinions, func(other opinion) bool {
-			_, cited := advisories(other.statement)
-			return other.Document != o.Document && slices.Contains(cited, own)
-		})
+	citedBy := make(map[string]map[int64]struct{}, len(opinions))
+	ownKey := make(map[int64]string, len(opinions))
+	for _, o := range opinions {
+		own, cited := advisories(o.statement)
+		if own != "" {
+			ownKey[o.Document] = own
+		}
+		for _, c := range cited {
+			docs := citedBy[c]
+			if docs == nil {
+				docs = make(map[int64]struct{}, 2)
+				citedBy[c] = docs
+			}
+			docs[o.Document] = struct{}{}
+		}
+	}
+	isOriginal := func(doc int64) bool {
+		own := ownKey[doc]
+		if own == "" {
+			return false
+		}
+		docs := citedBy[own]
+		if len(docs) == 0 {
+			return false
+		}
+		if _, self := docs[doc]; self {
+			return len(docs) > 1
+		}
+		return true
 	}
 	first := func(yes bool) int {
 		if yes {
@@ -253,7 +276,7 @@ func withoutRelays(opinions []opinion) []opinion {
 	sorted := slices.Clone(opinions)
 	slices.SortFunc(sorted, func(a, b opinion) int {
 		return cmp.Or(cmp.Compare(slices.Index(ranks, a.role), slices.Index(ranks, b.role)),
-			cmp.Compare(first(original(a)), first(original(b))),
+			cmp.Compare(first(isOriginal(a.Document)), first(isOriginal(b.Document))),
 			cmp.Compare(first(a.Release != ""), first(b.Release != "")),
 			strings.Compare(a.Trust, b.Trust), cmp.Compare(a.Document, b.Document))
 	})

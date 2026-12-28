@@ -2,8 +2,10 @@ package platform
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -56,5 +58,45 @@ func TestFailuresAreTraceable(t *testing.T) {
 				t.Fatal("logged", secret, line)
 			}
 		}
+	}
+}
+
+func TestObserveGzipCompressesJSONAndSkipsPDF(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /json", func(w http.ResponseWriter, r *http.Request) {
+		JSON(w, 200, map[string]string{"hello": "world"})
+	})
+	mux.HandleFunc("GET /pdf", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/pdf")
+		w.WriteHeader(200)
+		w.Write([]byte("%PDF-1.4"))
+	})
+
+	req := httptest.NewRequest("GET", "/json", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	Observe(mux).ServeHTTP(rec, req)
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("expected gzip Content-Encoding, got %q", rec.Header().Get("Content-Encoding"))
+	}
+	gr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	defer gr.Close()
+	body, err := io.ReadAll(gr)
+	if err != nil || !strings.Contains(string(body), `"hello":"world"`) {
+		t.Fatalf("unexpected decoded JSON body: %q err=%v", body, err)
+	}
+
+	pdfReq := httptest.NewRequest("GET", "/pdf", nil)
+	pdfReq.Header.Set("Accept-Encoding", "gzip")
+	pdfRec := httptest.NewRecorder()
+	Observe(mux).ServeHTTP(pdfRec, pdfReq)
+	if pdfRec.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("expected no compression for PDF, got %q", pdfRec.Header().Get("Content-Encoding"))
+	}
+	if pdfRec.Body.String() != "%PDF-1.4" {
+		t.Fatalf("unexpected PDF body: %q", pdfRec.Body.String())
 	}
 }

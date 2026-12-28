@@ -1,16 +1,19 @@
 package platform
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -51,6 +54,66 @@ func (r *record) WriteHeader(status int) {
 // Unwrap lets http.ResponseController set the deadlines of uploads.
 func (r *record) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
+var gzipPool = sync.Pool{
+	New: func() any { return gzip.NewWriter(io.Discard) },
+}
+
+type gzipWriter struct {
+	http.ResponseWriter
+	gz          *gzip.Writer
+	wroteHeader bool
+	compress    bool
+}
+
+func compressible(ct string) bool {
+	ct = strings.ToLower(ct)
+	return strings.Contains(ct, "application/json") ||
+		strings.Contains(ct, "+json") ||
+		strings.HasPrefix(ct, "text/")
+}
+
+func (g *gzipWriter) WriteHeader(status int) {
+	if g.wroteHeader {
+		return
+	}
+	g.wroteHeader = true
+	h := g.Header()
+	if status != http.StatusNoContent && status != http.StatusNotModified &&
+		h.Get("Content-Encoding") == "" && compressible(h.Get("Content-Type")) {
+		g.compress = true
+		h.Set("Content-Encoding", "gzip")
+		h.Add("Vary", "Accept-Encoding")
+		h.Del("Content-Length")
+	}
+	g.ResponseWriter.WriteHeader(status)
+}
+
+func (g *gzipWriter) Write(p []byte) (int, error) {
+	if !g.wroteHeader {
+		g.WriteHeader(http.StatusOK)
+	}
+	if !g.compress {
+		return g.ResponseWriter.Write(p)
+	}
+	if g.gz == nil {
+		w := gzipPool.Get().(*gzip.Writer)
+		w.Reset(g.ResponseWriter)
+		g.gz = w
+	}
+	return g.gz.Write(p)
+}
+
+func (g *gzipWriter) Close() {
+	if g.gz != nil {
+		_ = g.gz.Close()
+		g.gz.Reset(io.Discard)
+		gzipPool.Put(g.gz)
+		g.gz = nil
+	}
+}
+
+func (g *gzipWriter) Unwrap() http.ResponseWriter { return g.ResponseWriter }
+
 // Observe numbers every request, so that what a user reports can be found in
 // the log. The line names the route, never the path, query or content.
 func Observe(next http.Handler) http.Handler {
@@ -60,7 +123,13 @@ func Observe(next http.Handler) http.Handler {
 			id = rand.Text()
 		}
 		w.Header().Set(requestID, id)
-		rec := &record{ResponseWriter: w, status: http.StatusOK, class: "none", sqlstate: "none"}
+		var out http.ResponseWriter = w
+		var gw *gzipWriter
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && r.Method != http.MethodHead {
+			gw = &gzipWriter{ResponseWriter: w}
+			out = gw
+		}
+		rec := &record{ResponseWriter: out, status: http.StatusOK, class: "none", sqlstate: "none"}
 		start := time.Now()
 		defer func() {
 			// net/http would log the panic value, which may carry content.
@@ -71,6 +140,9 @@ func Observe(next http.Handler) http.Handler {
 				Error(rec, http.StatusInternalServerError, "unavailable", "服務暫時無法使用。")
 				rec.class = fmt.Sprintf("panic:%T", p)
 				log.Printf("panic id=%s\n%s", id, debug.Stack())
+			}
+			if gw != nil {
+				gw.Close()
 			}
 			if rec.status >= 500 {
 				_, route, _ := strings.Cut(r.Pattern, " ")
@@ -101,7 +173,7 @@ func Fault(w http.ResponseWriter, err error) {
 }
 
 // schema is the newest migration that this build relies on.
-const schema = "26"
+const schema = "27"
 
 func Ready(ctx context.Context, db *pgxpool.Pool) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)

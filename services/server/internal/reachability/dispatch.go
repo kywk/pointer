@@ -71,10 +71,20 @@ func PlanForChange(ctx context.Context, tx pgx.Tx, change Change) error {
 	if err != nil || len(list) == 0 {
 		return err
 	}
+	type surfaceLookupKey struct {
+		vulnID          int64
+		pkgKey, prodKey string
+	}
+	surfaceCache := make(map[surfaceLookupKey]surfaceRef, len(list))
 	for _, c := range list {
-		sf, err := resolveSurface(ctx, tx, c.vulnID, c.pkgKey, c.prodKey)
-		if err != nil {
-			return err
+		sk := surfaceLookupKey{c.vulnID, c.pkgKey, c.prodKey}
+		sf, ok := surfaceCache[sk]
+		if !ok {
+			sf, err = resolveSurface(ctx, tx, c.vulnID, c.pkgKey, c.prodKey)
+			if err != nil {
+				return err
+			}
+			surfaceCache[sk] = sf
 		}
 		if c.repoURL == "" || c.commitSHA == "" {
 			if _, err := tx.Exec(ctx, `INSERT INTO code_usage_assessment

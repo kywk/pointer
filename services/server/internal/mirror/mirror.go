@@ -132,6 +132,8 @@ func header(value []byte) (version int64, e entry, rest []byte, err error) {
 	return int64(binary.BigEndian.Uint64(value)), e, value[end:], err
 }
 
+const maxUnpackedDocumentBytes = 32 << 20 // 32 MiB safety cap against decompression bombs
+
 func unpack(id, value []byte) (d bundle.Document, err error) {
 	_, e, rest, err := header(value)
 	if err != nil {
@@ -141,8 +143,16 @@ func unpack(id, value []byte) (d bundle.Document, err error) {
 	if e.Modified != nil {
 		d.Modified = *e.Modified
 	}
-	d.Raw, err = io.ReadAll(flate.NewReader(bytes.NewReader(rest)))
-	return d, err
+	r := flate.NewReader(bytes.NewReader(rest))
+	defer r.Close()
+	d.Raw, err = io.ReadAll(io.LimitReader(r, maxUnpackedDocumentBytes+1))
+	if err != nil {
+		return d, err
+	}
+	if len(d.Raw) > maxUnpackedDocumentBytes {
+		return d, errors.New("document exceeds size limit")
+	}
+	return d, nil
 }
 
 // shelf is one source inside the store.

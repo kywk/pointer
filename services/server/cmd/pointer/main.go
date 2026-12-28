@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"sync"
 	"syscall"
@@ -63,6 +64,13 @@ func run() error {
 	if err != nil {
 		return errors.New("invalid database configuration")
 	}
+	// Size the pool for concurrent API requests plus background worker lanes.
+	if config.MaxConns < 32 {
+		config.MaxConns = max(32, int32(runtime.NumCPU()*4))
+	}
+	config.MinConns = 4
+	config.MaxConnLifetime = 30 * time.Minute
+	config.MaxConnIdleTime = 5 * time.Minute
 	// The queries are short. Compiling them would take longer than running them.
 	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 		_, err := conn.Exec(ctx, "SET jit=off")
