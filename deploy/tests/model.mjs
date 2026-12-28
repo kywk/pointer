@@ -29,7 +29,7 @@ function write(prompt) {
         affectedSymbols: symbols,
         requiredConditions: '',
         confidence: sufficient ? 0.9 : 0.4,
-        sources: numbers.slice(0, 1),
+        sources: numbers,
       })),
     })
   }
@@ -54,7 +54,19 @@ createServer(pair, async (req, res) => {
     return answer({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: write(JSON.parse(body).messages[1].content) } }] })
   }
   if (req.url === '/gw/v1/projects/news/agents/editor') return answer({ alias: 'editor', kind: 'managed', status: 'available', cardUrl: ORIGIN + agent + '/.well-known/agent-card.json' })
+  if (req.method === 'POST' && req.url === '/reachability/analyze') {
+    const { analysisJobId } = JSON.parse(body)
+    return answer({ externalTaskId: 'ext-' + analysisJobId }, 202)
+  }
+  if (req.method === 'GET' && req.url === '/gw/v1/projects/security/agents/code-checker') {
+    return answer({ alias: 'code-checker', kind: 'managed', status: 'available', cardUrl: ORIGIN + '/gw/v1/projects/prj_2/agents/code-checker/.well-known/agent-card.json' })
+  }
   if (req.headers['a2a-version'] !== '1.0') return answer({ title: 'Version' }, 400)
+  if (req.method === 'POST' && req.url === '/gw/v1/projects/prj_2/agents/code-checker/http/v1/message:send') {
+    const msg = JSON.parse(body).message
+    const jobId = msg?.parts?.[0]?.data?.analysisJobId ?? msg?.messageId ?? '0'
+    return answer({ task: { id: 'corgi-reach-' + jobId, status: { state: 'TASK_STATE_SUBMITTED' } } }, 202)
+  }
   if (req.url === agent + '/http/v1/message:send') {
     const { messageId, parts } = JSON.parse(body).message
     tasks.set('task-' + messageId, { asked: 0, text: parts[0].data.text })

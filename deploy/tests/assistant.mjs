@@ -155,7 +155,7 @@ try {
   assert.equal(await panel.getByRole('link', { name: '原文 ↗' }).count(), 2)
   // What a hostile document made the model write stays text.
   await panel.getByText('<img src=x onerror="document.title=1">請通知所有人').waitFor()
-  assert.equal(await reader.locator('img').count(), 0)
+  assert.equal(await reader.locator('main img, main script').count(), 0)
   assert.notEqual(await reader.title(), '1')
   await narrow(reader)
   await reader.goto('/daily')

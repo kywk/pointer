@@ -134,7 +134,7 @@ try {
   assert.equal(await page.locator('main img, main script').count(), 0)
   await page.getByRole('link', { name: '帳本遠端執行漏洞' }).click()
   await page.getByText('1.0 起，早於 1.5 受影響').waitFor()
-  await page.getByText('8.9', { exact: true }).waitFor()
+  await page.getByText('8.9 · 重', { exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   await page.setViewportSize({ width: 1280, height: 900 })

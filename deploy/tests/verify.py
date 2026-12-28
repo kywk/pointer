@@ -10,6 +10,7 @@ import secrets
 import socket
 import ssl
 import subprocess
+import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
@@ -296,6 +297,8 @@ def verify(external, split, subnet):
             scenario('offline', **judged)
             if mode == 'full':
                 drill(shared, sql)
+                sql = [*args, *sql[len(args):]]
+            scenario('v2', feeds=str(feeds), inbox=str(inbox), sql=sql, **shared)
             if proxied:
                 assert {'CONNECT feeds:443', 'CONNECT slack:443', 'CONNECT ai:443'} <= {line.split('| ')[-1] for line in compose('logs', 'proxy').splitlines()}
                 say('Sources, Slack and AI reached through the proxy only OK')
@@ -345,6 +348,13 @@ if __name__ == '__main__':
     with ThreadPoolExecutor(len(matrix)) as pool:
         runs = [pool.submit(verify, *kind, subnet) for kind, subnet in zip(matrix, subnets(len(matrix)))]
     # Leaving the pool waits for every run, so each one removes its own containers.
+    failed = [
+        (('external' if existing else 'bundled') + ('-split' if separate else '-all'), r.exception())
+        for (existing, separate), r in zip(matrix, runs)
+        if r.exception() is not None
+    ]
+    for topology, exc in failed:
+        print(f'FAILED {topology}: {exc}', file=sys.stderr, flush=True)
     results = [r.result() for r in runs]
     ways = {name: (WORK / f'evidence/{name}-judgements.json').read_text() for name in ('bundled-all', 'external-split', 'external-all')}
     if len(set(ways.values())) != 1:

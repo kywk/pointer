@@ -147,7 +147,7 @@ try {
     await ciRecord.getByText(commitSha.slice(0, 8)).waitFor()
     await ciRecord.getByRole('link', { name: '建置 b-ci-1 · 版本 1.8.0' }).click()
     await page.getByRole('heading', { name: '原始碼座標' }).waitFor()
-    await page.getByText('GitHub').waitFor()
+    await page.getByText('GitHub', { exact: true }).waitFor()
     await page.locator('code', { hasText: repoUrl }).waitFor()
     assert.equal(await page.getByRole('link', { name: repoUrl }).count(), 0)
     await page.locator('code', { hasText: commitSha }).waitFor()

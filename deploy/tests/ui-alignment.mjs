@@ -269,6 +269,128 @@ async function exercise(browser, width, height) {
         return reply(list())
       case 'services':
         return reply(list([{ id: 1, name: '範例訂單服務' }]))
+      case 'services/1':
+        return reply({
+          id: 1,
+          name: '範例訂單服務',
+          projectId: 1,
+          ownerId: 1,
+          version: 1,
+          canManage: true,
+          canDeploy: true,
+          canWork: true,
+          project: { id: 1, name: '核心商務' },
+          team: { id: 1, name: '範例團隊' },
+          alerts: { immediate: 1, other: 1 },
+          assessed: true,
+          comparison: 'done',
+          running: ['production'],
+        })
+      case 'services/1/deployments':
+        return reply({
+          items: [
+            {
+              id: 1,
+              name: 'production',
+              production: true,
+              state: 'confirmed',
+              completeAt: at,
+              updatedAt: at,
+              conflicts: [],
+              versions: [
+                {
+                  buildId: 'demo-12',
+                  imageDigest: 'sha256:demo12',
+                  count: 2,
+                  status: 'running',
+                  observedAt: at,
+                  reportId: 1,
+                  version: '1.2.0',
+                  historical: false,
+                  gap: null,
+                  sbomId: 1,
+                  risks: { immediate: 1, daily: 0, watch: 0, suspected: 0 },
+                },
+              ],
+            },
+          ],
+        })
+      case 'services/1/sboms':
+        return reply(list([
+          {
+            id: 1,
+            number: 1,
+            specVersion: '1.6',
+            digest: 'sha256:sbom1',
+            state: 'ready',
+            errorCode: null,
+            effective: true,
+            components: 12,
+            coverage: [{ category: 'direct', state: 'listed', count: 12, gaps: [] }],
+            unlistedUnknown: 0,
+            createdAt: at,
+            createdBy: 1,
+            ingestTokenId: null,
+            jobId: null,
+            service: { id: 1, name: '範例訂單服務' },
+            build: {
+              id: 1,
+              name: 'demo-12',
+              version: '1.2.0',
+              imageDigest: 'sha256:demo12',
+              historical: false,
+              rowVersion: 1,
+              retiredAt: null,
+              retiredBy: null,
+              retirementEvidence: null,
+              repoUrl: sampleSource.repoUrl,
+              commitSha: sampleSource.commitSha,
+              branch: sampleSource.branch,
+              sourceProvider: sampleSource.sourceProvider,
+              ingestSource: 'husky',
+            },
+          },
+        ]))
+      case 'services/1/ingest-tokens':
+        return reply(list())
+      case 'services/1/trend':
+        return reply({ builds: [], weeks: [] })
+      case 'services/1/vex': {
+        const format = url.searchParams.get('format') ?? 'openvex'
+        exportedFormats.push(`${key}:${format}`)
+        if (format === 'cyclonedx') {
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'content-disposition': 'attachment; filename="pointer-service-1-cyclonedx-vex.json"',
+            },
+            body: JSON.stringify({
+              bomFormat: 'CycloneDX',
+              specVersion: '1.6',
+              serialNumber: 'urn:uuid:11111111-1111-4111-8111-111111111111',
+              version: 1,
+              vulnerabilities: [],
+            }),
+          })
+        }
+        return route.fulfill({
+          status: 200,
+          headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'content-disposition': 'attachment; filename="pointer-service-1-openvex.json"',
+          },
+          body: JSON.stringify({
+            '@context': 'https://openvex.dev/ns/v0.2.0',
+            '@id': `${origin}/api/v1/services/1/vex?format=openvex`,
+            author: 'Pointer',
+            role: 'Document Creator',
+            timestamp: at,
+            version: 1,
+            statements: [],
+          }),
+        })
+      }
       case 'vulnerabilities':
         return reply(list(url.searchParams.get('major') === 'true' ? vulnItems.slice(0, 1) : []))
       case 'vulnerabilities/CVE-2099-10000':
@@ -664,6 +786,12 @@ async function exercise(browser, width, height) {
     assert.equal(mdDl.suggestedFilename(), 'pointer-alert-1-CVE-2099-10000-report.md')
     const [pdfDl] = await Promise.all([page.waitForEvent('download'), button('匯出 PDF').click()])
     assert.equal(pdfDl.suggestedFilename(), 'pointer-alert-1-CVE-2099-10000-report.pdf')
+    const [alertOpenVexDl] = await Promise.all([page.waitForEvent('download'), button('匯出 OpenVEX JSON').click()])
+    assert.equal(alertOpenVexDl.suggestedFilename(), 'pointer-service-1-openvex.json')
+    await page.getByText('已匯出 VEX pointer-service-1-openvex.json').waitFor()
+    const [alertCdxVexDl] = await Promise.all([page.waitForEvent('download'), button('匯出 CycloneDX VEX').click()])
+    assert.equal(alertCdxVexDl.suggestedFilename(), 'pointer-service-1-cyclonedx-vex.json')
+    await page.getByText('已匯出 VEX pointer-service-1-cyclonedx-vex.json').waitFor()
 
     // Two-stage VulnerabilityDetailPage including unlisted_version and exports.
     await page.goto(origin + '/vulnerabilities/CVE-2099-10000')
@@ -674,6 +802,22 @@ async function exercise(browser, width, height) {
     const [vMdDl] = await Promise.all([page.waitForEvent('download'), button('匯出 Markdown').click()])
     assert.equal(vMdDl.suggestedFilename(), 'pointer-CVE-2099-10000-impact-report.md')
     await check('vuln-detail')
+  }
+
+  // ServiceDetailPage VEX export and overflow check across all 8 viewports.
+  await page.goto(origin + '/services/1')
+  await page.getByRole('heading', { name: '範例訂單服務', level: 1 }).waitFor()
+  await button('匯出 OpenVEX JSON').waitFor()
+  await button('匯出 CycloneDX VEX').waitFor()
+  await page.getByRole('heading', { name: '風險趨勢', level: 2 }).waitFor()
+  await check('service-detail')
+  if (width === 1440 || width === 390) {
+    const [svcOpenVexDl] = await Promise.all([page.waitForEvent('download'), button('匯出 OpenVEX JSON').click()])
+    assert.equal(svcOpenVexDl.suggestedFilename(), 'pointer-service-1-openvex.json')
+    await page.getByText('已匯出 VEX pointer-service-1-openvex.json').waitFor()
+    const [svcCdxVexDl] = await Promise.all([page.waitForEvent('download'), button('匯出 CycloneDX VEX').click()])
+    assert.equal(svcCdxVexDl.suggestedFilename(), 'pointer-service-1-cyclonedx-vex.json')
+    await page.getByText('已匯出 VEX pointer-service-1-cyclonedx-vex.json').waitFor()
   }
 
   if (mobile) await primary.click()
