@@ -43,3 +43,9 @@ test('homepage keeps demo first, one example and optional technical details', ()
   assert.deepEqual([...html.matchAll(/data-topo="([^"]+)"/g)].map(m => m[1]), Object.keys(topologies))
   assert.ok(html.includes(`>${topologies.allinone}</p>`))
 })
+
+test('only frame.css sets website text rendering, including root and controls', () => {
+  const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.doesNotMatch(css, /(?:font-synthesis[\w-]*|font-smoothing|text-rendering)\s*:/i)
+  assert.doesNotMatch(css, /--font-sans|(?:font|font-family)\s*:[^;{}]*sans-serif/i)
+})

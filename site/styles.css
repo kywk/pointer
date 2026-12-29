@@ -13,14 +13,13 @@
   --radius-lg: 16px;
   --spacing-unit: 4px;
   --font-size-body: 14px;
-  --font-sans: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --accent: var(--color-brand-primary);
   --rule: var(--color-border);
   --ink: #3f2533;
   --ink: color-mix(in srgb, var(--accent) 34%, #091629);
 
-  font: 100%/1.6 var(--font-sans);
+  font-size: 100%;
   color: var(--color-text-primary);
   background: var(--color-background);
   overflow-wrap: anywhere;
@@ -36,7 +35,8 @@
 
 body {
   margin: 0;
-  font: 400 var(--font-size-body)/1.6 var(--font-sans);
+  font-size: var(--font-size-body);
+  line-height: 1.6;
   background: var(--color-background);
   color: var(--color-text-primary);
 }
@@ -57,7 +57,9 @@ h2 {
 }
 
 h3, .cv-grid strong {
-  font: 700 16px/1.4 var(--font-sans);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 a {
@@ -140,7 +142,8 @@ code {
   padding: 8px 16px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  font: 600 14px/1.2 var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
@@ -226,8 +229,9 @@ code {
   min-height: 44px;
   color: #ffffff;
   text-decoration: none;
-  font: 700 20px/1 var(--font-sans);
-  letter-spacing: -0.02em;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   flex-shrink: 0;
 }
 
@@ -268,13 +272,15 @@ code {
 }
 
 .locale-btn {
+  line-height: 1.6;
   min-height: 30px;
   padding: 2px 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: #ffffff;
-  font: 600 12px/1 var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 160ms ease, color 160ms ease;
@@ -413,7 +419,7 @@ code {
   min-height: 44px;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  color: #e6edf6;
+  color: #ffffff;
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
@@ -559,7 +565,8 @@ main {
   padding: 0.55rem 0.95rem;
   border: 0;
   border-bottom: 3px solid transparent;
-  font: 600 0.9rem/1.4 var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--color-text-secondary);
   background: transparent;
   cursor: pointer;
@@ -628,7 +635,8 @@ main {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
-  font: 600 14px/1 var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -684,7 +692,8 @@ main {
   border-radius: 6px;
   background: transparent;
   color: #ffffff;
-  font: 600 14px/1 var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 

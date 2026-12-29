@@ -1,5 +1,5 @@
 ---
-design-version: 2.2.1
+design-version: 2.2.2
 navigation-pattern: sidebar
 ---
 
@@ -104,6 +104,11 @@ The official website source lives in [site/](site/), assembled by [scripts/site/
 - 低於 1280px 以右側原生 `<dialog>` 顯示導覽。點背景、關閉鈕或按 Escape 關閉並還原焦點。檢查 1440×900 與 390×844 無整頁水平捲動或裁切。
 - Below 1280px, use a native navigation dialog on the right. Restore focus after backdrop, close button or Escape dismissal. Check for clipping and page overflow at 1440×900 and 390×844.
 
+### 官網文字渲染 / Website text rendering
+
+七站沿用 Husky 的原生文字渲染。共用 frame.css 管理字型、合成字重、平滑方式、字距與行高。品牌 20px/700、字距 -0.025em，導覽和操作連結 14px/600，語系 12px/600，行高均為 1.6。導覽圖示 18px，操作列高 36px，語系按鈕高 30px。不得在個站另設字型平滑或合成策略。驗收須比對最終渲染和相同文字的筆畫。
+Use native rasterization and the shared frame.css typography across all seven sites. Check rendered glyphs and computed styles in both languages, including navigation and controls.
+
 ### 首頁順序 / Homepage order
 
 1. **首屏 / Hero** — 用短標題說明先修哪些漏洞，一句交代版本比對與程式碼呼叫檢查。保留等比插畫、線上展示主按鈕與部署預檢次按鈕。Lead with patch priority and one sentence on version and call-site checks. Keep the proportional illustration, Live Demo as primary and Deployment Check as secondary. Omit badges and metrics.
@@ -141,4 +146,4 @@ git diff --check
 
 獨立回歸攔截 API 並使用合成帳號，逐一檢查 1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
-**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。本次統一官網排版並嵌入互動展示，設計修訂版為 `2.2.1`。
+**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。本次統一官網排版並嵌入互動展示，設計修訂版為 `2.2.2`。
