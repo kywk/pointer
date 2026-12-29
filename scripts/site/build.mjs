@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -36,6 +37,14 @@ rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 cpSync(siteDir, outDir, { recursive: true })
 
+const homepage = resolve(outDir, 'index.html')
+const html = readFileSync(homepage, 'utf8')
+writeFileSync(homepage, html.replace(/(href|src)="(\.\/[^"?]+\.(?:css|js))"/g, (_, attr, path) => {
+  const bytes = readFileSync(resolve(outDir, path))
+  const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12)
+  return `${attr}="${path}?v=${version}"`
+}))
+
 const outBrandDir = resolve(outDir, 'assets/brand')
 mkdirSync(outBrandDir, { recursive: true })
 for (const file of ['favicon.svg', 'mark.svg', 'login-art.png']) {
@@ -54,6 +63,7 @@ writeFileSync(resolve(outDir, '.nojekyll'), '')
 const requiredFiles = [
   'index.html',
   'styles.css',
+  'frame.css',
   'app.js',
   'assets/brand/favicon.svg',
   'assets/brand/mark.svg',

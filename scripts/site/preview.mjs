@@ -1,5 +1,7 @@
 // Run after building _site and installing deploy/tests dependencies.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
@@ -22,11 +24,38 @@ try {
     return route.fulfill({ path: site + path + (url.pathname.endsWith('/') ? 'index.html' : '') })
   })
   await page.goto(origin + '/pointer/#preview')
+  const assets = await page.locator('link[rel=stylesheet], script[src]').evaluateAll(nodes =>
+    nodes.map(node => node.getAttribute('href') || node.getAttribute('src')))
+  assert.deepEqual(assets, ['styles.css', 'frame.css', 'app.js'].map(file => {
+    const version = createHash('sha256').update(readFileSync(site + file)).digest('hex').slice(0, 12)
+    return './' + file + '?v=' + version
+  }))
+  assert.deepEqual(await page.locator('.frame-bar > *').evaluateAll(nodes => nodes.map(node => node.className)),
+    ['frame-brand', 'frame-links', 'frame-actions', 'frame-toggle'])
   const frame = page.frameLocator('#preview-panel iframe')
-  for (const width of [1920, 1440, 1280, 1121, 1024, 960, 640, 390, 320]) {
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 })
+  for (const width of [1920, 1440, 1280, 1279, 1024, 960, 901, 900, 640, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : width === 1440 ? 900 : 844 })
     for (const lang of ['en', 'zh-TW']) {
-      await page.click('[data-locale="' + lang + '"]')
+      assert.equal(await page.isVisible('.frame-links'), width >= 1280)
+      assert.equal(await page.isVisible('.frame-actions'), width >= 1280)
+      assert.equal(await page.isVisible('.frame-toggle'), width < 1280)
+      if (width < 1280) {
+        await page.click('.frame-toggle')
+        assert.equal(await page.locator('#mobileDrawer').evaluate(el => el.getBoundingClientRect().right), width)
+        assert.ok(await page.isVisible('#mobileDrawer a[href="./demo/"]'))
+        assert.ok(await page.isVisible('#mobileDrawer a[href*="github.com"]'))
+      }
+      await page.click('[data-locale="' + lang + '"]:visible')
+      if (width < 1280) {
+        await page.keyboard.press('Escape')
+        await page.locator('.frame-toggle:focus[aria-expanded=false]').waitFor()
+      }
+      assert.deepEqual(await page.locator('.cv-grid strong').allTextContents(), lang === 'en'
+        ? ['Affected package', 'Confirmed call', 'Verify the fix']
+        : ['受影響的套件', '確認呼叫', '驗證修補'])
+      assert.equal(await page.locator('.cv-grid').evaluate(el => getComputedStyle(el).listStyleType), 'none')
+      assert.equal(await page.locator('.feature-tabs [aria-selected=true]').evaluate(el =>
+        getComputedStyle(el).borderBottom), '3px solid rgb(168, 66, 70)')
       await page.locator('#tab-overview').focus()
       await frame.locator('html[lang="' + lang + '"] main h1').waitFor()
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
@@ -36,22 +65,28 @@ try {
       })
       assert.deepEqual(await style('html'), ['16px', '400'])
       assert.deepEqual(await style('body'), ['14px', '400'])
-      assert.deepEqual(await style('.brand-link'), ['20px', '750'])
+      assert.deepEqual(await style('.frame-brand'), ['20px', '700'])
       assert.deepEqual(await style('.hero-lead'), ['15.68px', '400'])
       assert.deepEqual(await style('.btn-lg'), ['14px', '600'])
       assert.deepEqual(await style('.locale-btn'), ['12px', '600'])
       assert.deepEqual(await style('#tab-overview'), ['14.4px', '600'])
       assert.deepEqual(await style('code'), ['13px', '400'])
-      assert.deepEqual(await style('.desktop-nav a'), ['14px', '600'])
+      assert.deepEqual(await style('.frame-links a'), ['14px', '600'])
       assert.deepEqual(await style('.drawer-nav a'), ['14px', '600'])
       assert.deepEqual(await style('.code-copy'), ['14px', '600'])
-      const mark = await page.locator('.brand-link img').evaluate(el => {
+      const mark = await page.locator('.frame-brand img').evaluate(el => {
         const css = getComputedStyle(el)
         return [css.width, css.height, css.padding, css.borderRadius, css.backgroundColor, css.boxShadow]
       })
-      assert.deepEqual(mark, ['34px', '34px', '0px', '10px', 'rgba(0, 0, 0, 0)', 'rgba(255, 255, 255, 0.75) 0px 0px 0px 1.5px'])
+      assert.deepEqual(mark, ['34px', '34px', '0px', '10px', 'rgba(0, 0, 0, 0)', 'rgba(255, 255, 255, 0.7) 0px 0px 0px 1.5px'])
       assert.equal(await page.locator('.site-header').evaluate(el => el.offsetHeight), 64)
-      assert.equal(await page.locator('.hero-grid').evaluate(el => el.offsetWidth), Math.min(width - 48, 1280))
+      const size = Math.min(width - 48, 1280)
+      const bounds = await page.locator('header > .site-frame, main > section > .site-frame, footer > .site-frame')
+        .evaluateAll(nodes => nodes.map(el => [el.offsetLeft, el.offsetWidth]))
+      assert.deepEqual(bounds, Array(7).fill([Math.round((width - size) / 2), size]))
+      const visual = await page.locator('.hero-visual').boundingBox()
+      assert.ok(Math.abs(visual.width - (width <= 900 ? size : (size - 48) * 0.45)) < 0.1)
+      assert.ok(Math.abs(visual.x + visual.width - (width + size) / 2) < 0.1)
     }
     console.log(width, 'OK')
     if (![1440, 390, 320].includes(width)) continue

@@ -226,6 +226,9 @@ if (mobileDrawer && openDrawerBtn && closeDrawerBtn) {
     if (mobileDrawer.open) mobileDrawer.close();
   };
 
+  window.matchMedia('(max-width: 1279px)').addEventListener('change', event => {
+    if (!event.matches) closeDrawer();
+  });
   closeDrawerBtn.addEventListener('click', closeDrawer);
   mobileDrawer.addEventListener('click', (e) => {
     if (e.target === mobileDrawer) closeDrawer();
@@ -263,8 +266,7 @@ function showFeature(tab) {
   selectFeature(tab);
   const frame = document.createElement('iframe');
   frame.title = 'Pointer · ' + tab.textContent;
-  frame.loading = 'lazy';
-  // A language change can precede the lazy demo's message listener.
+  // A language change can precede the demo's message listener.
   frame.addEventListener('load', () => syncPreview(frame));
   frame.src = './demo/?preview&lang=' + currentLocale + '#' + tab.dataset.route;
   panel.replaceChildren(frame);
