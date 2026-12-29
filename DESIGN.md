@@ -1,5 +1,5 @@
 ---
-design-version: 2.2.2
+design-version: 2.2.3
 navigation-pattern: sidebar
 ---
 
@@ -33,6 +33,13 @@ navigation-pattern: sidebar
   - **收合與斷點**：`≥1280px` 預設展開（`248px`）、`961–1279px` 預設收合（`68px`，手動切換記憶於 `localStorage` 的 `pointer.sidebar`）、`≤960px` 改為左進模態抽屜（不覆寫桌面偏好）。側欄展開／收合過渡 180 ms，尊重 `prefers-reduced-motion`。
   - **收合提示與左下選單**：收合狀態下，滑鼠移入與鍵盤聚焦均顯示完整項目名稱；點擊含子頁的主區可展開子頁清單或於該區頂部以單行頁籤切換。左下角「更多功能」向上開啟（收合時向右上開啟），提供登入安全、通知捷徑與登出。
   - **頂列（`64px` 白底）**：最左為側欄切換鈕，接著顯示目前頁名／麵包屑（於子頁或詳情頁時父區名稱可點擊返回該區首頁）；右側保留未讀通知捷徑（超過 99 顯示 `99+`）與必要操作鈕。Esc 先關彈出選單再關抽屜，關閉後焦點回到原觸發鈕。路由切換透過 `aria-live="polite"` 宣告新頁名，跳到主內容連結將焦點移至 `main#content[tabindex="-1"]`。
+
+### 產品側欄共用規則 / Product sidebar
+
+- 桌面頂列高 64px。首位切換鈕距側欄右緣 20px、垂直置中，36×36px、1px 分隔色框、8px 圓角、表面底色。兩態共用 Whippet 的 20×20px SVG，`viewBox="0 0 20 20"`、無填色、`currentColor`、線寬 1.6、圓端圓角。矩形從 (3, 4) 起，寬 14、高 12、rx 2，分隔線為 `M7.5 4v12`。切換時同步更新當前語系的操作名稱與 `aria-expanded`。
+- 248px 展開、68px 收合及手機抽屜共用品牌、角色導覽與底部功能。犬標以品牌底色區隔，無常駐邊框、白底或外圈陰影，保留鍵盤焦點環。收合仍標示目前位置，品牌、導覽及帳號圖示皆有可讀名稱與滑鼠、鍵盤提示。
+- 展開及抽屜的底部選單與觸發鈕等寬，左右各內縮 14px（248px 欄內為 220px）。收合時從欄右側 8px 處開啟 240px 選單。高度受視窗限制，長內容可捲動，支援 Escape 與外部點擊關閉。
+- 原始 UI、完整 Demo 與官網 iframe 共用 [SiteNavigation.vue](apps/web/src/SiteNavigation.vue)。[UI 回歸](deploy/tests/ui-alignment.mjs)量測按鈕與選單，[Demo 回歸](scripts/site/preview.mjs)檢查五種角色與低高度捲動。官網行銷頂列沿用下方 Husky 規格。
 
 ## 嚴重度、分數與兩階段判定語意
 
@@ -146,4 +153,4 @@ git diff --check
 
 獨立回歸攔截 API 並使用合成帳號，逐一檢查 1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
-**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。本次統一官網排版並嵌入互動展示，設計修訂版為 `2.2.2`。
+**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.2.3`。

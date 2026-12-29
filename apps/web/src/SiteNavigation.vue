@@ -53,6 +53,7 @@ const wide = shallowRef(wideRail.matches)
 const mode = shallowRef<SidebarPreference | null>(readPreference())
 const compact = computed(() => !mobile.value && (mode.value === 'compact' || (!mode.value && !wide.value)))
 
+const toggleLabel = computed(() => t(compact.value ? 'nav.expandSidebar' : 'nav.collapseSidebar'))
 const drawerOpen = shallowRef(false)
 const accountOpen = shallowRef(false)
 const railHost = useTemplateRef<HTMLElement>('railHost')
@@ -223,7 +224,7 @@ onUnmounted(() => {
             <img src="/brand/mark.svg" alt="" width="38" height="38" />
             <span v-if="!compact">Pointer</span>
           </RouterLink>
-          <button v-if="mobile" type="button" class="rail-close" aria-label="關閉導覽" @click="closeDrawer(true)">
+          <button v-if="mobile" type="button" class="rail-close" :aria-label="t('nav.closeNav')" @click="closeDrawer(true)">
             <UiIcon name="close" :size="20" />
           </button>
         </div>
@@ -283,7 +284,7 @@ onUnmounted(() => {
           ref="primary"
           type="button"
           class="topbar-toggle"
-          aria-label="主要導覽"
+          :aria-label="t('nav.primary')"
           aria-controls="sidebar-nav"
           :aria-expanded="drawerOpen"
           @click="openDrawer"
@@ -294,13 +295,17 @@ onUnmounted(() => {
           v-else
           type="button"
           class="topbar-toggle"
-          :aria-label="compact ? '展開側欄' : '收合側欄'"
-          :title="compact ? '展開側欄' : '收合側欄'"
+          :aria-label="toggleLabel"
+          :title="toggleLabel"
           aria-controls="sidebar-nav"
           :aria-expanded="!compact"
           @click="toggleDesktopRail"
         >
-          <UiIcon :name="compact ? 'panel-open' : 'panel-close'" :size="22" />
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="14" height="12" rx="2" />
+            <path d="M7.5 4v12" />
+          </svg>
         </button>
 
         <nav class="topbar-title" :aria-label="t('nav.currentPage')">
@@ -444,6 +449,7 @@ onUnmounted(() => {
 }
 .utility-locale {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -547,12 +553,12 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 .utility-panel {
-  position: fixed;
+  position: absolute;
   z-index: 6;
-  left: var(--rail-inset);
-  bottom: calc(var(--utility-bottom) + 3.25rem);
-  width: min(240px, calc(100vw - 2 * var(--rail-inset)));
-  max-height: calc(100dvh - var(--utility-bottom) - 4.25rem);
+  left: 0;
+  bottom: 100%;
+  width: 100%;
+  max-height: calc(100dvh - var(--utility-bottom) - 100% - 8px);
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--rule);
@@ -562,11 +568,13 @@ onUnmounted(() => {
   box-shadow: 0 10px 32px #16243826;
 }
 .compact .utility-panel {
-  left: calc(var(--sidebar-collapsed-width) + 8px);
-  bottom: var(--utility-bottom);
+  left: calc(100% + var(--rail-inset) + 8px);
+  bottom: 0;
+  width: min(240px, calc(100vw - var(--sidebar-collapsed-width) - 16px));
+  max-height: calc(100dvh - var(--utility-bottom) - 8px);
 }
 .utility-panel strong,
-.utility-panel small {
+.utility-panel > small {
   display: block;
   padding: 8px 10px;
 }
@@ -632,7 +640,18 @@ onUnmounted(() => {
   min-height: var(--header-height);
   padding: 8px var(--gutter);
   background: var(--color-surface);
-  border-bottom: 1px solid var(--rule);
+  box-shadow: inset 0 -1px var(--rule);
+}
+@media (width > 960px) {
+  .topbar {
+    padding-left: 20px;
+  }
+  .topbar .topbar-toggle {
+    min-width: 36px;
+    min-height: 36px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
 }
 .topbar-toggle,
 .rail-close {
@@ -649,7 +668,7 @@ onUnmounted(() => {
 .topbar-toggle {
   color: var(--color-text-primary);
 }
-.topbar-toggle:hover {
+.topbar .topbar-toggle:hover {
   background: var(--color-brand-subtle);
   color: var(--color-brand-hover);
 }

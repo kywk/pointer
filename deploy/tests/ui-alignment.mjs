@@ -590,7 +590,43 @@ async function exercise(browser, width, height) {
   const sidebarNav = page.locator('#sidebar-nav')
   const mobile = width <= 960
 
+  async function checkToggle(expanded) {
+    const toggle = expanded ? collapse : expand
+    const bar = await page.locator('.topbar').boundingBox()
+    const box = await toggle.boundingBox()
+    assert.equal(bar.height, 64)
+    assert.deepEqual(box, { x: (expanded ? 248 : 68) + 20, y: bar.y + 14, width: 36, height: 36 })
+    assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded))
+    assert.deepEqual(await toggle.evaluate(el => {
+      const css = getComputedStyle(el)
+      const svg = el.querySelector('svg')
+      const { width, height } = svg.getBoundingClientRect()
+      const rect = svg.querySelector('rect')
+      return [el === el.parentElement.firstElementChild, css.border, css.borderRadius, css.backgroundColor,
+        width, height, ...['viewBox', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'].map(k => svg.getAttribute(k)),
+        ...['x', 'y', 'width', 'height', 'rx'].map(k => rect.getAttribute(k)), svg.querySelector('path').getAttribute('d')]
+    }), [true, '1px solid rgb(223, 229, 236)', '8px', 'rgb(255, 255, 255)',
+      20, 20, '0 0 20 20', 'none', 'currentColor', '1.6', 'round', 'round', '3', '4', '14', '12', '2', 'M7.5 4v12'])
+    assert.deepEqual(await page.locator('.brand img').evaluate(el => {
+      const css = getComputedStyle(el)
+      return [css.borderWidth, css.boxShadow, css.backgroundColor]
+    }), ['0px', 'none', 'rgba(0, 0, 0, 0)'])
+  }
+
   async function check(scene) {
+    if (scene === 'menu') {
+      const panel = await page.locator('#personal').boundingBox()
+      const trigger = await menu.boundingBox()
+      assert.ok(panel.y >= 0 && panel.y + panel.height <= height && panel.x + panel.width <= width)
+      if ((await rail.boundingBox()).width === 68) {
+        assert.equal(panel.x, 76)
+        assert.equal(panel.width, 240)
+      } else {
+        assert.deepEqual([panel.x, panel.width], [14, 220])
+        assert.deepEqual([panel.x, panel.width], [trigger.x, trigger.width])
+        assert.ok(panel.y + panel.height <= trigger.y)
+      }
+    }
     await page.evaluate(() => document.fonts.ready)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), scene + width)
     assert.deepEqual(errors, [])
@@ -669,8 +705,9 @@ async function exercise(browser, width, height) {
     assert.equal(activeBorder, '0px')
     if (width >= 1280) {
       assert.equal(Math.round(initialBox.width), 248)
-      assert.equal(await collapse.getAttribute('aria-expanded'), 'true')
-      await collapse.click()
+      await checkToggle(true)
+      await collapse.press('Enter')
+      await checkToggle(false)
       assert.equal(Math.round((await rail.boundingBox()).width), 68)
       assert.equal(await page.evaluate(() => localStorage.getItem('pointer.sidebar')), 'compact')
       if (width === 1440 || width === 1280) {
@@ -684,7 +721,7 @@ async function exercise(browser, width, height) {
       await page.evaluate(() => localStorage.removeItem('pointer.sidebar'))
     } else {
       assert.equal(Math.round(initialBox.width), 68)
-      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
+      await checkToggle(false)
       const alertsLink = link('告警與處理')
       assert.equal(await alertsLink.getAttribute('aria-label'), '告警與處理')
       assert.equal(await alertsLink.getAttribute('title'), '告警與處理')

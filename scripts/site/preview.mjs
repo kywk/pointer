@@ -163,6 +163,10 @@ try {
       assert.ok(await page.locator('#tab-' + id + ':focus[aria-selected=true]').count())
       if (process.env.SCREENS) await page.locator('#preview').screenshot({ path: process.env.SCREENS + '/site-' + width + '-' + id + '.png' })
     }
+    if (width === 1440) {
+      assert.equal((await frame.locator('.topbar-toggle svg').boundingBox()).width, 20)
+      assert.equal(await frame.locator('.side-link').last().getAttribute('href'), '#/retention')
+    }
     await page.click('#tab-alerts')
     await frame.locator('.filters select').nth(1).selectOption('immediate')
     await frame.getByText('清除條件').waitFor()
@@ -172,7 +176,80 @@ try {
     await page.click('#tab-overview')
   }
   await page.click('#preview a[href="./demo/"]')
-  await page.locator('#demo-identity').waitFor()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const toggle = page.locator('.topbar-toggle')
+  const menu = page.locator('.utility-trigger')
+  const panel = page.locator('#personal')
+  const capture = async name => {
+    if (process.env.SCREENS) await page.screenshot({ path: process.env.SCREENS + '/' + name + '.png' })
+  }
+  for (const [role, admin] of [
+    ['system_admin', '/accounts'], ['security_admin', '/retention'],
+    ['team_owner', null], ['developer', null], ['viewer', null],
+  ]) {
+    await page.selectOption('#demo-identity', role)
+    await page.click('form > button')
+    await page.locator('.layer-1').waitFor()
+    const links = page.locator('#sidebar-nav a')
+    const expected = ['/', '/news', '/services', '/alerts', '/notifications']
+    if (admin) expected.push(admin)
+    for (const expanded of [true, false]) {
+      assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => a.hash.slice(1))), expected)
+      assert.equal(await page.locator('.side-link.current[aria-current]').getAttribute('href'), '#/')
+      assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded))
+      assert.equal((await toggle.locator('svg').boundingBox()).width, 20)
+      const rail = await page.locator('.rail').boundingBox()
+      assert.equal(rail.width, expanded ? 248 : 68)
+      if (role === 'security_admin') {
+        await page.mouse.move(1000, 10)
+        await page.locator('.brand img').evaluate(img => img.decode())
+        await capture(expanded ? 'open' : 'collapsed')
+      }
+      await menu.click()
+      await panel.waitFor()
+      const box = await panel.boundingBox()
+      assert.deepEqual([box.x, box.width], expanded ? [14, 220] : [76, 240])
+      assert.ok(box.y >= 0 && box.y + box.height <= 900)
+      if (expanded && role === 'security_admin') await capture('menu')
+      await page.keyboard.press('Escape')
+      await page.locator('.utility-trigger:focus[aria-expanded=false]').waitFor()
+      await toggle.click()
+    }
+    if (role === 'viewer') {
+      for (const [width, height, compact] of [[1440, 280, false], [1440, 240, true], [390, 280, false]]) {
+        await page.setViewportSize({ width, height })
+        if (compact) await toggle.press('Space')
+        if (width === 390) await page.getByRole('button', { name: '主要導覽' }).press('Enter')
+        await menu.press('Enter')
+        await panel.waitFor()
+        assert.ok(await panel.evaluate(el => {
+          const box = el.getBoundingClientRect()
+          return box.top >= 0 && box.bottom <= innerHeight && box.right <= innerWidth &&
+            el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth
+        }))
+        await panel.locator(':scope > button').focus()
+        assert.ok(await panel.evaluate(el => el.scrollTop > 0))
+        if (compact) {
+          assert.equal((await panel.boundingBox()).x, 76)
+          await page.locator('.topbar-title').click()
+          await panel.waitFor({ state: 'hidden' })
+          await toggle.press('Space')
+          continue
+        }
+        await page.keyboard.press('Escape')
+        if (width === 390) {
+          await page.keyboard.press('Escape')
+          await page.locator('.topbar-toggle:focus[aria-expanded=false]').waitFor()
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.locator('.rail-host').waitFor()
+    }
+    await menu.click()
+    await panel.locator(':scope > button').click()
+    await page.locator('#demo-identity').waitFor()
+    console.log(role, 'OK')
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
