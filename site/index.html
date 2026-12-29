@@ -114,7 +114,7 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <h1 id="hero-title" data-i18n="hero.title">See which vulnerabilities to fix first</h1>
-          <p class="hero-lead" data-i18n="hero.lead">Pointer matches package versions to CVEs, then checks whether your code calls the affected functions.</p>
+          <p class="hero-lead" data-i18n="hero.lead">A new CVE can flag the same package across many services. Pointer compares deployed versions against the advisory and shows which services call the affected function, helping security teams decide where to patch first.</p>
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="./demo/">
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
@@ -140,11 +140,11 @@
 
     <section class="page-section section-tinted" id="core-value" aria-labelledby="cv-title">
       <div class="container">
-        <h2 class="section-title" id="cv-title" data-i18n="cv.title">Example: a TLS vulnerability in payment-gateway</h2>
+        <h2 class="section-title" id="cv-title" data-i18n="cv.title">A TLS vulnerability in payment-gateway</h2>
         <ul class="cv-grid">
-          <li><strong data-i18n="cv.version">Affected package</strong><span data-i18n="cv.package">The service uses tls-parser 1.4.2 via auth-sdk.</span></li>
-          <li><strong data-i18n="cv.call">Confirmed call</strong><span data-i18n="cv.location">handshake.go calls ParseClientHello() at line 142.</span></li>
-          <li><strong data-i18n="cv.fix">Verify the fix</strong><span data-i18n="cv.snapshot">Check that all three production pods have moved off build #482.</span></li>
+          <li><strong data-i18n="cv.version">Affected package</strong><span data-i18n="cv.package">The payment service uses tls-parser v1.4.2, an affected version. Next, check which functions the service calls.</span></li>
+          <li><strong data-i18n="cv.call">Confirmed call</strong><span data-i18n="cv.location">Line 142 of handshake.go calls ParseClientHello() directly, making the payment service a priority for patching.</span></li>
+          <li><strong data-i18n="cv.fix">Verify the fix</strong><span data-i18n="cv.snapshot">Three production instances still run build-482. After deployment, verify that each instance runs the patched build.</span></li>
         </ul>
       </div>
     </section>
@@ -154,7 +154,7 @@
       <div class="container">
         <div class="section-header">
           <div>
-            <h2 class="section-title" id="preview-heading" data-i18n="preview.title">Interactive preview · Synthetic data</h2>
+            <h2 class="section-title" id="preview-heading" data-i18n="preview.title">Open the Impact report to find the call site · Synthetic data</h2>
           </div>
           <a class="btn btn-primary" href="./demo/">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
