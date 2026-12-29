@@ -301,11 +301,7 @@ onUnmounted(() => {
           :aria-expanded="!compact"
           @click="toggleDesktopRail"
         >
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"
-            stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="14" height="12" rx="2" />
-            <path d="M7.5 4v12" />
-          </svg>
+          <UiIcon :name="compact ? 'panel-open' : 'panel-close'" :size="22" />
         </button>
 
         <nav class="topbar-title" :aria-label="t('nav.currentPage')">

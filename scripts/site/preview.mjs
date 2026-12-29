@@ -1,5 +1,6 @@
 // Run after building _site and installing deploy/tests dependencies.
 import assert from 'node:assert/strict'
+import { checkSidebarToggle } from '../../deploy/tests/sidebar-toggle.mjs'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -164,7 +165,7 @@ try {
       if (process.env.SCREENS) await page.locator('#preview').screenshot({ path: process.env.SCREENS + '/site-' + width + '-' + id + '.png' })
     }
     if (width === 1440) {
-      assert.equal((await frame.locator('.topbar-toggle svg').boundingBox()).width, 20)
+      await checkSidebarToggle(frame, (await frame.locator('.rail').boundingBox()).width === 248)
       assert.equal(await frame.locator('.side-link').last().getAttribute('href'), '#/retention')
     }
     await page.click('#tab-alerts')
@@ -196,8 +197,7 @@ try {
     for (const expanded of [true, false]) {
       assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => a.hash.slice(1))), expected)
       assert.equal(await page.locator('.side-link.current[aria-current]').getAttribute('href'), '#/')
-      assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded))
-      assert.equal((await toggle.locator('svg').boundingBox()).width, 20)
+      await checkSidebarToggle(page, expanded)
       const rail = await page.locator('.rail').boundingBox()
       assert.equal(rail.width, expanded ? 248 : 68)
       if (role === 'security_admin') {

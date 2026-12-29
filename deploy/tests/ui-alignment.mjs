@@ -1,6 +1,7 @@
 // Standalone UI regression against apps/web/dist. No server or real accounts.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { checkSidebarToggle } from './sidebar-toggle.mjs'
 import { chromium } from 'playwright-core'
 
 const dist = fileURLToPath(new URL('../../apps/web/dist/', import.meta.url))
@@ -596,17 +597,11 @@ async function exercise(browser, width, height) {
     const box = await toggle.boundingBox()
     assert.equal(bar.height, 64)
     assert.deepEqual(box, { x: (expanded ? 248 : 68) + 20, y: bar.y + 14, width: 36, height: 36 })
-    assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded))
+    await checkSidebarToggle(page, expanded)
     assert.deepEqual(await toggle.evaluate(el => {
       const css = getComputedStyle(el)
-      const svg = el.querySelector('svg')
-      const { width, height } = svg.getBoundingClientRect()
-      const rect = svg.querySelector('rect')
-      return [el === el.parentElement.firstElementChild, css.border, css.borderRadius, css.backgroundColor,
-        width, height, ...['viewBox', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'].map(k => svg.getAttribute(k)),
-        ...['x', 'y', 'width', 'height', 'rx'].map(k => rect.getAttribute(k)), svg.querySelector('path').getAttribute('d')]
-    }), [true, '1px solid rgb(223, 229, 236)', '8px', 'rgb(255, 255, 255)',
-      20, 20, '0 0 20 20', 'none', 'currentColor', '1.6', 'round', 'round', '3', '4', '14', '12', '2', 'M7.5 4v12'])
+      return [el === el.parentElement.firstElementChild, css.border, css.borderRadius, css.backgroundColor]
+    }), [true, '1px solid rgb(223, 229, 236)', '8px', 'rgb(255, 255, 255)'])
     assert.deepEqual(await page.locator('.brand img').evaluate(el => {
       const css = getComputedStyle(el)
       return [css.borderWidth, css.boxShadow, css.backgroundColor]

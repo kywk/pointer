@@ -1,5 +1,5 @@
 ---
-design-version: 2.2.3
+design-version: 2.2.4
 navigation-pattern: sidebar
 ---
 
@@ -36,7 +36,7 @@ navigation-pattern: sidebar
 
 ### 產品側欄共用規則 / Product sidebar
 
-- 桌面頂列高 64px。首位切換鈕距側欄右緣 20px、垂直置中，36×36px、1px 分隔色框、8px 圓角、表面底色。兩態共用 Whippet 的 20×20px SVG，`viewBox="0 0 20 20"`、無填色、`currentColor`、線寬 1.6、圓端圓角。矩形從 (3, 4) 起，寬 14、高 12、rx 2，分隔線為 `M7.5 4v12`。切換時同步更新當前語系的操作名稱與 `aria-expanded`。
+- 桌面頂列高 64px。首位切換鈕距側欄右緣 20px、垂直置中，36×36px、1px 分隔色框、8px 圓角、表面底色。保留鍵盤焦點框。Pointer 使用原版雙態箭頭提示操作方向。展開時顯示左箭頭 `panel-close`（收合側欄），收合時顯示右箭頭 `panel-open`（展開側欄）。兩態皆使用 [UiIcon.vue](apps/web/src/UiIcon.vue) 的 22×22px SVG，`viewBox="0 0 24 24"`、無填色、`currentColor`、線寬 1.8、圓端圓角。切換時同步更新當前語系的操作名稱與 `aria-expanded`。
 - 248px 展開、68px 收合及手機抽屜共用品牌、角色導覽與底部功能。犬標以品牌底色區隔，無常駐邊框、白底或外圈陰影，保留鍵盤焦點環。收合仍標示目前位置，品牌、導覽及帳號圖示皆有可讀名稱與滑鼠、鍵盤提示。
 - 展開及抽屜的底部選單與觸發鈕等寬，左右各內縮 14px（248px 欄內為 220px）。收合時從欄右側 8px 處開啟 240px 選單。高度受視窗限制，長內容可捲動，支援 Escape 與外部點擊關閉。
 - 原始 UI、完整 Demo 與官網 iframe 共用 [SiteNavigation.vue](apps/web/src/SiteNavigation.vue)。[UI 回歸](deploy/tests/ui-alignment.mjs)量測按鈕與選單，[Demo 回歸](scripts/site/preview.mjs)檢查五種角色與低高度捲動。官網行銷頂列沿用下方 Husky 規格。
@@ -153,4 +153,4 @@ git diff --check
 
 獨立回歸攔截 API 並使用合成帳號，逐一檢查 1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
-**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.2.3`。
+**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.2.4`。
