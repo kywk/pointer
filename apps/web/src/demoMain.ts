@@ -10,8 +10,18 @@ import './main.css'
 const params = new URLSearchParams(location.search)
 const preview = window.parent !== window && params.has('preview')
 if (preview) {
-  locale.value = normalizeLocale(params.get('lang'))
-  document.documentElement.lang = locale.value
+  // Keep the standalone demo's persisted preference independent.
+  function applyPreviewLocale(lang: string | null) {
+    locale.value = normalizeLocale(lang)
+    document.documentElement.lang = locale.value
+  }
+  applyPreviewLocale(params.get('lang'))
+  window.addEventListener('message', event => {
+    if (event.origin !== location.origin || event.source !== window.parent ||
+        event.data?.type !== 'pointer:locale') return
+    const lang = event.data.locale
+    if (lang === 'en' || lang === 'zh-TW') applyPreviewLocale(lang)
+  })
 }
 installDemoFetch(preview)
 

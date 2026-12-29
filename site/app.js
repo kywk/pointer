@@ -129,6 +129,7 @@ function renderTopology() {
 }
 
 function applyLocale(locale, persist = false) {
+  if (persist && locale === currentLocale) return;
   currentLocale = locale === 'zh-TW' ? 'zh-TW' : 'en';
   document.documentElement.lang = currentLocale === 'en' ? 'en' : 'zh-Hant-TW';
   document.title = t('page.title');
@@ -165,18 +166,24 @@ function applyLocale(locale, persist = false) {
     const suffix = currentLocale === 'en' ? '.en.md' : '.md';
     link.href = `https://github.com/kywk/pointer/blob/main/docs/guides/${link.dataset.guide}${suffix}`;
   });
-  showFeature(activeTab);
+  const frame = panel.querySelector('iframe');
+  if (frame) syncPreview(frame);
+  else showFeature(activeTab);
   renderTopology();
 }
 
+let copyTimer;
 async function copyText(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
-    btn.textContent = t('demo.copied');
+    btn.dataset.i18n = 'demo.copied';
   } catch {
-    btn.textContent = t('demo.copyFailed');
+    btn.dataset.i18n = 'demo.copyFailed';
   }
-  setTimeout(() => {
+  btn.textContent = t(btn.dataset.i18n);
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    btn.dataset.i18n = 'demo.copy';
     btn.textContent = t('demo.copy');
   }, 1800);
 }
@@ -247,11 +254,18 @@ function selectFeature(tab) {
   panel.setAttribute('aria-labelledby', tab.id);
 }
 
+function syncPreview(frame) {
+  frame.title = 'Pointer · ' + activeTab.textContent;
+  frame.contentWindow?.postMessage({ type: 'pointer:locale', locale: currentLocale }, location.origin);
+}
+
 function showFeature(tab) {
   selectFeature(tab);
   const frame = document.createElement('iframe');
   frame.title = 'Pointer · ' + tab.textContent;
   frame.loading = 'lazy';
+  // A language change can precede the lazy demo's message listener.
+  frame.addEventListener('load', () => syncPreview(frame));
   frame.src = './demo/?preview&lang=' + currentLocale + '#' + tab.dataset.route;
   panel.replaceChildren(frame);
 }

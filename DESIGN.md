@@ -112,7 +112,11 @@ The official website source lives in [site/](site/), assembled by [scripts/site/
 
 Match initial English HTML to the JS dictionary. The language group uses `aria-pressed` and switches the homepage between English and Traditional Chinese. The horizontal tabs above a single live iframe open the Vue demo at `#/`, `#/alerts/1` and `#/alerts`. The preview uses an in-memory synthetic security account and follows the website locale without changing the full demo preferences. Navigation links use `data-nav-demo="true"`. The `./demo/` build uses `apps/web/demo.html`, hash routing, relative brand assets and synthetic API responses. Only `VITE_DEMO_MODE=1` enables the five-role selector `#demo-identity` in [LoginPanel.vue](apps/web/src/LoginPanel.vue).
 
+**互動狀態 / Interaction state**：切換語系時沿用同一個 Demo iframe，保留報告路徑、告警篩選、未送出的輸入與部署拓樸。重按目前語系不重繪。複製提示與逾時還原文案採目前語系，連續複製重新計時。Keep the live preview, filters, draft input and topology intact across language changes. Repeated language selection does nothing. Translate active copy feedback and restart its timeout on each copy.
+
 官網回歸在隔離副本執行 `node --test scripts/site/home.test.mjs` 與 `node scripts/site/build.mjs`。再執行 `node scripts/site/preview.mjs`，檢查實際排版、鍵盤操作與展示帳號隔離。Run these three commands in order in the isolated copy to check bilingual content, the build and browser interactions.
+
+在已安裝 Python Playwright 且設定好 `CHROME` 的環境執行 `python3 -B scripts/site/test-locale.py`。預設暫時供應組裝好的 `_site/`，也可傳入含 `demo/` 的 Pages 網址。Run the locale regression against the assembled site, including the live demo.
 
 ## 驗收與聯動
 
