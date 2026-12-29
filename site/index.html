@@ -1,256 +1,386 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pointer — 資安前線情報站 | Frontline Security Intelligence Hub</title>
-  <meta name="description" content="Pointer 是企業內網的繁體中文／英文漏洞情報與威脅影響分析中樞，結合確定性版本比對與受控程式碼使用分析，從公開威脅精準追查到受影響的軟體資產與部署。">
-  <meta property="og:title" content="Pointer — 資安前線情報站">
-  <meta property="og:description" content="兩階段漏洞影響分析、CycloneDX SBOM、OpenVEX 匯出與企業內網隔離部署。">
+  <title>Pointer — Frontline Security Intelligence &amp; Two-Stage Vulnerability Hub</title>
+  <meta name="description" content="Pointer helps security, development, and operations teams trace public CVEs to software assets, verify real code reachability in two stages, and confirm production retirement before closing alerts.">
+  <meta property="og:title" content="Pointer — Frontline Security Intelligence Hub">
+  <meta property="og:description" content="Two-stage vulnerability impact analysis, CycloneDX SBOM tracking, OpenVEX export, and on-premises deployment.">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#content" data-i18n="a11y.skip">跳到主內容</a>
+  <a class="skip-link" href="#content" data-i18n="a11y.skip">Skip to main content</a>
 
-  <!-- Top Navigation Bar (Pointer 64px White Topbar) -->
-  <header class="site-header">
+  <!-- Top Navigation Bar (modeled on Bloodhound: 64px primary-color header + leading icons + right controls) -->
+  <header class="site-header" id="site-header">
     <div class="container header-inner">
-      <a class="brand-link" href="#top" aria-label="Pointer 首頁">
+      <a class="brand-link" href="#top" aria-label="Pointer Home">
         <img src="./assets/brand/mark.svg" alt="" width="34" height="34" fetchpriority="high">
         <span>Pointer</span>
         <span class="brand-badge">v2.0</span>
       </a>
 
-      <nav class="desktop-nav" aria-label="主要導覽">
-        <a href="#preview" data-i18n="nav.preview">介面預覽</a>
-        <a href="#capabilities" data-i18n="nav.capabilities">核心能力</a>
-        <a href="#workflow" data-i18n="nav.workflow">兩階段分析</a>
-        <a href="#deploy" data-i18n="nav.deploy">部署架構</a>
-        <a href="#docs" data-i18n="nav.docs">文件導覽</a>
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="#core-value">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></svg>
+          <span data-i18n="nav.coreValue">Core Value</span>
+        </a>
+        <a href="#preview">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+          <span data-i18n="nav.preview">Live UI</span>
+        </a>
+        <a href="#modules">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+          <span data-i18n="nav.capabilities">Capabilities</span>
+        </a>
+        <a href="#quickstart">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+          <span data-i18n="nav.quickstart">Quick Start</span>
+        </a>
       </nav>
 
       <div class="header-actions">
-        <div class="locale-switch" role="group" aria-label="語言切換">
-          <button type="button" class="locale-btn active" data-locale="zh-TW" aria-pressed="true">繁中</button>
-          <button type="button" class="locale-btn" data-locale="en" aria-pressed="false">EN</button>
+        <div class="locale-switch" role="group" aria-label="Language switcher">
+          <button type="button" class="locale-btn active" data-locale="en" aria-pressed="true">EN</button>
+          <button type="button" class="locale-btn" data-locale="zh-TW" aria-pressed="false">繁中</button>
         </div>
-        <a class="btn btn-primary btn-sm header-github" href="https://github.com/kywk/pointer" target="_blank" rel="noopener noreferrer" data-i18n="nav.github">GitHub 原始碼</a>
-        <button type="button" class="mobile-menu-btn" id="openDrawerBtn" aria-label="開啟導覽選單" aria-controls="mobileDrawer" aria-expanded="false">
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+        <a class="header-demo" href="./demo/" data-nav-demo="true">
+          <svg class="nav-icon" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span data-i18n="nav.demo">Live Demo</span>
+        </a>
+        <a class="header-github" href="https://github.com/kywk/pointer" target="_blank" rel="noopener noreferrer">
+          <svg class="nav-icon" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 14 20 4M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+          <span>GitHub</span>
+        </a>
+        <button type="button" class="mobile-menu-btn" id="openDrawerBtn" aria-label="Open navigation menu" aria-controls="mobileDrawer" aria-expanded="false">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Native <dialog> Mobile Navigation Drawer (matches SiteNavigation.vue rail-drawer) -->
-  <dialog id="mobileDrawer" class="mobile-drawer" aria-label="行動版導覽">
+  <!-- Native <dialog> Mobile Navigation Drawer -->
+  <dialog id="mobileDrawer" class="mobile-drawer" aria-label="Mobile navigation">
     <div class="drawer-inner">
       <div class="drawer-head">
         <a class="drawer-brand" href="#top">
           <img src="./assets/brand/mark.svg" alt="" width="32" height="32">
           <span>Pointer</span>
         </a>
-        <button type="button" class="drawer-close" id="closeDrawerBtn" aria-label="關閉導覽">
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <button type="button" class="drawer-close" id="closeDrawerBtn" aria-label="Close navigation">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
-      <nav class="drawer-nav" aria-label="行動版章節導覽">
-        <a href="#preview" data-i18n="nav.preview">介面預覽</a>
-        <a href="#capabilities" data-i18n="nav.capabilities">核心能力</a>
-        <a href="#workflow" data-i18n="nav.workflow">兩階段分析</a>
-        <a href="#deploy" data-i18n="nav.deploy">部署架構</a>
-        <a href="#docs" data-i18n="nav.docs">文件導覽</a>
+      <nav class="drawer-nav" aria-label="Mobile section navigation">
+        <a href="#core-value">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></svg>
+          <span data-i18n="nav.coreValue">Core Value</span>
+        </a>
+        <a href="#preview">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+          <span data-i18n="nav.preview">Live UI</span>
+        </a>
+        <a href="#modules">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+          <span data-i18n="nav.capabilities">Capabilities</span>
+        </a>
+        <a href="#quickstart">
+          <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+          <span data-i18n="nav.quickstart">Quick Start</span>
+        </a>
       </nav>
       <div class="drawer-foot">
-        <a class="btn btn-primary" href="https://github.com/kywk/pointer" target="_blank" rel="noopener noreferrer" data-i18n="nav.github">GitHub 原始碼</a>
+        <div class="locale-switch drawer-locale" role="group" aria-label="Language switcher">
+          <button type="button" class="locale-btn active" data-locale="en" aria-pressed="true">EN</button>
+          <button type="button" class="locale-btn" data-locale="zh-TW" aria-pressed="false">繁中</button>
+        </div>
+        <a class="btn btn-light" href="./demo/" data-nav-demo="true">
+          <svg class="nav-icon" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span data-i18n="nav.demo">Live Demo</span>
+        </a>
+        <a class="btn btn-drawer-outline" href="https://github.com/kywk/pointer" target="_blank" rel="noopener noreferrer">
+          <svg class="nav-icon" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 14 20 4M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+          <span>GitHub</span>
+        </a>
       </div>
     </div>
   </dialog>
 
   <main id="content" tabindex="-1">
-    <!-- Hero + Live Interactive Pointer UI/UX Showcase -->
+    <!-- 1. Hero Area -->
     <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="container">
-        <div class="hero-top">
-          <div>
-            <div class="hero-badges">
-              <span class="tag tag-immediate" data-i18n="hero.badge1">企業內網自架 · On-Premises</span>
-              <span class="tag tier-medium" data-i18n="hero.badge2">DogStack Sidebar UI v2.0</span>
-              <span class="tag tone-safe" data-i18n="hero.badge3">繁中 / EN 雙語介面</span>
-            </div>
-            <h1 id="hero-title" data-i18n="hero.title">從公開威脅追查到軟體資產，兩階段精準鎖定真正受影響的程式碼</h1>
-            <p class="hero-lead" data-i18n="hero.lead">
-              Pointer 是專為資安、開發與維運團隊打造的漏洞情報與威脅影響分析中樞。先以程式確定性比對 CycloneDX SBOM 確認版本命中，再由受控分析代理檢視原始碼呼叫路徑，大幅濾除雜訊告警，並驗證修補版本退場後才結案。
-            </p>
-            <div class="hero-cta">
-              <a class="btn btn-primary" href="#deploy" data-i18n="hero.ctaDeploy">快速部署指南</a>
-              <a class="btn btn-quiet" href="#preview" data-i18n="hero.ctaPreview">互動體驗真實介面</a>
-              <a class="btn btn-outline" href="https://github.com/kywk/pointer" target="_blank" rel="noopener noreferrer" data-i18n="hero.ctaRepo">瀏覽原始碼</a>
-            </div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="hero-badges">
+            <span class="tag tag-immediate" data-i18n="hero.badge1">On-Premises Security Hub</span>
+            <span class="tag tier-medium" data-i18n="hero.badge2">Two-Stage Verification</span>
+            <span class="tag tone-safe" data-i18n="hero.badge3">Bilingual EN / 繁中</span>
+          </div>
+          <h1 id="hero-title" data-i18n="hero.title">Know which CVEs actually reach your production code</h1>
+          <p class="hero-lead" data-i18n="hero.lead">
+            When a high-severity CVE breaks, security and engineering teams shouldn't spend days chasing packages your services never call. Pointer matches your SBOM versions deterministically first, verifies real source-code call sites second, and tracks live deployments until the vulnerable build leaves production.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="./demo/">
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span data-i18n="hero.ctaDemo">Launch Live Demo</span>
+            </a>
+            <a class="btn btn-outline btn-lg" href="#preview" data-i18n="hero.ctaPreview">Explore UI Preview</a>
+            <a class="btn btn-quiet btn-lg" href="#quickstart" data-i18n="hero.ctaQuickStart">Quick Start</a>
           </div>
 
-          <dl class="hero-metrics" aria-label="專案關鍵規格">
-            <div class="metric-cell">
-              <dt data-i18n="metric.m1Label">分析架構</dt>
-              <dd data-i18n="metric.m1Value">兩階段（版本 ＋ 程式碼）</dd>
+          <dl class="hero-facts" aria-label="Key highlights">
+            <div class="fact-cell">
+              <dt data-i18n="metric.m1Label">Verification</dt>
+              <dd data-i18n="metric.m1Value">2-Stage (Version + Code)</dd>
             </div>
-            <div class="metric-cell">
-              <dt data-i18n="metric.m2Label">清冊與交換標準</dt>
+            <div class="fact-cell">
+              <dt data-i18n="metric.m2Label">Standards</dt>
               <dd class="mono">CycloneDX 1.6/1.7 · VEX</dd>
             </div>
-            <div class="metric-cell">
-              <dt data-i18n="metric.m3Label">部署拓撲</dt>
-              <dd data-i18n="metric.m3Value">4 種 Docker 隔離組態</dd>
+            <div class="fact-cell">
+              <dt data-i18n="metric.m3Label">Deployment</dt>
+              <dd data-i18n="metric.m3Value">4 Air-Gapped Ready Modes</dd>
             </div>
-            <div class="metric-cell">
-              <dt data-i18n="metric.m4Label">無障礙與設計</dt>
+            <div class="fact-cell">
+              <dt data-i18n="metric.m4Label">Accessibility</dt>
               <dd class="mono">WCAG 2.2 AA · Flat UI</dd>
             </div>
           </dl>
         </div>
 
-        <!-- Authentic Pointer v2.0.0 Interactive Workspace Preview -->
-        <div class="workspace-frame" id="preview" aria-labelledby="preview-heading">
-          <h2 class="sr-only" id="preview-heading" data-i18n="demo.srHeading">Pointer 互動操作介面預覽</h2>
+        <figure class="hero-visual">
+          <div class="hero-art-frame">
+            <img
+              src="./assets/brand/login-art.png"
+              width="670"
+              height="430"
+              alt="Pointer English Pointer dog illustration with security radar and protective shield"
+              fetchpriority="high"
+            >
+          </div>
+          <figcaption class="hero-art-caption">
+            <img src="./assets/brand/mark.svg" alt="" width="26" height="26">
+            <div>
+              <strong data-i18n="hero.captionTitle">From Threat Feed to Verified Retirement</strong>
+              <span data-i18n="hero.captionSub">Public Intel → SBOM Match → Code Reachability → Production Sign-off</span>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 2. Core Value (Pain Points First -> Pointer's Solution) -->
+    <section class="page-section section-tinted" id="core-value" aria-labelledby="cv-title">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title" id="cv-title" data-i18n="cv.title">Stop triaging package noise—focus on vulnerabilities your code actually runs</h2>
+            <p class="section-desc" data-i18n="cv.desc">Most vulnerability tools stop at dependency versions, leaving security and developers drowning in false positives without proof of what is truly reachable in production.</p>
+          </div>
+        </div>
+
+        <div class="cv-grid">
+          <article class="cv-card cv-pain">
+            <div class="cv-head">
+              <span class="tag tag-immediate" data-i18n="cv.painBadge">Today's Pain Points</span>
+              <h3 data-i18n="cv.painTitle">Why version-only alerts overwhelm engineering teams</h3>
+            </div>
+            <ul class="cv-list">
+              <li>
+                <strong data-i18n="cv.p1Title">Noisy alerts with zero code context</strong>
+                <span data-i18n="cv.p1Desc">A critical CVE in a transitive dependency lights up dozens of services—even when most teams never import or call the vulnerable function.</span>
+              </li>
+              <li>
+                <strong data-i18n="cv.p2Title">Manual repo archaeology during incidents</strong>
+                <span data-i18n="cv.p2Desc">Developers waste hours grepping codebases and guessing which Git commit is actually running in production pods.</span>
+              </li>
+              <li>
+                <strong data-i18n="cv.p3Title">Closing tickets before fixes ship</strong>
+                <span data-i18n="cv.p3Desc">Teams merge a dependency bump and mark the ticket done while older builds are still serving live customer traffic.</span>
+              </li>
+            </ul>
+          </article>
+
+          <article class="cv-card cv-solution">
+            <div class="cv-head">
+              <span class="tag tone-safe" data-i18n="cv.solBadge">The Pointer Solution</span>
+              <h3 data-i18n="cv.solTitle">Two-stage certainty paired with production retirement proof</h3>
+            </div>
+            <ul class="cv-list">
+              <li>
+                <strong data-i18n="cv.s1Title">Stage 1: Deterministic SBOM matching</strong>
+                <span data-i18n="cv.s1Desc">Directly compares CycloneDX dependency trees against live deployment snapshots—zero LLM guesswork, flagging incomplete inventories honestly.</span>
+              </li>
+              <li>
+                <strong data-i18n="cv.s2Title">Stage 2: Controlled code-usage verification</strong>
+                <span data-i18n="cv.s2Desc">Guided analysis agents inspect the vulnerable surface and pinpoint exact file:line call sites and commit SHAs, with one-click human sign-off before downgrading.</span>
+              </li>
+              <li>
+                <strong data-i18n="cv.s3Title">Deployment-verified closure &amp; VEX export</strong>
+                <span data-i18n="cv.s3Desc">Alerts remain open until live snapshots confirm the affected build exited production, with instant Markdown, PDF, OpenVEX, and CycloneDX VEX reports.</span>
+              </li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. UI / UX Preview -->
+    <section class="page-section" id="preview" aria-labelledby="preview-heading">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title" id="preview-heading" data-i18n="preview.title">Experience the role-aware triage workbench</h2>
+            <p class="section-desc" data-i18n="preview.desc">Built with Pointer's actual DogStack sidebar tokens. Click funnel stages, severity bands, or alert tabs below—or open the full Live Demo to switch between all five user roles.</p>
+          </div>
+          <a class="btn btn-primary" href="./demo/">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span data-i18n="preview.ctaDemo">Open Full Live Demo</span>
+          </a>
+        </div>
+
+        <div class="workspace-frame">
           <div class="app-shell" id="demoShell">
             <!-- Left Deep Ink Sidebar (DogStack Sidebar) -->
-            <aside class="demo-rail" aria-label="Pointer 範例左側導覽欄">
+            <aside class="demo-rail" aria-label="Pointer sample left navigation">
               <div class="demo-rail-brand">
                 <img src="./assets/brand/mark.svg" alt="" width="34" height="34">
                 <span class="rail-text">Pointer</span>
               </div>
 
-              <div class="demo-rail-nav" role="tablist" aria-label="切換範例畫面" aria-orientation="vertical">
+              <div class="demo-rail-nav" role="tablist" aria-label="Switch preview screens" aria-orientation="vertical">
                 <button type="button" class="rail-item is-active" role="tab" id="rail-overview" aria-selected="true" aria-controls="panel-overview" data-demo-view="overview">
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
-                  <span class="rail-text" data-i18n="demo.navOverview">總覽</span>
+                  <span class="rail-text" data-i18n="demo.navOverview">Overview</span>
                 </button>
                 <button type="button" class="rail-item" role="tab" id="rail-report" aria-selected="false" aria-controls="panel-report" data-demo-view="report">
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s9-4 9-12V5l-9-3-9 3v5c0 8 9 12 9 12ZM8 12l3 3 5-6"/></svg>
-                  <span class="rail-text" data-i18n="demo.navReport">兩段式報告</span>
+                  <span class="rail-text" data-i18n="demo.navReport">Impact Report</span>
                 </button>
                 <button type="button" class="rail-item" role="tab" id="rail-alerts" aria-selected="false" aria-controls="panel-alerts" data-demo-view="alerts">
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20ZM12 10v4m0 3v.2"/></svg>
-                  <span class="rail-text" data-i18n="demo.navAlerts">告警與處理</span>
+                  <span class="rail-text" data-i18n="demo.navAlerts">Alerts &amp; Triage</span>
                 </button>
                 <button type="button" class="rail-item" data-demo-view="alerts" tabindex="-1">
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg>
-                  <span class="rail-text" data-i18n="demo.navAssets">軟體資產</span>
+                  <span class="rail-text" data-i18n="demo.navAssets">Software Assets</span>
                 </button>
                 <button type="button" class="rail-item" data-demo-view="overview" tabindex="-1">
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 21h4M12 2v1"/></svg>
-                  <span class="rail-text" data-i18n="demo.navNotif">通知中心</span>
+                  <span class="rail-text" data-i18n="demo.navNotif">Notifications</span>
                 </button>
                 <button type="button" class="rail-item" data-demo-view="report" tabindex="-1">
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>
-                  <span class="rail-text" data-i18n="demo.navAdmin">系統管理</span>
+                  <span class="rail-text" data-i18n="demo.navAdmin">Administration</span>
                 </button>
               </div>
 
               <div class="demo-rail-foot">
                 <span class="demo-avatar" aria-hidden="true">SC</span>
-                <span class="rail-text" data-i18n="demo.userRole">資安分析師</span>
+                <span class="rail-text" data-i18n="demo.userRole">Security Analyst</span>
               </div>
             </aside>
 
             <!-- Right Shell Body -->
             <div class="demo-body">
               <div class="demo-topbar">
-                <button type="button" class="demo-rail-toggle" id="demoRailToggle" aria-label="切換側欄展開或收合" aria-expanded="true" title="收合／展開側欄">
+                <button type="button" class="demo-rail-toggle" id="demoRailToggle" aria-label="Toggle sidebar width" aria-expanded="true">
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-12-3 3 3 3"/></svg>
                 </button>
-                <div class="demo-crumb" id="demoCrumb">總覽 <span>/ 三層聚焦總覽</span></div>
-                <div class="demo-inbox" aria-label="未讀通知 4 則">
+                <div class="demo-crumb" id="demoCrumb">Overview <span>/ 3-Layer Focused Overview</span></div>
+                <div class="demo-inbox" aria-label="4 unread notifications">
                   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 21h4M12 2v1"/></svg>
                   <span class="demo-inbox-count">4</span>
                 </div>
               </div>
 
-              <!-- Mobile & Quick View Tabs -->
-              <div class="demo-subtabs" role="tablist" aria-label="互動預覽分頁">
-                <button type="button" class="demo-subtab" role="tab" aria-selected="true" aria-controls="panel-overview" data-demo-view="overview" data-i18n="demo.tabOverview">1. 三層聚焦總覽</button>
-                <button type="button" class="demo-subtab" role="tab" aria-selected="false" aria-controls="panel-report" data-demo-view="report" data-i18n="demo.tabReport">2. 兩段式影響報告</button>
-                <button type="button" class="demo-subtab" role="tab" aria-selected="false" aria-controls="panel-alerts" data-demo-view="alerts" data-i18n="demo.tabAlerts">3. 告警篩選清單</button>
+              <!-- Quick View Tabs -->
+              <div class="demo-subtabs" role="tablist" aria-label="Interactive preview tabs">
+                <button type="button" class="demo-subtab" role="tab" aria-selected="true" aria-controls="panel-overview" data-demo-view="overview" data-i18n="demo.tabOverview">1. 3-Layer Overview</button>
+                <button type="button" class="demo-subtab" role="tab" aria-selected="false" aria-controls="panel-report" data-demo-view="report" data-i18n="demo.tabReport">2. Two-Stage Report</button>
+                <button type="button" class="demo-subtab" role="tab" aria-selected="false" aria-controls="panel-alerts" data-demo-view="alerts" data-i18n="demo.tabAlerts">3. Alert Triage List</button>
               </div>
 
               <!-- PANEL 1: 3-Layer Focused Overview -->
               <div class="demo-canvas" id="panel-overview" role="tabpanel" aria-labelledby="rail-overview">
                 <div class="health-bar" role="status">
                   <div class="health-summary">
-                    <span class="tag status-ok" data-i18n="demo.healthOk">系統健康</span>
-                    <span data-i18n="demo.healthSources">情資來源正常（NVD / OSV / CISA KEV）</span>
+                    <span class="tag status-ok" data-i18n="demo.healthOk">Healthy</span>
+                    <span data-i18n="demo.healthSources">Intel feeds active (NVD / OSV / CISA KEV)</span>
                     <span aria-hidden="true">·</span>
-                    <span data-i18n="demo.healthInventory">軟體清冊完成比對（24 個服務）</span>
+                    <span data-i18n="demo.healthInventory">SBOM matched (24 services)</span>
                     <span aria-hidden="true">·</span>
-                    <span data-i18n="demo.healthAgent">分析代理：Corgi</span>
+                    <span data-i18n="demo.healthAgent">Analysis Agent: Corgi</span>
                   </div>
                   <span class="muted mono">API v2.0 Ready</span>
                 </div>
 
                 <div class="demo-grid-2">
-                  <!-- Risk Reduction Funnel (matches OverviewFunnel.vue) -->
+                  <!-- Risk Reduction Funnel -->
                   <div class="flat-card">
                     <div class="card-head">
-                      <h3 data-i18n="demo.funnelTitle">風險篩減漏斗</h3>
-                      <span class="muted" style="font-size:12px" data-i18n="demo.funnelHint">點擊各層篩選下方告警</span>
+                      <h3 data-i18n="demo.funnelTitle">Risk Reduction Funnel</h3>
+                      <span class="muted" style="font-size:12px" data-i18n="demo.funnelHint">Click a stage to filter alerts below</span>
                     </div>
                     <ol class="funnel-list">
                       <li>
                         <button type="button" class="funnel-btn" data-funnel-filter="all">
                           <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f1">1. 公開重大情資</span>
-                            <span class="stage-count">42 <small class="muted" data-i18n="demo.f1Share">(情資基數)</small></span>
+                            <span class="stage-name" data-i18n="demo.f1">1. Public Major Threats</span>
+                            <span class="stage-count">42 <small class="muted" data-i18n="demo.f1Share">(Intel base)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-public" style="width:100%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f1Detail">CVSS ≥ 9.0 或列入 CISA KEV</div>
+                          <div class="stage-detail" data-i18n="demo.f1Detail">CVSS ≥ 9.0 or listed in CISA KEV</div>
                         </button>
                       </li>
                       <li>
                         <button type="button" class="funnel-btn" data-funnel-filter="all">
                           <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f2">2. 版本確認命中</span>
+                            <span class="stage-name" data-i18n="demo.f2">2. Version Confirmed</span>
                             <span class="stage-count">18 <small class="muted">(100%)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-version" style="width:100%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f2Detail">CycloneDX SBOM 確定性比對未結案告警</div>
+                          <div class="stage-detail" data-i18n="demo.f2Detail">Active alerts from deterministic CycloneDX SBOM matching</div>
                         </button>
                       </li>
                       <li>
                         <button type="button" class="funnel-btn selected" data-funnel-filter="used">
                           <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f3">3. 實際用到受影響範圍</span>
+                            <span class="stage-name" data-i18n="demo.f3">3. Vulnerable Surface Reached</span>
                             <span class="stage-count">5 <small class="muted">(28%)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-used" style="width:28%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f3Detail">確認使用 3 · 疑似使用 2（優先修復對象）</div>
+                          <div class="stage-detail" data-i18n="demo.f3Detail">Confirmed used 3 · Possibly used 2 (Fix first)</div>
                         </button>
                       </li>
                       <li>
                         <button type="button" class="funnel-btn" data-funnel-filter="not_used">
                           <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f4">4. 未發現使用／待分析</span>
+                            <span class="stage-name" data-i18n="demo.f4">4. Not Used / Pending Analysis</span>
                             <span class="stage-count">13 <small class="muted">(72%)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-muted" style="width:72%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f4Detail">未發現使用 11 · 待分析或無法判定 2</div>
+                          <div class="stage-detail" data-i18n="demo.f4Detail">Not used 11 · Pending or undetermined 2</div>
                         </button>
                       </li>
                     </ol>
                   </div>
 
-                  <!-- Severity Bands (matches OverviewSeverity.vue) -->
+                  <!-- Severity Bands -->
                   <div class="flat-card">
                     <div class="card-head">
-                      <h3 data-i18n="demo.sevTitle">急迫性與嚴重度分數分布</h3>
-                      <span class="muted mono" style="font-size:12px" data-i18n="demo.sevTotal">未結案共 18 筆</span>
+                      <h3 data-i18n="demo.sevTitle">Urgency &amp; CVSS Severity Bands</h3>
+                      <span class="muted mono" style="font-size:12px" data-i18n="demo.sevTotal">18 open alerts</span>
                     </div>
                     <button type="button" class="band-btn" style="border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-bottom:4px" data-funnel-filter="immediate">
                       <div class="stage-top">
                         <span class="row" style="gap:6px">
-                          <span class="tag tag-immediate" data-i18n="badge.immediate">立即處理</span>
-                          <small class="muted" data-i18n="demo.immHint">CVSS ≥ 9.0 或 KEV</small>
+                          <span class="tag tag-immediate" data-i18n="badge.immediate">Immediate</span>
+                          <small class="muted" data-i18n="demo.immHint">CVSS ≥ 9.0 or KEV</small>
                         </span>
                         <span class="stage-count">4 <small class="muted">(22%)</small></span>
                       </div>
@@ -259,7 +389,7 @@
                       <li>
                         <button type="button" class="band-btn" data-funnel-filter="critical">
                           <div class="stage-top">
-                            <span class="tag score-pill tier-critical" data-i18n="badge.critBand">嚴重 9.0–10.0</span>
+                            <span class="tag score-pill tier-critical" data-i18n="badge.critBand">Critical 9.0–10.0</span>
                             <span class="stage-count">3 <small class="muted">(17%)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-critical" style="width:17%"></div></div>
@@ -268,7 +398,7 @@
                       <li>
                         <button type="button" class="band-btn" data-funnel-filter="high">
                           <div class="stage-top">
-                            <span class="tag score-pill tier-high" data-i18n="badge.highBand">重 7.0–8.9</span>
+                            <span class="tag score-pill tier-high" data-i18n="badge.highBand">High 7.0–8.9</span>
                             <span class="stage-count">7 <small class="muted">(39%)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-high" style="width:39%"></div></div>
@@ -277,7 +407,7 @@
                       <li>
                         <button type="button" class="band-btn" data-funnel-filter="medium">
                           <div class="stage-top">
-                            <span class="tag score-pill tier-medium" data-i18n="badge.medBand">中 4.0–6.9</span>
+                            <span class="tag score-pill tier-medium" data-i18n="badge.medBand">Medium 4.0–6.9</span>
                             <span class="stage-count">6 <small class="muted">(33%)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-medium" style="width:33%"></div></div>
@@ -286,7 +416,7 @@
                       <li>
                         <button type="button" class="band-btn" data-funnel-filter="low">
                           <div class="stage-top">
-                            <span class="tag score-pill tier-low" data-i18n="badge.lowBand">輕 0.1–3.9</span>
+                            <span class="tag score-pill tier-low" data-i18n="badge.lowBand">Low 0.1–3.9</span>
                             <span class="stage-count">2 <small class="muted">(11%)</small></span>
                           </div>
                           <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-low" style="width:11%"></div></div>
@@ -299,8 +429,8 @@
                 <!-- Priority Alerts Strip -->
                 <div class="flat-card">
                   <div class="card-head">
-                    <h3 data-i18n="demo.priorityTitle">優先待處理告警</h3>
-                    <button type="button" class="btn btn-quiet btn-sm" id="resetOverviewFilter" data-i18n="demo.showAll">顯示全部範例</button>
+                    <h3 data-i18n="demo.priorityTitle">Priority Open Alerts</h3>
+                    <button type="button" class="btn btn-quiet btn-sm" id="resetOverviewFilter" data-i18n="demo.showAll">Show All Samples</button>
                   </div>
                   <ul class="alert-list" id="overviewAlertList"></ul>
                 </div>
@@ -313,10 +443,10 @@
                     <div>
                       <div class="report-id mono">CVE-2026-21408 · payment-gateway</div>
                       <div class="alert-tags">
-                        <span class="tag tag-immediate" data-i18n="badge.immediate">立即處理</span>
+                        <span class="tag tag-immediate" data-i18n="badge.immediate">Immediate</span>
                         <span class="tag tag-immediate">KEV</span>
                         <span class="tag score-pill tier-critical">CVSS 9.8</span>
-                        <span class="tag tone-danger" data-i18n="badge.used94">確認使用 94%</span>
+                        <span class="tag tone-danger" data-i18n="badge.used94">Confirmed Used 94%</span>
                       </div>
                     </div>
                     <div class="row" style="gap:6px">
@@ -330,46 +460,46 @@
 
                   <div class="demo-grid-2" style="margin-top:12px">
                     <div>
-                      <h4 style="font-size:15px;margin-bottom:10px" data-i18n="demo.stage1Title">區塊一：版本與部署影響（確定性比對）</h4>
+                      <h4 style="font-size:15px;margin-bottom:10px" data-i18n="demo.stage1Title">Stage 1: Version &amp; Deployment Impact (Deterministic)</h4>
                       <dl class="kv-grid">
                         <div>
-                          <dt data-i18n="demo.s1Comp">受影響元件</dt>
+                          <dt data-i18n="demo.s1Comp">Affected Component</dt>
                           <dd class="mono">github.com/acme/tls-parser@v1.4.2</dd>
                         </div>
                         <div>
-                          <dt data-i18n="demo.s1Range">受影響版本範圍</dt>
+                          <dt data-i18n="demo.s1Range">Vulnerable Range</dt>
                           <dd class="mono">&gt;= 1.2.0, &lt; 1.4.5</dd>
                         </div>
                         <div>
-                          <dt data-i18n="demo.s1Path">相依路徑</dt>
+                          <dt data-i18n="demo.s1Path">Dependency Path</dt>
                           <dd class="mono">payment-gateway → auth-sdk → tls-parser</dd>
                         </div>
                         <div>
-                          <dt data-i18n="demo.s1Deploy">正式環境部署快照</dt>
+                          <dt data-i18n="demo.s1Deploy">Production Snapshot</dt>
                           <dd class="mono">prod-tw-1 · 3 pods · build #482</dd>
                         </div>
                       </dl>
                     </div>
 
                     <div>
-                      <h4 style="font-size:15px;margin-bottom:10px" data-i18n="demo.stage2Title">區塊二：受影響功能面與程式碼使用分析</h4>
+                      <h4 style="font-size:15px;margin-bottom:10px" data-i18n="demo.stage2Title">Stage 2: Vulnerable Surface &amp; Code-Usage Analysis</h4>
                       <p class="muted" style="font-size:13px;margin-bottom:8px" data-i18n="demo.s2Surface">
-                        AI 萃取受影響功能面：<code class="mono">ParseClientHello()</code> 處理畸形 TLS 擴充欄位時觸發記憶體越界讀取。
+                        AI-extracted surface: ParseClientHello() triggers out-of-bounds read on malformed TLS extensions.
                       </p>
                       <div class="evidence-chain">
                         <div class="evidence-step">
-                          <span class="tag tone-danger" data-i18n="demo.directCall">直接呼叫</span>
+                          <span class="tag tone-danger" data-i18n="demo.directCall">Direct Call</span>
                           <code class="mono">internal/tls/handshake.go:142</code>
                         </div>
                         <div class="evidence-step">
-                          <span class="muted" data-i18n="demo.commitLabel">分析 Commit：</span>
+                          <span class="muted" data-i18n="demo.commitLabel">Analyzed Commit:</span>
                           <button type="button" class="sha-chip" id="copyShaBtn" data-sha="9f4c2a1d8e3b7a05">
                             <span>9f4c2a1d</span>
-                            <span data-i18n="demo.copy">複製</span>
+                            <span data-i18n="demo.copy">Copy</span>
                           </button>
                         </div>
                         <div class="evidence-step muted" style="font-size:12.5px" data-i18n="demo.chain">
-                          證據鏈：auth-sdk v2.1.0 → tls-parser v1.4.2 → handshake.go:142 (ParseClientHello)
+                          Evidence chain: auth-sdk v2.1.0 → tls-parser v1.4.2 → handshake.go:142 (ParseClientHello)
                         </div>
                       </div>
                     </div>
@@ -381,14 +511,14 @@
               <div class="demo-canvas" id="panel-alerts" role="tabpanel" aria-labelledby="rail-alerts" hidden>
                 <div class="flat-card">
                   <div class="card-head">
-                    <h3 data-i18n="demo.alertsTitle">告警清單（依程式碼使用與急迫性排序）</h3>
+                    <h3 data-i18n="demo.alertsTitle">Alerts (sorted by code usage &amp; urgency)</h3>
                     <span class="muted" style="font-size:12.5px" id="alertFilterCount"></span>
                   </div>
-                  <div class="filter-bar" role="group" aria-label="告警狀態篩選">
-                    <button type="button" class="filter-pill" data-alert-filter="all" aria-pressed="true" data-i18n="filter.all">全部 (5)</button>
-                    <button type="button" class="filter-pill" data-alert-filter="immediate" aria-pressed="false" data-i18n="filter.immediate">立即處理</button>
-                    <button type="button" class="filter-pill" data-alert-filter="used" aria-pressed="false" data-i18n="filter.used">確認／疑似使用</button>
-                    <button type="button" class="filter-pill" data-alert-filter="not_used" aria-pressed="false" data-i18n="filter.notUsed">未發現使用</button>
+                  <div class="filter-bar" role="group" aria-label="Alert state filters">
+                    <button type="button" class="filter-pill" data-alert-filter="all" aria-pressed="true" data-i18n="filter.all">All (5)</button>
+                    <button type="button" class="filter-pill" data-alert-filter="immediate" aria-pressed="false" data-i18n="filter.immediate">Immediate</button>
+                    <button type="button" class="filter-pill" data-alert-filter="used" aria-pressed="false" data-i18n="filter.used">Confirmed / Possible</button>
+                    <button type="button" class="filter-pill" data-alert-filter="not_used" aria-pressed="false" data-i18n="filter.notUsed">Not Used</button>
                   </div>
                   <ul class="alert-list" id="triageAlertList"></ul>
                 </div>
@@ -399,13 +529,13 @@
       </div>
     </section>
 
-    <!-- Core Capabilities (6 Pointer Sidebar Modules) -->
-    <section class="page-section" id="capabilities" aria-labelledby="cap-title">
+    <!-- 4. Project-Specific Sections (6 Core Modules, Two-Stage Workflow, Deployment Topologies) -->
+    <section class="page-section section-tinted" id="modules" aria-labelledby="cap-title">
       <div class="container">
         <div class="section-header">
           <div>
-            <h2 class="section-title" id="cap-title" data-i18n="cap.title">六大核心模組：對應真實導覽結構，覆蓋完整資安作業閉環</h2>
-            <p class="section-desc" data-i18n="cap.desc">即使尚未導入軟體清冊，也能立即啟動情資追蹤與 KEV 監控；接入 CI/CD SBOM 後自動銜接兩階段風險分析與部署退場驗證。</p>
+            <h2 class="section-title" id="cap-title" data-i18n="cap.title">Six workspaces built for the full vulnerability lifecycle</h2>
+            <p class="section-desc" data-i18n="cap.desc">Start monitoring threat feeds and CISA KEV on day one without an SBOM; connect CI/CD CycloneDX uploads to unlock two-stage impact analysis and retirement verification.</p>
           </div>
         </div>
 
@@ -413,195 +543,200 @@
           <article class="module-card">
             <div class="module-head">
               <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s9-4 9-12V5l-9-3-9 3v5c0 8 9 12 9 12ZM8 12l3 3 5-6"/></svg>
-              <h3 data-i18n="cap.m1Title">威脅情報（Threat Intel）</h3>
+              <h3 data-i18n="cap.m1Title">Threat Intelligence</h3>
             </div>
-            <p data-i18n="cap.m1Desc">彙整資安新聞、每日情資摘要、CVE 漏洞庫、CISA KEV 已知遭利用清單，並支援離線情資包安全匯入。</p>
+            <p data-i18n="cap.m1Desc">Track security news, daily briefs, CVE records, CISA KEV exploits, and air-gapped intelligence bundles in one place.</p>
             <ul class="module-list">
-              <li data-i18n="cap.m1Item1">自訂關注清單（Watchlists）即時追蹤</li>
-              <li data-i18n="cap.m1Item2">內網離線匯入（pointer-cli 打包驗證）</li>
+              <li data-i18n="cap.m1Item1">Custom watchlists for zero-day tracking</li>
+              <li data-i18n="cap.m1Item2">Signed offline imports via pointer-cli</li>
             </ul>
           </article>
 
           <article class="module-card">
             <div class="module-head">
               <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg>
-              <h3 data-i18n="cap.m2Title">軟體資產（Software Assets）</h3>
+              <h3 data-i18n="cap.m2Title">Software Assets</h3>
             </div>
-            <p data-i18n="cap.m2Desc">以專案與服務管理 CycloneDX 1.6 / 1.7 SBOM、直接與間接相依樹，以及各環境實際部署快照。</p>
+            <p data-i18n="cap.m2Desc">Organize CycloneDX 1.6 / 1.7 SBOMs by project and service, trace dependency trees, and inspect live deployments.</p>
             <ul class="module-list">
-              <li data-i18n="cap.m2Item1">CI/CD 權杖推送與版本差異比對</li>
-              <li data-i18n="cap.m2Item2">精準追蹤正式環境執行個體與建置版次</li>
+              <li data-i18n="cap.m2Item1">Scoped CI/CD tokens &amp; build comparisons</li>
+              <li data-i18n="cap.m2Item2">Live production build &amp; instance snapshots</li>
             </ul>
           </article>
 
           <article class="module-card">
             <div class="module-head">
               <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20ZM12 10v4m0 3v.2"/></svg>
-              <h3 data-i18n="cap.m3Title">告警與處理（Alerts &amp; Triage）</h3>
+              <h3 data-i18n="cap.m3Title">Alerts &amp; Triage</h3>
             </div>
-            <p data-i18n="cap.m3Desc">完整呈現 CVSS 分數、急迫性與程式碼使用判定，支援接手、風險接受到期提醒與退場結案驗證。</p>
+            <p data-i18n="cap.m3Desc">Review CVSS urgency alongside code-usage verdicts, assign owners, manage risk exceptions, and verify fixes.</p>
             <ul class="module-list">
-              <li data-i18n="cap.m3Item1">匯出 Markdown / PDF 影響報告</li>
-              <li data-i18n="cap.m3Item2">輸出標準 OpenVEX / CycloneDX VEX</li>
+              <li data-i18n="cap.m3Item1">One-click Markdown &amp; PDF impact reports</li>
+              <li data-i18n="cap.m3Item2">OpenVEX &amp; CycloneDX VEX document export</li>
             </ul>
           </article>
 
           <article class="module-card">
             <div class="module-head">
               <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
-              <h3 data-i18n="cap.m4Title">三層聚焦總覽（Overview）</h3>
+              <h3 data-i18n="cap.m4Title">3-Layer Overview</h3>
             </div>
-            <p data-i18n="cap.m4Desc">依資安與開發角色動態聚焦：系統健康燈、風險篩減漏斗、分數分布條、優先告警與團隊修復進度。</p>
+            <p data-i18n="cap.m4Desc">Adapts to security and developer roles with a risk reduction funnel, severity bands, priority alerts, and upgrade queues.</p>
             <ul class="module-list">
-              <li data-i18n="cap.m4Item1">零異常時精簡為單行健康狀態列</li>
-              <li data-i18n="cap.m4Item2">比對未完成時明示不完整，絕不冒充零風險</li>
+              <li data-i18n="cap.m4Item1">Compact single-line health indicator when nominal</li>
+              <li data-i18n="cap.m4Item2">Flags incomplete scans clearly—never hides risk</li>
             </ul>
           </article>
 
           <article class="module-card">
             <div class="module-head">
               <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 21h4M12 2v1"/></svg>
-              <h3 data-i18n="cap.m5Title">通知中心（Notifications）</h3>
+              <h3 data-i18n="cap.m5Title">Notifications</h3>
             </div>
-            <p data-i18n="cap.m5Desc">依團隊與嚴重度規則派送即時通知與每日摘要，保留完整派送紀錄、失敗重試與暫緩清單。</p>
+            <p data-i18n="cap.m5Desc">Deliver immediate alerts and daily digests by team policy, with retry logs and post-restore delivery holds.</p>
             <ul class="module-list">
-              <li data-i18n="cap.m5Item1">個人與團隊收件策略獨立配置</li>
-              <li data-i18n="cap.m5Item2">站內未讀徽章（超過 99 顯示 99+）</li>
+              <li data-i18n="cap.m5Item1">Independent personal &amp; team routing rules</li>
+              <li data-i18n="cap.m5Item2">Unread inbox counter with 99+ cap</li>
             </ul>
           </article>
 
           <article class="module-card">
             <div class="module-head">
               <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>
-              <h3 data-i18n="cap.m6Title">系統管理與治理（Admin）</h3>
+              <h3 data-i18n="cap.m6Title">Governance &amp; Admin</h3>
             </div>
-            <p data-i18n="cap.m6Desc">內建 OIDC 企業單一登入、管理者 MFA、三帳號 PostgreSQL 權限隔離、資料保存與稽核軌跡。</p>
+            <p data-i18n="cap.m6Desc">Enterprise OIDC SSO, admin MFA, 3-role PostgreSQL separation, data retention rules, and complete audit logs.</p>
             <ul class="module-list">
-              <li data-i18n="cap.m6Item1">受控 AI 助理與程式碼分析代理設定</li>
-              <li data-i18n="cap.m6Item2">原生備份、還原與全操作稽核日誌</li>
+              <li data-i18n="cap.m6Item1">Controlled AI &amp; Corgi code-analysis agent setup</li>
+              <li data-i18n="cap.m6Item2">Native backup, restore, and immutable audit trail</li>
             </ul>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Two-Stage Analysis Workflow -->
     <section class="page-section" id="workflow" aria-labelledby="wf-title">
       <div class="container">
         <div class="section-header">
           <div>
-            <h2 class="section-title" id="wf-title" data-i18n="wf.title">兩階段影響分析：區分「裝了套件」與「真的用到漏洞函式」</h2>
-            <p class="section-desc" data-i18n="wf.desc">傳統掃描只看套件版本，往往產生大量誤報。Pointer 將版本比對與程式碼分析拆分為可驗證、可稽核的兩個獨立階段。</p>
+            <h2 class="section-title" id="wf-title" data-i18n="wf.title">Separate “package installed” from “vulnerable code called”</h2>
+            <p class="section-desc" data-i18n="wf.desc">Four auditable steps take every CVE from public disclosure to proven production remediation.</p>
           </div>
         </div>
 
         <ol class="pipeline-grid" style="list-style:none;padding:0">
           <li class="pipeline-step">
             <span class="step-num">01</span>
-            <h3 data-i18n="wf.s1Title">公開情資與 KEV 彙整</h3>
-            <p data-i18n="wf.s1Desc">定時同步或離線匯入漏洞情資，標註 CVSS 數值、四級嚴重度與 CISA KEV 急迫性標記。</p>
+            <h3 data-i18n="wf.s1Title">Public Intel &amp; KEV Ingestion</h3>
+            <p data-i18n="wf.s1Desc">Continuously syncs or imports offline feeds with CVSS scores, severity tiers, and CISA KEV flags.</p>
           </li>
           <li class="pipeline-step">
             <span class="step-num">02</span>
-            <h3 data-i18n="wf.s2Title">階段一：確定性版本比對</h3>
-            <p data-i18n="wf.s2Desc">由程式直接比對 CycloneDX SBOM、相依路徑與正式環境部署快照，產出高信度版本命中結果。</p>
+            <h3 data-i18n="wf.s2Title">Stage 1: Deterministic Match</h3>
+            <p data-i18n="wf.s2Desc">Matches CycloneDX SBOM dependency paths against production snapshots with zero LLM guesswork.</p>
           </li>
           <li class="pipeline-step">
             <span class="step-num">03</span>
-            <h3 data-i18n="wf.s3Title">階段二：受控程式碼分析</h3>
-            <p data-i18n="wf.s3Desc">透過 Webhook 或 Corgi 分析代理檢視受影響功能面與呼叫點，附檔案行號、Commit SHA 與證據鏈。</p>
+            <h3 data-i18n="wf.s3Title">Stage 2: Controlled Code Check</h3>
+            <p data-i18n="wf.s3Desc">Invokes Webhook or Corgi agents to verify vulnerable call sites with file lines, commit SHA, and evidence chains.</p>
           </li>
           <li class="pipeline-step">
             <span class="step-num">04</span>
-            <h3 data-i18n="wf.s4Title">人工確認、VEX 與退場驗證</h3>
-            <p data-i18n="wf.s4Desc">未發現使用標註「AI 研判，待人工確認」；確認修復後，待受影響建置退出正式環境再正式結案。</p>
+            <h3 data-i18n="wf.s4Title">Review, VEX &amp; Retirement</h3>
+            <p data-i18n="wf.s4Desc">Marks not-used verdicts for human sign-off, exports VEX, and closes only after affected builds leave production.</p>
           </li>
         </ol>
-      </div>
-    </section>
 
-    <!-- Deployment Topologies & Architecture -->
-    <section class="page-section" id="deploy" aria-labelledby="deploy-title">
-      <div class="container">
-        <div class="section-header">
-          <div>
-            <h2 class="section-title" id="deploy-title" data-i18n="deploy.title">部署與技術架構：四種企業內網 Docker Compose 拓撲</h2>
-            <p class="section-desc" data-i18n="deploy.desc">所有容器與資料庫權限皆遵循最小權限隔離設計（Flyway 遷移帳號、應用帳號與稽核唯讀帳號分離）。</p>
+        <div class="deploy-panel" id="topologies">
+          <div class="topo-header">
+            <div>
+              <h3 data-i18n="deploy.title">On-Premises Deployment Topologies</h3>
+              <p class="muted" data-i18n="deploy.desc">Every topology enforces least-privilege PostgreSQL separation across migrator, runtime app, and read-only audit roles.</p>
+            </div>
           </div>
-        </div>
-
-        <div class="deploy-panel">
-          <div class="topo-tabs" role="tablist" aria-label="選擇部署拓撲">
-            <button type="button" class="topo-tab" role="tab" aria-selected="true" data-topo="allinone" data-i18n="deploy.t1">1. 單機整合（快速試用）</button>
-            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="external-db" data-i18n="deploy.t2">2. 獨立 PostgreSQL</button>
-            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="split" data-i18n="deploy.t3">3. 前後端分離</button>
-            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="airgapped" data-i18n="deploy.t4">4. 離線內網（Air-Gapped）</button>
+          <div class="topo-tabs" role="tablist" aria-label="Choose deployment topology">
+            <button type="button" class="topo-tab" role="tab" aria-selected="true" data-topo="allinone" data-i18n="deploy.t1">1. All-in-One</button>
+            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="external-db" data-i18n="deploy.t2">2. External PostgreSQL</button>
+            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="split" data-i18n="deploy.t3">3. Split Web / API</button>
+            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="airgapped" data-i18n="deploy.t4">4. Air-Gapped Offline</button>
           </div>
 
           <div class="topo-body">
             <div class="topo-info">
-              <h3 id="topoHeading">單機整合部署（All-in-One）</h3>
-              <p class="muted" id="topoSummary">適合 PoC 評估或中小規模內網環境，一條指令啟動 PostgreSQL 17、Flyway 遷移、Go API 與 Vue 3 前端。</p>
+              <h4 id="topoHeading">All-in-One Deployment</h4>
+              <p class="muted" id="topoSummary">Ideal for quick evaluation or compact internal setups—starts PostgreSQL 17, Flyway migrations, Go API, and Vue 3 web UI together.</p>
               <ul class="topo-points" id="topoPoints"></ul>
             </div>
 
-            <div class="code-box">
-              <div class="code-head">
-                <span class="mono" id="topoCmdLabel">shell · deploy/compose.yaml</span>
-                <button type="button" class="code-copy" id="copyTopoBtn" data-i18n="demo.copy">複製</button>
+            <div class="stack-grid" aria-label="Core technical stack">
+              <div class="stack-item">
+                <h4>Vue 3 + TypeScript</h4>
+                <p data-i18n="stack.web">Composition API, Pinia, native dialog controls, and 8-viewport automated UI verification.</p>
               </div>
-              <pre role="region" aria-labelledby="topoCmdLabel" tabindex="0"><code id="topoCode"></code></pre>
+              <div class="stack-item">
+                <h4>Go 1.27+ Server</h4>
+                <p data-i18n="stack.api">Single binary covering intel sync, matching engine, alert workflow, and pointer-cli offline bundler.</p>
+              </div>
+              <div class="stack-item">
+                <h4>PostgreSQL 17 + Flyway</h4>
+                <p data-i18n="stack.db">Versioned SQL migrations with 3-account role isolation and full audit retention.</p>
+              </div>
+              <div class="stack-item">
+                <h4>OpenAPI 3.1 Contract</h4>
+                <p data-i18n="stack.contract">contracts/openapi.yaml serves as the single HTTP contract across Go, Vue, and CI/CD.</p>
+              </div>
             </div>
-          </div>
-        </div>
-
-        <div class="stack-grid" aria-label="核心技術堆疊">
-          <div class="stack-item">
-            <h3>Vue 3 + TypeScript</h3>
-            <p data-i18n="stack.web">Composition API、Pinia、原生 dialog 元件與 8 解析度自動化 UI 回歸驗證。</p>
-          </div>
-          <div class="stack-item">
-            <h3>Go 1.27+ Modular Server</h3>
-            <p data-i18n="stack.api">單一執行檔涵蓋情資擷取、比對引擎、告警狀態機與 pointer-cli 離線打包工具。</p>
-          </div>
-          <div class="stack-item">
-            <h3>PostgreSQL 17 + Flyway</h3>
-            <p data-i18n="stack.db">版本化 SQL 遷移（V1–V27）搭配三帳號角色隔離與完整稽核留存。</p>
-          </div>
-          <div class="stack-item">
-            <h3>OpenAPI 3.1 Single Source</h3>
-            <p data-i18n="stack.contract">contracts/openapi.yaml 作為前後端與 CI/CD 整合的單一 HTTP 契約來源。</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Documentation Links -->
-    <section class="page-section" id="docs" aria-labelledby="docs-title">
+    <!-- 5. Simple Quick Start -->
+    <section class="page-section section-tinted" id="quickstart" aria-labelledby="qs-title">
       <div class="container">
         <div class="section-header">
           <div>
-            <h2 class="section-title" id="docs-title" data-i18n="docs.title">專案文件：規格、設計系統與操作手冊</h2>
+            <h2 class="section-title" id="qs-title" data-i18n="qs.title">Try it in your browser, or run locally in three commands</h2>
+            <p class="section-desc" data-i18n="qs.desc">Explore synthetic multi-role workflows instantly in the Live Demo, or launch the All-in-One Compose stack locally. See the repository guides for production TLS, OIDC, and air-gapped setup.</p>
           </div>
         </div>
 
-        <div class="docs-grid">
-          <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">
-            <strong>DESIGN.md (v2.0.0)</strong>
-            <span data-i18n="docs.d1">DogStack 左側欄、色彩語意、兩階段標籤與 WCAG 2.2 AA 驗收標準</span>
-          </a>
-          <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/deployment-configuration.md" target="_blank" rel="noopener noreferrer">
-            <strong data-i18n="docs.d2Title">部署設定指南</strong>
-            <span data-i18n="docs.d2">環境變數、四種 Docker Compose 拓撲、TLS 與資料庫分權</span>
-          </a>
-          <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/requirements/v2-spec.md" target="_blank" rel="noopener noreferrer">
-            <strong data-i18n="docs.d3Title">第二版規格（v2-spec）</strong>
-            <span data-i18n="docs.d3">兩階段影響分析、受控程式碼分析代理與 VEX 匯出驗收案例</span>
-          </a>
-          <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/local-development.md" target="_blank" rel="noopener noreferrer">
-            <strong data-i18n="docs.d4Title">本機開發與驗證指南</strong>
-            <span data-i18n="docs.d4">前後端測試、OpenAPI 契約檢查與多解析度 UI 回歸流程</span>
-          </a>
+        <div class="qs-grid">
+          <div class="code-box">
+            <div class="code-head">
+              <span class="mono">shell · deploy/compose.yaml</span>
+              <button type="button" class="code-copy" id="copyQuickStartBtn" data-i18n="demo.copy">Copy</button>
+            </div>
+            <pre role="region" aria-label="Quick start command" tabindex="0"><code id="qsCode">git clone https://github.com/kywk/pointer.git
+cd pointer/deploy &amp;&amp; cp .env.example .env
+docker compose -f compose.yaml -f postgres.yaml up -d</code></pre>
+            <div class="qs-actions">
+              <a class="btn btn-primary btn-sm" href="./demo/">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <span data-i18n="qs.tryDemo">Open Synthetic Live Demo</span>
+              </a>
+              <a class="btn btn-outline btn-sm" href="https://github.com/kywk/pointer/blob/main/docs/guides/deployment-configuration.md" target="_blank" rel="noopener noreferrer" data-i18n="qs.readGuide">Read Full Deployment Guide</a>
+            </div>
+          </div>
+
+          <div class="docs-grid">
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">
+              <strong>DESIGN.md (v2.1.0)</strong>
+              <span data-i18n="docs.d1">DogStack sidebar &amp; homepage spec, semantic colors, and WCAG 2.2 AA checklist</span>
+            </a>
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/deployment-configuration.md" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="docs.d2Title">Deployment Configuration Guide</strong>
+              <span data-i18n="docs.d2">Environment variables, 4 Docker Compose topologies, TLS, and PostgreSQL role isolation</span>
+            </a>
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/requirements/v2-spec.md" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="docs.d3Title">v2 Specification (v2-spec)</strong>
+              <span data-i18n="docs.d3">Two-stage impact analysis, controlled code-usage agent, and VEX export acceptance criteria</span>
+            </a>
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/local-development.md" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="docs.d4Title">Local Development &amp; Verification</strong>
+              <span data-i18n="docs.d4">Frontend/backend tests, OpenAPI contract checks, and multi-viewport UI regression</span>
+            </a>
+          </div>
         </div>
       </div>
     </section>
@@ -610,16 +745,17 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="row" style="gap:10px">
-        <img src="./assets/brand/mark.svg" alt="" width="28" height="28" loading="lazy">
+        <img src="./assets/brand/mark.svg" alt="" width="28" height="28">
         <div>
           <strong>Pointer</strong>
-          <span class="muted" data-i18n="footer.copy"> — 資安前線情報站 · DogStack UI v2.0.0</span>
+          <span class="muted" data-i18n="footer.copy"> — Frontline Security Intelligence Hub · DogStack UI v2.1.0</span>
         </div>
       </div>
       <div class="footer-links">
+        <a href="./demo/" data-i18n="nav.demo">Live Demo</a>
         <a href="https://github.com/kywk/pointer" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/kywk/pointer/blob/main/README.zh-TW.md" target="_blank" rel="noopener noreferrer">README (繁中)</a>
         <a href="https://github.com/kywk/pointer/blob/main/README.md" target="_blank" rel="noopener noreferrer">README (EN)</a>
+        <a href="https://github.com/kywk/pointer/blob/main/README.zh-TW.md" target="_blank" rel="noopener noreferrer">README (繁中)</a>
         <a href="https://github.com/kywk/pointer/blob/main/contracts/openapi.yaml" target="_blank" rel="noopener noreferrer">OpenAPI</a>
       </div>
     </div>
