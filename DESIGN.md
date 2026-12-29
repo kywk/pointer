@@ -1,5 +1,5 @@
 ---
-design-version: 2.0.0
+design-version: 2.1.0
 navigation-pattern: sidebar
 ---
 
@@ -74,6 +74,32 @@ navigation-pattern: sidebar
 
 鍵盤焦點外框 3、偏移 2，淺底用 `#245FBA`。清單失敗時顯示原因與「重試查詢」，不可讓上一組查詢的筆數或狀態冒充新結果。
 
+## 官網設計規範 / Website Design Specification
+
+官網原始碼位於 [site/](site/)，由 [scripts/site/build.mjs](scripts/site/build.mjs) 與 [.github/workflows/pages.yml](.github/workflows/pages.yml) 建置並打包為靜態站台與 `./demo/` 合成資料展示版（不含外部 CDN 字型或第三方腳本）。
+
+The official website source lives in [site/](site/), assembled by [scripts/site/build.mjs](scripts/site/build.mjs) and [.github/workflows/pages.yml](.github/workflows/pages.yml) into a self-contained static bundle with an embedded `./demo/` synthetic-data live demo (zero external CDN fonts or scripts).
+
+### 頂部導覽列 / Top Navigation Bar
+
+- 比照 Bloodhound 頂欄設計：固定於頂部的 `64px` 導覽列（`.site-header`），背景使用品牌主色 `--color-brand-primary`（`#A84246`），文字採高對比純白 `#FFFFFF`（含 `0 2px 12px rgb(0 0 0 / 0.14)` 陰影與白色焦點外框）。
+- 左側品牌標誌 `mark.svg` 以白底圓角框（`padding: 2px; background: #FFFFFF; border-radius: 12px`）與主色頂欄區隔，確保犬標線條清晰可辨。
+- 主導覽連結（`Core Value`、`Live UI`、`Capabilities`、`Quick Start`）於文字前方配置 `18–20px` 線性 SVG 圖示（`stroke="currentColor"`）。
+- 右側依序配置：語言切換器（`EN` / `繁中` 分段按鈕群組，`role="group"`、`aria-pressed`）、`Live Demo`（`./demo/`，`data-nav-demo="true"`）與 `GitHub`（`https://github.com/kywk/pointer`）。
+- `≤960px` 行動版收斂為漢堡按鈕開啟原生 `<dialog>` 抽屜（支援背景點擊、關閉鈕與 `Escape` 關閉並將焦點還原至原按鈕），在 `1440×900` 與 `390×844` 下皆零水平捲動或裁切。
+
+### 頁面區塊順序與雙語範圍 / Section Order & Bilingual Scope
+
+`<main>` 內嚴格維持五段式使用者導向結構：
+1. **Hero 區**：產品價值主標、使用者情境說明、主按鈕（`Live Demo`）與次按鈕（`Explore UI Preview` / `Quick Start`）、關鍵規格摘要與等比 `login-art.png` 插畫。
+2. **核心價值（Core Value，`#core-value`）**：**先陳述目前痛點**（純版本告警造成大量誤報、事件期間人工翻找程式庫、修補未實際退出正式環境便結案），**再說明 Pointer 解法**（兩階段版本＋受控程式碼驗證與退場證明）。
+3. **UI / UX 預覽（`#preview`）**：獨立章節呈現真實 DogStack 深色側欄工作台（三層聚焦總覽、兩段式影響報告、告警篩選清單）與 `Open Full Live Demo` 入口。
+4. **專案專屬章節（`#modules`、`#workflow`、`#topologies`）**：六大核心模組、兩階段分析流程與四種內網部署拓撲。
+5. **簡易快速開始（`#quickstart`）**：精簡三步驟入門指令與文件導覽連結，完整部署參數另見指南。
+
+- **雙語範圍（Bilingual Scope）**：官網首頁預設載入英文（`<html lang="en">`），透過頂部語言切換器即時切換為繁體中文（`zh-TW`，`<html lang="zh-Hant-TW">`）；雙語對齊與翻譯範圍涵蓋官網與本 `DESIGN.md` 之官網規範，核心產品應用程式仍維持原有語言契約。
+- **Live Demo 與多角色登入（Synthetic Live Demo & Role Selector）**：`./demo/` 建置自 `apps/web/demo.html`（`VITE_DEMO_MODE=1`、`createWebHashHistory()`、`/api/v1/*` 合成資料攔截與相對路徑 `./brand/` 轉換）。僅在 `VITE_DEMO_MODE === '1'` 時於 [LoginPanel.vue](apps/web/src/LoginPanel.vue) 顯示 `#demo-identity` 角色選單（`System Admin`、`Security Admin`、`Team Owner`、`Developer`、`Viewer`），不影響正式產品頁與既有單元測試。
+
 ## 驗收與聯動
 
 以 WCAG 2.2 AA 為目標。檢查跳到主內容、焦點外框、鍵盤順序、減少動態效果、200% 放大及整頁無水平捲動。依序驗證登入失敗、MFA、側欄展開／收合／抽屜、三層總覽、分數分級與漏斗篩選、兩段式報告與人工確認、成功回饋及登出。
@@ -91,4 +117,4 @@ git diff --check
 
 獨立回歸攔截 API 並使用合成帳號，逐一檢查 1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
-共用色彩語意、密度或無障礙規則異動時檢查全產品。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。依 SemVer，本次由頂欄改為左側欄屬破壞性版型變更，升主版至 `2.0.0`。
+**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。依 SemVer，本次新增雙語官網設計規範與 `./demo/` 規範屬新增規範，升次版至 `2.1.0`。
