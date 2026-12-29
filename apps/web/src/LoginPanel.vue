@@ -1,16 +1,26 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import { nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import UiIcon from './UiIcon.vue'
 import LocaleSwitch from './LocaleSwitch.vue'
-import { t } from './i18n'
+import { locale, t } from './i18n'
 import { Refusal, useSession } from './session'
 import { useTask } from './useTask'
+
+const demoMode = import.meta.env.VITE_DEMO_MODE === '1'
+const demoIdentities = [
+  { id: 'system_admin', label: 'System Admin (系統管理者)', name: 'alex.admin', password: 'demo-password' },
+  { id: 'security_admin', label: 'Security Admin (資安管理者)', name: 'claire.sec', password: 'demo-password' },
+  { id: 'team_owner', label: 'Team Owner (團隊負責人)', name: 'mei.owner', password: 'demo-password' },
+  { id: 'developer', label: 'Developer (開發人員)', name: 'ken.dev', password: 'demo-password' },
+  { id: 'viewer', label: 'Viewer (檢視者)', name: 'pat.viewer', password: 'demo-password' },
+] as const
 
 const session = useSession()
 const { run, busy, error } = useTask()
 const options = shallowRef<{ csrf: string; oidc: boolean }>()
-const name = shallowRef('')
-const password = shallowRef('')
+const selectedDemoIdentity = shallowRef<string>(demoMode ? demoIdentities[0].id : '')
+const name = shallowRef(demoMode ? demoIdentities[0].name : '')
+const password = shallowRef(demoMode ? demoIdentities[0].password : '')
 const code = shallowRef('')
 const verification = useTemplateRef('verification')
 const challenge = shallowRef(false)
@@ -18,11 +28,25 @@ const challenge = shallowRef(false)
 const patience = 180000
 let deadline = 0
 let timer: ReturnType<typeof setTimeout> | undefined
+
+function syncDemoIdentity(identityId: string) {
+  if (!demoMode) return
+  const matched = demoIdentities.find(item => item.id === identityId)
+  if (!matched) return
+  name.value = matched.name
+  password.value = matched.password
+}
+
+if (demoMode) {
+  watch(selectedDemoIdentity, syncDemoIdentity)
+}
+
 async function prepare() {
   clearTimeout(timer)
   challenge.value = false
   code.value = ''
   options.value = await session.api('sessions/options')
+  if (demoMode) syncDemoIdentity(selectedDemoIdentity.value)
 }
 function expire() {
   run(async () => {
@@ -76,6 +100,12 @@ function login() {
           <label>{{ t('login.totpCode') }}<input ref="verification" v-model="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required /></label>
         </template>
         <template v-else>
+          <label v-if="demoMode" class="demo-picker">
+            {{ locale === 'en' ? 'Demo Role / Identity' : '示範角色 / 身分' }}
+            <select id="demo-identity" v-model="selectedDemoIdentity">
+              <option v-for="item in demoIdentities" :key="item.id" :value="item.id">{{ item.label }}</option>
+            </select>
+          </label>
           <label>{{ t('login.username') }}<span class="field"><UiIcon name="user" /><input v-model.trim="name" autocomplete="username" required /></span></label>
           <label>{{ t('login.password') }}<span class="field"><UiIcon name="lock" /><input v-model="password" type="password" autocomplete="current-password" required /></span></label>
         </template>
@@ -100,7 +130,8 @@ function login() {
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
 h1 { margin: 0; font-size: 28px; }
 form { gap: 20px; }
-.login input, .login button, .login .quiet { min-height: 48px; font-size: 16px; }
+.login input, .login select, .login button, .login .quiet { min-height: 48px; font-size: 16px; }
+.demo-picker select { width: 100%; }
 .field { display: block; position: relative; }
 .field svg { position: absolute; left: 14px; top: 14px; color: var(--color-text-secondary); }
 .field input { padding-left: 44px; }
