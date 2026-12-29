@@ -1,3 +1,5 @@
+![Pointer matches CVE advisories against an SBOM, checks code usage, and reports the impact on services.](docs/assets/brand/hero.png)
+
 # Pointer — Frontline Security Intelligence Hub
 
 **English** | [繁體中文](README.zh-TW.md)
