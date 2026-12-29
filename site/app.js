@@ -157,7 +157,7 @@ const dict = {
     'docs.d3': 'Two-stage impact analysis, controlled code-usage agent, and VEX export acceptance criteria',
     'docs.d4Title': 'Local Development & Verification',
     'docs.d4': 'Frontend/backend tests, OpenAPI contract checks, and multi-viewport UI regression',
-    'footer.copy': ' — Frontline Security Intelligence Hub · DogStack UI v2.1.0',
+    'footer.copy': ' — Frontline Security Intelligence Hub · DogStack UI v2.1.1',
   },
   'zh-TW': {
     'page.title': 'Pointer — 資安前線情報站 | 兩階段漏洞影響分析中樞',
@@ -315,7 +315,7 @@ const dict = {
     'docs.d3': '兩階段影響分析、受控程式碼分析代理與 VEX 匯出驗收案例',
     'docs.d4Title': '本機開發與驗證指南',
     'docs.d4': '前後端測試、OpenAPI 契約檢查與多解析度 UI 回歸流程',
-    'footer.copy': ' — 資安前線情報站 · DogStack UI v2.1.0',
+    'footer.copy': ' — 資安前線情報站 · DogStack UI v2.1.1',
   },
 };
 
@@ -477,6 +477,8 @@ let currentDemoView = 'overview';
 let currentOverviewFilter = 'used';
 let currentTriageFilter = 'all';
 let currentTopo = 'allinone';
+let lastExportKind = null;
+const copyFeedback = new Map();
 
 const t = (key) => dict[currentLocale][key] ?? dict.en[key] ?? key;
 
@@ -610,7 +612,9 @@ function renderTriage() {
 }
 
 function applyLocale(locale, persist = false) {
-  currentLocale = locale === 'zh-TW' ? 'zh-TW' : 'en';
+  const nextLocale = locale === 'zh-TW' ? 'zh-TW' : 'en';
+  if (persist && nextLocale === currentLocale) return;
+  currentLocale = nextLocale;
   document.documentElement.lang = currentLocale === 'en' ? 'en' : 'zh-Hant-TW';
   document.title = t('page.title');
   const metaDesc = document.querySelector('meta[name="description"]');
@@ -639,19 +643,28 @@ function applyLocale(locale, persist = false) {
   renderAlertList(document.getElementById('overviewAlertList'), filterAlerts(currentOverviewFilter));
   renderTriage();
   renderTopology();
+  renderExportFeedback();
+  for (const btn of copyFeedback.keys()) btn.textContent = t('demo.copied');
+}
+
+function renderExportFeedback() {
+  const toast = document.getElementById('exportToast');
+  if (!toast || lastExportKind === null) return;
+  toast.textContent = currentLocale === 'en'
+    ? `Prepared ${lastExportKind} impact report for CVE-2026-21408 (demo preview).`
+    : `已產生 CVE-2026-21408 的 ${lastExportKind} 格式影響報告（互動範例預覽）。`;
 }
 
 async function copyText(text, btn) {
-  const prev = btn.textContent;
   try {
     await navigator.clipboard.writeText(text);
-    btn.textContent = t('demo.copied');
-  } catch {
-    btn.textContent = t('demo.copied');
-  }
-  setTimeout(() => {
-    btn.textContent = prev;
-  }, 1800);
+  } catch { /* Preserve the existing synthetic-preview feedback. */ }
+  clearTimeout(copyFeedback.get(btn));
+  btn.textContent = t('demo.copied');
+  copyFeedback.set(btn, setTimeout(() => {
+    copyFeedback.delete(btn);
+    btn.textContent = t('demo.copy');
+  }, 1800));
 }
 
 function setupKeyboardTabs(selector, onSelect) {
@@ -743,10 +756,8 @@ const exportToast = document.getElementById('exportToast');
 document.querySelectorAll('[data-export-kind]').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (!exportToast) return;
-    const kind = btn.dataset.exportKind;
-    exportToast.textContent = currentLocale === 'en'
-      ? `Prepared ${kind} impact report for CVE-2026-21408 (demo preview).`
-      : `已產生 CVE-2026-21408 的 ${kind} 格式影響報告（互動範例預覽）。`;
+    lastExportKind = btn.dataset.exportKind;
+    renderExportFeedback();
     exportToast.hidden = false;
   });
 });

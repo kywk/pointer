@@ -1,5 +1,5 @@
 ---
-design-version: 2.1.0
+design-version: 2.1.1
 navigation-pattern: sidebar
 ---
 
@@ -98,6 +98,7 @@ The official website source lives in [site/](site/), assembled by [scripts/site/
 5. **簡易快速開始（`#quickstart`）**：精簡三步驟入門指令與文件導覽連結，完整部署參數另見指南。
 
 - **雙語範圍（Bilingual Scope）**：官網首頁預設載入英文（`<html lang="en">`），透過頂部語言切換器即時切換為繁體中文（`zh-TW`，`<html lang="zh-Hant-TW">`）；雙語對齊與翻譯範圍涵蓋官網與本 `DESIGN.md` 之官網規範，核心產品應用程式仍維持原有語言契約。
+- **互動狀態 / Interaction state**：切換語系保留預覽頁面、篩選、拓樸與報告產生／複製提示，提示文字與逾時後的按鈕文案使用當前語言；重新點選目前語系不重繪。 Locale changes preserve preview state and translate active export/copy feedback, including the copy label restored after timeout. Selecting the active locale is a no-op.
 - **Live Demo 與多角色登入（Synthetic Live Demo & Role Selector）**：`./demo/` 建置自 `apps/web/demo.html`（`VITE_DEMO_MODE=1`、`createWebHashHistory()`、`/api/v1/*` 合成資料攔截與相對路徑 `./brand/` 轉換）。僅在 `VITE_DEMO_MODE === '1'` 時於 [LoginPanel.vue](apps/web/src/LoginPanel.vue) 顯示 `#demo-identity` 角色選單（`System Admin`、`Security Admin`、`Team Owner`、`Developer`、`Viewer`），不影響正式產品頁與既有單元測試。
 
 ## 驗收與聯動
