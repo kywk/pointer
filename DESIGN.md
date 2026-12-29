@@ -1,5 +1,5 @@
 ---
-design-version: 2.1.0
+design-version: 2.2.0
 navigation-pattern: sidebar
 ---
 
@@ -80,25 +80,39 @@ navigation-pattern: sidebar
 
 The official website source lives in [site/](site/), assembled by [scripts/site/build.mjs](scripts/site/build.mjs) and [.github/workflows/pages.yml](.github/workflows/pages.yml) into a self-contained static bundle with an embedded `./demo/` synthetic-data live demo (zero external CDN fonts or scripts).
 
-### 頂部導覽列 / Top Navigation Bar
+### 官網排版與預覽 / Website typography and preview
 
-- 比照 Bloodhound 頂欄設計：固定於頂部的 `64px` 導覽列（`.site-header`），背景使用品牌主色 `--color-brand-primary`（`#A84246`），文字採高對比純白 `#FFFFFF`（含 `0 2px 12px rgb(0 0 0 / 0.14)` 陰影與白色焦點外框）。
-- 左側品牌標誌 `mark.svg` 以白底圓角框（`padding: 2px; background: #FFFFFF; border-radius: 12px`）與主色頂欄區隔，確保犬標線條清晰可辨。
-- 主導覽連結（`Core Value`、`Live UI`、`Capabilities`、`Quick Start`）於文字前方配置 `18–20px` 線性 SVG 圖示（`stroke="currentColor"`）。
-- 右側依序配置：語言切換器（`EN` / `繁中` 分段按鈕群組，`role="group"`、`aria-pressed`）、`Live Demo`（`./demo/`，`data-nav-demo="true"`）與 `GitHub`（`https://github.com/kywk/pointer`）。
-- `≤960px` 行動版收斂為漢堡按鈕開啟原生 `<dialog>` 抽屜（支援背景點擊、關閉鈕與 `Escape` 關閉並將焦點還原至原按鈕），在 `1440×900` 與 `390×844` 下皆零水平捲動或裁切。
+官網共用規格（產品工作台及其預覽內容沿用產品規格）。Shared website rules. Product screens retain their own typography.
 
-### 頁面區塊順序與雙語範圍 / Section Order & Bilingual Scope
+- 頂列 / Header: 64px. Mark 34×34px, radius 10px, shadow `0 0 0 1.5px rgb(255 255 255 / 0.75)`, no padding, background or version badge. Brand 20px/750, gap 0.65rem.
+- 內文 / Main content: centered, max-width 1280px, 24px minimum gutter per side.
+- 字型 / Fonts: `"Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif`. Code: `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`. Local fonts only. Root 100% (16px default).
+- 正文 / Body: 14px/1.6, weight 400. H1: `clamp(1.75rem, 1.2rem + 2vw, 2.65rem)`/1.24, 700, tracking -0.025em. Lead: 0.98rem/1.75, 400. H2: `clamp(1.3rem, 1.05rem + 0.9vw, 1.7rem)`/1.32, 700, tracking -0.02em. H3: 16px/1.4, 700.
+- 導覽與按鈕 / Nav and actions: 14px/600. Language switch: 12px/600. Caption 12px/400. Code 13px/1.6.
+- 功能分頁 / Feature tabs: horizontal scrolling, 0.35rem gap, 44px minimum height, 0.55rem 0.95rem padding, 0.9rem/600, 3px brand underline on selection. Arrow keys, Home/End and visible focus. Synthetic data only.
 
-`<main>` 內嚴格維持五段式使用者導向結構：
-1. **Hero 區**：產品價值主標、使用者情境說明、主按鈕（`Live Demo`）與次按鈕（`Explore UI Preview` / `Quick Start`）、關鍵規格摘要與等比 `login-art.png` 插畫。
-2. **核心價值（Core Value，`#core-value`）**：**先陳述目前痛點**（純版本告警造成大量誤報、事件期間人工翻找程式庫、修補未實際退出正式環境便結案），**再說明 Pointer 解法**（兩階段版本＋受控程式碼驗證與退場證明）。
-3. **UI / UX 預覽（`#preview`）**：獨立章節呈現真實 DogStack 深色側欄工作台（三層聚焦總覽、兩段式影響報告、告警篩選清單）與 `Open Full Live Demo` 入口。
-4. **專案專屬章節（`#modules`、`#workflow`、`#topologies`）**：六大核心模組、兩階段分析流程與四種內網部署拓撲。
-5. **簡易快速開始（`#quickstart`）**：精簡三步驟入門指令與文件導覽連結，完整部署參數另見指南。
+### 頂部導覽列 / Top navigation
 
-- **雙語範圍（Bilingual Scope）**：官網首頁預設載入英文（`<html lang="en">`），透過頂部語言切換器即時切換為繁體中文（`zh-TW`，`<html lang="zh-Hant-TW">`）；雙語對齊與翻譯範圍涵蓋官網與本 `DESIGN.md` 之官網規範，核心產品應用程式仍維持原有語言契約。
-- **Live Demo 與多角色登入（Synthetic Live Demo & Role Selector）**：`./demo/` 建置自 `apps/web/demo.html`（`VITE_DEMO_MODE=1`、`createWebHashHistory()`、`/api/v1/*` 合成資料攔截與相對路徑 `./brand/` 轉換）。僅在 `VITE_DEMO_MODE === '1'` 時於 [LoginPanel.vue](apps/web/src/LoginPanel.vue) 顯示 `#demo-identity` 角色選單（`System Admin`、`Security Admin`、`Team Owner`、`Developer`、`Viewer`），不影響正式產品頁與既有單元測試。
+- 沿用 Bloodhound 的 64px 品牌頂列（`#A84246`、白字、白色焦點框與陰影）。四個站內連結搭配 18–20px 線性圖示，右側依序放語系、線上展示與 GitHub。
+- Keep the 64px brand bar with white text, white focus rings and a shadow. Use 18–20px line icons for Core Value, Live UI, Capabilities and Deployment Check, followed by the language switch, Live Demo and GitHub.
+- 1120px 以下以原生 `<dialog>` 顯示導覽。點背景、關閉鈕或按 Escape 關閉並還原焦點。檢查 1440×900 與 390×844 無整頁水平捲動或裁切。
+- At 1120px and below, use a native navigation dialog. Restore focus after backdrop, close button or Escape dismissal. Check for clipping and page overflow at 1440×900 and 390×844.
+
+### 首頁順序 / Homepage order
+
+1. **首屏 / Hero** — 用短標題說明先修哪些漏洞，一句交代版本比對與程式碼呼叫檢查。保留等比插畫、線上展示主按鈕與部署預檢次按鈕。Lead with patch priority and one sentence on version and call-site checks. Keep the proportional illustration, Live Demo as primary and Deployment Check as secondary. Omit badges and metrics.
+2. **核心價值 / Core Value** (`#core-value`) — 以付款服務為例，列出套件、呼叫點和修補驗證。Use one payment service example with three facts covering the package, call site and deployment check.
+3. **互動預覽 / Live UI** (`#preview`) — 保留深色側欄、總覽、影響報告、告警篩選及完整展示入口。Keep the dark sidebar, overview, impact report, alert filters and full demo link.
+4. **進階資訊 / Capabilities** (`#modules`) — 兩階段判定與四種部署組合各用預設收合的原生 `<details>`。Use separate closed disclosures for two-stage analysis (`#workflow`) and Compose files by database and worker configuration (`#topologies`).
+5. **部署預檢 / Deployment Check** (`#quickstart`) — 列出隨附資料庫預檢的先決條件、可複製指令及文件連結。Show prerequisites, copyable preflight commands for bundled PostgreSQL and documentation links.
+
+### 語系與展示 / Language and demo
+
+初始英文 HTML 與 JS 字典一致。語系按鈕群組以 `aria-pressed` 表示選取狀態，切換 `en` 與 `zh-TW`（文件語言 `zh-Hant-TW`）。官網與內嵌預覽同步切換語系（產品尚未翻譯的欄位維持繁中），完整展示保留獨立偏好。展示入口 `./demo/` 使用合成資料，僅展示版登入頁開放五種角色。
+
+Match initial English HTML to the JS dictionary. The language group uses `aria-pressed` and switches the homepage between English and Traditional Chinese. The horizontal tabs above a single live iframe open the Vue demo at `#/`, `#/alerts/1` and `#/alerts`. The preview uses an in-memory synthetic security account and follows the website locale without changing the full demo preferences. Navigation links use `data-nav-demo="true"`. The `./demo/` build uses `apps/web/demo.html`, hash routing, relative brand assets and synthetic API responses. Only `VITE_DEMO_MODE=1` enables the five-role selector `#demo-identity` in [LoginPanel.vue](apps/web/src/LoginPanel.vue).
+
+官網回歸在隔離副本執行 `node --test scripts/site/home.test.mjs` 與 `node scripts/site/build.mjs`。再執行 `node scripts/site/preview.mjs`，檢查實際排版、鍵盤操作與展示帳號隔離。Run these three commands in order in the isolated copy to check bilingual content, the build and browser interactions.
 
 ## 驗收與聯動
 
@@ -117,4 +131,4 @@ git diff --check
 
 獨立回歸攔截 API 並使用合成帳號，逐一檢查 1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
-**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。依 SemVer，本次新增雙語官網設計規範與 `./demo/` 規範屬新增規範，升次版至 `2.1.0`。
+**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。本次統一官網排版並嵌入互動展示，設計修訂版為 `2.2.0`。

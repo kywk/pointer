@@ -2,11 +2,18 @@ import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { createPinia } from 'pinia'
 import { installDemoFetch } from './demoFetch'
+import { locale, normalizeLocale } from './i18n'
 import App from './App.vue'
 import OverviewPage from './OverviewPage.vue'
 import './main.css'
 
-installDemoFetch()
+const params = new URLSearchParams(location.search)
+const preview = window.parent !== window && params.has('preview')
+if (preview) {
+  locale.value = normalizeLocale(params.get('lang'))
+  document.documentElement.lang = locale.value
+}
+installDemoFetch(preview)
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -53,5 +60,11 @@ const router = createRouter({
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
+
+if (preview) {
+  router.afterEach((to, _from, failure) => {
+    if (!failure) window.parent.postMessage({ type: 'pointer:preview', path: to.path }, location.origin)
+  })
+}
 
 createApp(App).use(createPinia()).use(router).mount('#app')

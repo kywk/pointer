@@ -749,7 +749,11 @@ function toAlertItem(a: AlertDetail): AlertItem {
   }
 }
 
+// Embedded website previews never read or change the standalone demo session.
+let previewIdentity: string | null | undefined
+
 function getCurrentAccount(): DemoAccount | null {
+  if (previewIdentity !== undefined) return DEMO_ACCOUNTS[previewIdentity ?? ''] ?? null
   try {
     const key = sessionStorage.getItem(STORAGE_KEY)
     if (key && DEMO_ACCOUNTS[key]) return DEMO_ACCOUNTS[key]!
@@ -760,6 +764,10 @@ function getCurrentAccount(): DemoAccount | null {
 }
 
 function setCurrentAccount(key: string | null) {
+  if (previewIdentity !== undefined) {
+    previewIdentity = key
+    return
+  }
   try {
     if (key) sessionStorage.setItem(STORAGE_KEY, key)
     else sessionStorage.removeItem(STORAGE_KEY)
@@ -1023,6 +1031,9 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
       items = items.filter(a => allowed.includes(a.codeUsageVerdict ?? 'unanalyzed'))
     }
     if (serviceId) items = items.filter(a => a.service.id === serviceId)
+    const kind = params.get('kind')
+    if (kind) items = items.filter(a => a.kind === kind)
+    if (params.get('pending') === '1') items = items.filter(a => a.pending)
     if (mine) items = items.filter(a => a.assignee?.id === user.id)
     return jsonResponse(pageOf(items.map(toAlertItem)))
   }
@@ -1509,11 +1520,12 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse(pageOf(w))
   }
   if (path === 'sources') {
-    return jsonResponse(pageOf([
+    const sources = [
       { id: 1, name: 'NVD Feed', kind: 'nvd', enabled: true, lastSuccess: hoursAgo(1), failures: 0, overdue: false },
       { id: 2, name: 'OSV Advisory Feed', kind: 'osv', enabled: true, lastSuccess: hoursAgo(1), failures: 0, overdue: false },
       { id: 3, name: 'CISA KEV Catalog', kind: 'kev', enabled: true, lastSuccess: hoursAgo(2), failures: 0, overdue: false },
-    ]))
+    ]
+    return jsonResponse(pageOf(params.get('overdue') === 'true' ? sources.filter(s => s.overdue) : sources))
   }
   if (path === 'public/references') {
     return jsonResponse(pageOf([
@@ -1547,7 +1559,8 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   return jsonResponse({ items: [], nextCursor: null, total: 0 })
 }
 
-export function installDemoFetch() {
+export function installDemoFetch(preview = false) {
+  if (preview) previewIdentity = 'claire.sec'
   const nativeFetch = window.fetch.bind(window)
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url

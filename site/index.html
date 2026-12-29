@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pointer — Frontline Security Intelligence &amp; Two-Stage Vulnerability Hub</title>
-  <meta name="description" content="Pointer helps security, development, and operations teams trace public CVEs to software assets, verify real code reachability in two stages, and confirm production retirement before closing alerts.">
-  <meta property="og:title" content="Pointer — Frontline Security Intelligence Hub">
-  <meta property="og:description" content="Two-stage vulnerability impact analysis, CycloneDX SBOM tracking, OpenVEX export, and on-premises deployment.">
+  <title>Pointer — Which vulnerabilities should you fix first?</title>
+  <meta name="description" content="Pointer matches package versions to CVEs and checks where your code calls affected functions.">
+  <meta property="og:title" content="Pointer — Which vulnerabilities should you fix first?">
+  <meta property="og:description" content="Pointer matches package versions to CVEs and checks where your code calls affected functions.">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg">
   <link rel="stylesheet" href="./styles.css">
@@ -17,13 +17,12 @@
   <!-- Top Navigation Bar (modeled on Bloodhound: 64px primary-color header + leading icons + right controls) -->
   <header class="site-header" id="site-header">
     <div class="container header-inner">
-      <a class="brand-link" href="#top" aria-label="Pointer Home">
+      <a class="brand-link" href="#top" aria-label="Pointer Home" data-label="a11y.home">
         <img src="./assets/brand/mark.svg" alt="" width="34" height="34" fetchpriority="high">
         <span>Pointer</span>
-        <span class="brand-badge">v2.0</span>
       </a>
 
-      <nav class="desktop-nav" aria-label="Primary navigation">
+      <nav class="desktop-nav" aria-label="Primary navigation" data-label="a11y.primary">
         <a href="#core-value">
           <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></svg>
           <span data-i18n="nav.coreValue">Core Value</span>
@@ -38,12 +37,12 @@
         </a>
         <a href="#quickstart">
           <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
-          <span data-i18n="nav.quickstart">Quick Start</span>
+          <span data-i18n="nav.quickstart">Deployment Check</span>
         </a>
       </nav>
 
       <div class="header-actions">
-        <div class="locale-switch" role="group" aria-label="Language switcher">
+        <div class="locale-switch" role="group" aria-label="Language switcher" data-label="a11y.language">
           <button type="button" class="locale-btn active" data-locale="en" aria-pressed="true">EN</button>
           <button type="button" class="locale-btn" data-locale="zh-TW" aria-pressed="false">繁中</button>
         </div>
@@ -55,7 +54,7 @@
           <svg class="nav-icon" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 14 20 4M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
           <span>GitHub</span>
         </a>
-        <button type="button" class="mobile-menu-btn" id="openDrawerBtn" aria-label="Open navigation menu" aria-controls="mobileDrawer" aria-expanded="false">
+        <button type="button" class="mobile-menu-btn" id="openDrawerBtn" aria-label="Open navigation menu" data-label="a11y.open" aria-controls="mobileDrawer" aria-expanded="false">
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
         </button>
       </div>
@@ -63,18 +62,18 @@
   </header>
 
   <!-- Native <dialog> Mobile Navigation Drawer -->
-  <dialog id="mobileDrawer" class="mobile-drawer" aria-label="Mobile navigation">
+  <dialog id="mobileDrawer" class="mobile-drawer" aria-label="Mobile navigation" data-label="a11y.mobile">
     <div class="drawer-inner">
       <div class="drawer-head">
         <a class="drawer-brand" href="#top">
-          <img src="./assets/brand/mark.svg" alt="" width="32" height="32">
+          <img src="./assets/brand/mark.svg" alt="" width="34" height="34">
           <span>Pointer</span>
         </a>
-        <button type="button" class="drawer-close" id="closeDrawerBtn" aria-label="Close navigation">
+        <button type="button" class="drawer-close" id="closeDrawerBtn" aria-label="Close navigation" data-label="a11y.close">
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
-      <nav class="drawer-nav" aria-label="Mobile section navigation">
+      <nav class="drawer-nav" aria-label="Mobile section navigation" data-label="a11y.sections">
         <a href="#core-value">
           <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></svg>
           <span data-i18n="nav.coreValue">Core Value</span>
@@ -89,11 +88,11 @@
         </a>
         <a href="#quickstart">
           <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
-          <span data-i18n="nav.quickstart">Quick Start</span>
+          <span data-i18n="nav.quickstart">Deployment Check</span>
         </a>
       </nav>
       <div class="drawer-foot">
-        <div class="locale-switch drawer-locale" role="group" aria-label="Language switcher">
+        <div class="locale-switch drawer-locale" role="group" aria-label="Language switcher" data-label="a11y.language">
           <button type="button" class="locale-btn active" data-locale="en" aria-pressed="true">EN</button>
           <button type="button" class="locale-btn" data-locale="zh-TW" aria-pressed="false">繁中</button>
         </div>
@@ -114,42 +113,15 @@
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="hero-badges">
-            <span class="tag tag-immediate" data-i18n="hero.badge1">On-Premises Security Hub</span>
-            <span class="tag tier-medium" data-i18n="hero.badge2">Two-Stage Verification</span>
-            <span class="tag tone-safe" data-i18n="hero.badge3">Bilingual EN / 繁中</span>
-          </div>
-          <h1 id="hero-title" data-i18n="hero.title">Know which CVEs actually reach your production code</h1>
-          <p class="hero-lead" data-i18n="hero.lead">
-            When a high-severity CVE breaks, security and engineering teams shouldn't spend days chasing packages your services never call. Pointer matches your SBOM versions deterministically first, verifies real source-code call sites second, and tracks live deployments until the vulnerable build leaves production.
-          </p>
+          <h1 id="hero-title" data-i18n="hero.title">See which vulnerabilities to fix first</h1>
+          <p class="hero-lead" data-i18n="hero.lead">Pointer matches package versions to CVEs, then checks whether your code calls the affected functions.</p>
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="./demo/">
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-              <span data-i18n="hero.ctaDemo">Launch Live Demo</span>
+              <span data-i18n="nav.demo">Live Demo</span>
             </a>
-            <a class="btn btn-outline btn-lg" href="#preview" data-i18n="hero.ctaPreview">Explore UI Preview</a>
-            <a class="btn btn-quiet btn-lg" href="#quickstart" data-i18n="hero.ctaQuickStart">Quick Start</a>
+            <a class="btn btn-outline btn-lg" href="#quickstart" data-i18n="nav.quickstart">Deployment Check</a>
           </div>
-
-          <dl class="hero-facts" aria-label="Key highlights">
-            <div class="fact-cell">
-              <dt data-i18n="metric.m1Label">Verification</dt>
-              <dd data-i18n="metric.m1Value">2-Stage (Version + Code)</dd>
-            </div>
-            <div class="fact-cell">
-              <dt data-i18n="metric.m2Label">Standards</dt>
-              <dd class="mono">CycloneDX 1.6/1.7 · VEX</dd>
-            </div>
-            <div class="fact-cell">
-              <dt data-i18n="metric.m3Label">Deployment</dt>
-              <dd data-i18n="metric.m3Value">4 Air-Gapped Ready Modes</dd>
-            </div>
-            <div class="fact-cell">
-              <dt data-i18n="metric.m4Label">Accessibility</dt>
-              <dd class="mono">WCAG 2.2 AA · Flat UI</dd>
-            </div>
-          </dl>
         </div>
 
         <figure class="hero-visual">
@@ -158,74 +130,22 @@
               src="./assets/brand/login-art.png"
               width="670"
               height="430"
-              alt="Pointer English Pointer dog illustration with security radar and protective shield"
+              alt=""
               fetchpriority="high"
             >
           </div>
-          <figcaption class="hero-art-caption">
-            <img src="./assets/brand/mark.svg" alt="" width="26" height="26">
-            <div>
-              <strong data-i18n="hero.captionTitle">From Threat Feed to Verified Retirement</strong>
-              <span data-i18n="hero.captionSub">Public Intel → SBOM Match → Code Reachability → Production Sign-off</span>
-            </div>
-          </figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- 2. Core Value (Pain Points First -> Pointer's Solution) -->
     <section class="page-section section-tinted" id="core-value" aria-labelledby="cv-title">
       <div class="container">
-        <div class="section-header">
-          <div>
-            <h2 class="section-title" id="cv-title" data-i18n="cv.title">Stop triaging package noise—focus on vulnerabilities your code actually runs</h2>
-            <p class="section-desc" data-i18n="cv.desc">Most vulnerability tools stop at dependency versions, leaving security and developers drowning in false positives without proof of what is truly reachable in production.</p>
-          </div>
-        </div>
-
-        <div class="cv-grid">
-          <article class="cv-card cv-pain">
-            <div class="cv-head">
-              <span class="tag tag-immediate" data-i18n="cv.painBadge">Today's Pain Points</span>
-              <h3 data-i18n="cv.painTitle">Why version-only alerts overwhelm engineering teams</h3>
-            </div>
-            <ul class="cv-list">
-              <li>
-                <strong data-i18n="cv.p1Title">Noisy alerts with zero code context</strong>
-                <span data-i18n="cv.p1Desc">A critical CVE in a transitive dependency lights up dozens of services—even when most teams never import or call the vulnerable function.</span>
-              </li>
-              <li>
-                <strong data-i18n="cv.p2Title">Manual repo archaeology during incidents</strong>
-                <span data-i18n="cv.p2Desc">Developers waste hours grepping codebases and guessing which Git commit is actually running in production pods.</span>
-              </li>
-              <li>
-                <strong data-i18n="cv.p3Title">Closing tickets before fixes ship</strong>
-                <span data-i18n="cv.p3Desc">Teams merge a dependency bump and mark the ticket done while older builds are still serving live customer traffic.</span>
-              </li>
-            </ul>
-          </article>
-
-          <article class="cv-card cv-solution">
-            <div class="cv-head">
-              <span class="tag tone-safe" data-i18n="cv.solBadge">The Pointer Solution</span>
-              <h3 data-i18n="cv.solTitle">Two-stage certainty paired with production retirement proof</h3>
-            </div>
-            <ul class="cv-list">
-              <li>
-                <strong data-i18n="cv.s1Title">Stage 1: Deterministic SBOM matching</strong>
-                <span data-i18n="cv.s1Desc">Directly compares CycloneDX dependency trees against live deployment snapshots—zero LLM guesswork, flagging incomplete inventories honestly.</span>
-              </li>
-              <li>
-                <strong data-i18n="cv.s2Title">Stage 2: Controlled code-usage verification</strong>
-                <span data-i18n="cv.s2Desc">Guided analysis agents inspect the vulnerable surface and pinpoint exact file:line call sites and commit SHAs, with one-click human sign-off before downgrading.</span>
-              </li>
-              <li>
-                <strong data-i18n="cv.s3Title">Deployment-verified closure &amp; VEX export</strong>
-                <span data-i18n="cv.s3Desc">Alerts remain open until live snapshots confirm the affected build exited production, with instant Markdown, PDF, OpenVEX, and CycloneDX VEX reports.</span>
-              </li>
-            </ul>
-          </article>
-        </div>
+        <h2 class="section-title" id="cv-title" data-i18n="cv.title">Example: a TLS vulnerability in payment-gateway</h2>
+        <ul class="cv-grid">
+          <li><strong data-i18n="cv.version">Affected package</strong><span data-i18n="cv.package">The service uses tls-parser 1.4.2 via auth-sdk.</span></li>
+          <li><strong data-i18n="cv.call">Confirmed call</strong><span data-i18n="cv.location">handshake.go calls ParseClientHello() at line 142.</span></li>
+          <li><strong data-i18n="cv.fix">Verify the fix</strong><span data-i18n="cv.snapshot">Check that all three production pods have moved off build #482.</span></li>
+        </ul>
       </div>
     </section>
 
@@ -234,507 +154,80 @@
       <div class="container">
         <div class="section-header">
           <div>
-            <h2 class="section-title" id="preview-heading" data-i18n="preview.title">Experience the role-aware triage workbench</h2>
-            <p class="section-desc" data-i18n="preview.desc">Built with Pointer's actual DogStack sidebar tokens. Click funnel stages, severity bands, or alert tabs below—or open the full Live Demo to switch between all five user roles.</p>
+            <h2 class="section-title" id="preview-heading" data-i18n="preview.title">Interactive preview · Synthetic data</h2>
           </div>
           <a class="btn btn-primary" href="./demo/">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-            <span data-i18n="preview.ctaDemo">Open Full Live Demo</span>
+            <span data-i18n="nav.demo">Live Demo</span>
           </a>
         </div>
 
-        <div class="workspace-frame">
-          <div class="app-shell" id="demoShell">
-            <!-- Left Deep Ink Sidebar (DogStack Sidebar) -->
-            <aside class="demo-rail" aria-label="Pointer sample left navigation">
-              <div class="demo-rail-brand">
-                <img src="./assets/brand/mark.svg" alt="" width="34" height="34">
-                <span class="rail-text">Pointer</span>
-              </div>
-
-              <div class="demo-rail-nav" role="tablist" aria-label="Switch preview screens" aria-orientation="vertical">
-                <button type="button" class="rail-item is-active" role="tab" id="rail-overview" aria-selected="true" aria-controls="panel-overview" data-demo-view="overview">
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
-                  <span class="rail-text" data-i18n="demo.navOverview">Overview</span>
-                </button>
-                <button type="button" class="rail-item" role="tab" id="rail-report" aria-selected="false" aria-controls="panel-report" data-demo-view="report">
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s9-4 9-12V5l-9-3-9 3v5c0 8 9 12 9 12ZM8 12l3 3 5-6"/></svg>
-                  <span class="rail-text" data-i18n="demo.navReport">Impact Report</span>
-                </button>
-                <button type="button" class="rail-item" role="tab" id="rail-alerts" aria-selected="false" aria-controls="panel-alerts" data-demo-view="alerts">
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20ZM12 10v4m0 3v.2"/></svg>
-                  <span class="rail-text" data-i18n="demo.navAlerts">Alerts &amp; Triage</span>
-                </button>
-                <button type="button" class="rail-item" data-demo-view="alerts" tabindex="-1">
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg>
-                  <span class="rail-text" data-i18n="demo.navAssets">Software Assets</span>
-                </button>
-                <button type="button" class="rail-item" data-demo-view="overview" tabindex="-1">
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 21h4M12 2v1"/></svg>
-                  <span class="rail-text" data-i18n="demo.navNotif">Notifications</span>
-                </button>
-                <button type="button" class="rail-item" data-demo-view="report" tabindex="-1">
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>
-                  <span class="rail-text" data-i18n="demo.navAdmin">Administration</span>
-                </button>
-              </div>
-
-              <div class="demo-rail-foot">
-                <span class="demo-avatar" aria-hidden="true">SC</span>
-                <span class="rail-text" data-i18n="demo.userRole">Security Analyst</span>
-              </div>
-            </aside>
-
-            <!-- Right Shell Body -->
-            <div class="demo-body">
-              <div class="demo-topbar">
-                <button type="button" class="demo-rail-toggle" id="demoRailToggle" aria-label="Toggle sidebar width" aria-expanded="true">
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-12-3 3 3 3"/></svg>
-                </button>
-                <div class="demo-crumb" id="demoCrumb">Overview <span>/ 3-Layer Focused Overview</span></div>
-                <div class="demo-inbox" aria-label="4 unread notifications">
-                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 21h4M12 2v1"/></svg>
-                  <span class="demo-inbox-count">4</span>
-                </div>
-              </div>
-
-              <!-- Quick View Tabs -->
-              <div class="demo-subtabs" role="tablist" aria-label="Interactive preview tabs">
-                <button type="button" class="demo-subtab" role="tab" aria-selected="true" aria-controls="panel-overview" data-demo-view="overview" data-i18n="demo.tabOverview">1. 3-Layer Overview</button>
-                <button type="button" class="demo-subtab" role="tab" aria-selected="false" aria-controls="panel-report" data-demo-view="report" data-i18n="demo.tabReport">2. Two-Stage Report</button>
-                <button type="button" class="demo-subtab" role="tab" aria-selected="false" aria-controls="panel-alerts" data-demo-view="alerts" data-i18n="demo.tabAlerts">3. Alert Triage List</button>
-              </div>
-
-              <!-- PANEL 1: 3-Layer Focused Overview -->
-              <div class="demo-canvas" id="panel-overview" role="tabpanel" aria-labelledby="rail-overview">
-                <div class="health-bar" role="status">
-                  <div class="health-summary">
-                    <span class="tag status-ok" data-i18n="demo.healthOk">Healthy</span>
-                    <span data-i18n="demo.healthSources">Intel feeds active (NVD / OSV / CISA KEV)</span>
-                    <span aria-hidden="true">·</span>
-                    <span data-i18n="demo.healthInventory">SBOM matched (24 services)</span>
-                    <span aria-hidden="true">·</span>
-                    <span data-i18n="demo.healthAgent">Analysis Agent: Corgi</span>
-                  </div>
-                  <span class="muted mono">API v2.0 Ready</span>
-                </div>
-
-                <div class="demo-grid-2">
-                  <!-- Risk Reduction Funnel -->
-                  <div class="flat-card">
-                    <div class="card-head">
-                      <h3 data-i18n="demo.funnelTitle">Risk Reduction Funnel</h3>
-                      <span class="muted" style="font-size:12px" data-i18n="demo.funnelHint">Click a stage to filter alerts below</span>
-                    </div>
-                    <ol class="funnel-list">
-                      <li>
-                        <button type="button" class="funnel-btn" data-funnel-filter="all">
-                          <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f1">1. Public Major Threats</span>
-                            <span class="stage-count">42 <small class="muted" data-i18n="demo.f1Share">(Intel base)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-public" style="width:100%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f1Detail">CVSS ≥ 9.0 or listed in CISA KEV</div>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" class="funnel-btn" data-funnel-filter="all">
-                          <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f2">2. Version Confirmed</span>
-                            <span class="stage-count">18 <small class="muted">(100%)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-version" style="width:100%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f2Detail">Active alerts from deterministic CycloneDX SBOM matching</div>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" class="funnel-btn selected" data-funnel-filter="used">
-                          <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f3">3. Vulnerable Surface Reached</span>
-                            <span class="stage-count">5 <small class="muted">(28%)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-used" style="width:28%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f3Detail">Confirmed used 3 · Possibly used 2 (Fix first)</div>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" class="funnel-btn" data-funnel-filter="not_used">
-                          <div class="stage-top">
-                            <span class="stage-name" data-i18n="demo.f4">4. Not Used / Pending Analysis</span>
-                            <span class="stage-count">13 <small class="muted">(72%)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-muted" style="width:72%"></div></div>
-                          <div class="stage-detail" data-i18n="demo.f4Detail">Not used 11 · Pending or undetermined 2</div>
-                        </button>
-                      </li>
-                    </ol>
-                  </div>
-
-                  <!-- Severity Bands -->
-                  <div class="flat-card">
-                    <div class="card-head">
-                      <h3 data-i18n="demo.sevTitle">Urgency &amp; CVSS Severity Bands</h3>
-                      <span class="muted mono" style="font-size:12px" data-i18n="demo.sevTotal">18 open alerts</span>
-                    </div>
-                    <button type="button" class="band-btn" style="border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-bottom:4px" data-funnel-filter="immediate">
-                      <div class="stage-top">
-                        <span class="row" style="gap:6px">
-                          <span class="tag tag-immediate" data-i18n="badge.immediate">Immediate</span>
-                          <small class="muted" data-i18n="demo.immHint">CVSS ≥ 9.0 or KEV</small>
-                        </span>
-                        <span class="stage-count">4 <small class="muted">(22%)</small></span>
-                      </div>
-                    </button>
-                    <ul class="band-list">
-                      <li>
-                        <button type="button" class="band-btn" data-funnel-filter="critical">
-                          <div class="stage-top">
-                            <span class="tag score-pill tier-critical" data-i18n="badge.critBand">Critical 9.0–10.0</span>
-                            <span class="stage-count">3 <small class="muted">(17%)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-critical" style="width:17%"></div></div>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" class="band-btn" data-funnel-filter="high">
-                          <div class="stage-top">
-                            <span class="tag score-pill tier-high" data-i18n="badge.highBand">High 7.0–8.9</span>
-                            <span class="stage-count">7 <small class="muted">(39%)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-high" style="width:39%"></div></div>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" class="band-btn" data-funnel-filter="medium">
-                          <div class="stage-top">
-                            <span class="tag score-pill tier-medium" data-i18n="badge.medBand">Medium 4.0–6.9</span>
-                            <span class="stage-count">6 <small class="muted">(33%)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-medium" style="width:33%"></div></div>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" class="band-btn" data-funnel-filter="low">
-                          <div class="stage-top">
-                            <span class="tag score-pill tier-low" data-i18n="badge.lowBand">Low 0.1–3.9</span>
-                            <span class="stage-count">2 <small class="muted">(11%)</small></span>
-                          </div>
-                          <div class="bar-track" aria-hidden="true"><div class="bar-fill bar-low" style="width:11%"></div></div>
-                        </button>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-
-                <!-- Priority Alerts Strip -->
-                <div class="flat-card">
-                  <div class="card-head">
-                    <h3 data-i18n="demo.priorityTitle">Priority Open Alerts</h3>
-                    <button type="button" class="btn btn-quiet btn-sm" id="resetOverviewFilter" data-i18n="demo.showAll">Show All Samples</button>
-                  </div>
-                  <ul class="alert-list" id="overviewAlertList"></ul>
-                </div>
-              </div>
-
-              <!-- PANEL 2: Two-Stage Impact Report -->
-              <div class="demo-canvas" id="panel-report" role="tabpanel" aria-labelledby="rail-report" hidden>
-                <div class="flat-card">
-                  <div class="report-head">
-                    <div>
-                      <div class="report-id mono">CVE-2026-21408 · payment-gateway</div>
-                      <div class="alert-tags">
-                        <span class="tag tag-immediate" data-i18n="badge.immediate">Immediate</span>
-                        <span class="tag tag-immediate">KEV</span>
-                        <span class="tag score-pill tier-critical">CVSS 9.8</span>
-                        <span class="tag tone-danger" data-i18n="badge.used94">Confirmed Used 94%</span>
-                      </div>
-                    </div>
-                    <div class="row" style="gap:6px">
-                      <button type="button" class="btn btn-outline btn-sm" data-export-kind="Markdown">Markdown</button>
-                      <button type="button" class="btn btn-outline btn-sm" data-export-kind="PDF">PDF</button>
-                      <button type="button" class="btn btn-quiet btn-sm" data-export-kind="OpenVEX">OpenVEX</button>
-                      <button type="button" class="btn btn-quiet btn-sm" data-export-kind="CycloneDX VEX">CycloneDX VEX</button>
-                    </div>
-                  </div>
-                  <div id="exportToast" class="demo-toast" role="status" hidden></div>
-
-                  <div class="demo-grid-2" style="margin-top:12px">
-                    <div>
-                      <h4 style="font-size:15px;margin-bottom:10px" data-i18n="demo.stage1Title">Stage 1: Version &amp; Deployment Impact (Deterministic)</h4>
-                      <dl class="kv-grid">
-                        <div>
-                          <dt data-i18n="demo.s1Comp">Affected Component</dt>
-                          <dd class="mono">github.com/acme/tls-parser@v1.4.2</dd>
-                        </div>
-                        <div>
-                          <dt data-i18n="demo.s1Range">Vulnerable Range</dt>
-                          <dd class="mono">&gt;= 1.2.0, &lt; 1.4.5</dd>
-                        </div>
-                        <div>
-                          <dt data-i18n="demo.s1Path">Dependency Path</dt>
-                          <dd class="mono">payment-gateway → auth-sdk → tls-parser</dd>
-                        </div>
-                        <div>
-                          <dt data-i18n="demo.s1Deploy">Production Snapshot</dt>
-                          <dd class="mono">prod-tw-1 · 3 pods · build #482</dd>
-                        </div>
-                      </dl>
-                    </div>
-
-                    <div>
-                      <h4 style="font-size:15px;margin-bottom:10px" data-i18n="demo.stage2Title">Stage 2: Vulnerable Surface &amp; Code-Usage Analysis</h4>
-                      <p class="muted" style="font-size:13px;margin-bottom:8px" data-i18n="demo.s2Surface">
-                        AI-extracted surface: ParseClientHello() triggers out-of-bounds read on malformed TLS extensions.
-                      </p>
-                      <div class="evidence-chain">
-                        <div class="evidence-step">
-                          <span class="tag tone-danger" data-i18n="demo.directCall">Direct Call</span>
-                          <code class="mono">internal/tls/handshake.go:142</code>
-                        </div>
-                        <div class="evidence-step">
-                          <span class="muted" data-i18n="demo.commitLabel">Analyzed Commit:</span>
-                          <button type="button" class="sha-chip" id="copyShaBtn" data-sha="9f4c2a1d8e3b7a05">
-                            <span>9f4c2a1d</span>
-                            <span data-i18n="demo.copy">Copy</span>
-                          </button>
-                        </div>
-                        <div class="evidence-step muted" style="font-size:12.5px" data-i18n="demo.chain">
-                          Evidence chain: auth-sdk v2.1.0 → tls-parser v1.4.2 → handshake.go:142 (ParseClientHello)
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- PANEL 3: Alerts & Triage List -->
-              <div class="demo-canvas" id="panel-alerts" role="tabpanel" aria-labelledby="rail-alerts" hidden>
-                <div class="flat-card">
-                  <div class="card-head">
-                    <h3 data-i18n="demo.alertsTitle">Alerts (sorted by code usage &amp; urgency)</h3>
-                    <span class="muted" style="font-size:12.5px" id="alertFilterCount"></span>
-                  </div>
-                  <div class="filter-bar" role="group" aria-label="Alert state filters">
-                    <button type="button" class="filter-pill" data-alert-filter="all" aria-pressed="true" data-i18n="filter.all">All (5)</button>
-                    <button type="button" class="filter-pill" data-alert-filter="immediate" aria-pressed="false" data-i18n="filter.immediate">Immediate</button>
-                    <button type="button" class="filter-pill" data-alert-filter="used" aria-pressed="false" data-i18n="filter.used">Confirmed / Possible</button>
-                    <button type="button" class="filter-pill" data-alert-filter="not_used" aria-pressed="false" data-i18n="filter.notUsed">Not Used</button>
-                  </div>
-                  <ul class="alert-list" id="triageAlertList"></ul>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div class="feature-tabs" role="tablist" aria-label="Interactive preview tabs" data-label="a11y.tabs">
+          <button type="button" role="tab" id="tab-overview" aria-controls="preview-panel" aria-selected="true" data-route="/" data-i18n="demo.tabOverview">Overview</button>
+          <button type="button" role="tab" id="tab-report" aria-controls="preview-panel" aria-selected="false" tabindex="-1" data-route="/alerts/1" data-i18n="demo.tabReport">Impact report</button>
+          <button type="button" role="tab" id="tab-alerts" aria-controls="preview-panel" aria-selected="false" tabindex="-1" data-route="/alerts" data-i18n="demo.tabAlerts">Alerts</button>
         </div>
+        <div id="preview-panel" role="tabpanel" aria-labelledby="tab-overview"></div>
       </div>
     </section>
 
-    <!-- 4. Project-Specific Sections (6 Core Modules, Two-Stage Workflow, Deployment Topologies) -->
     <section class="page-section section-tinted" id="modules" aria-labelledby="cap-title">
       <div class="container">
-        <div class="section-header">
-          <div>
-            <h2 class="section-title" id="cap-title" data-i18n="cap.title">Six workspaces built for the full vulnerability lifecycle</h2>
-            <p class="section-desc" data-i18n="cap.desc">Start monitoring threat feeds and CISA KEV on day one without an SBOM; connect CI/CD CycloneDX uploads to unlock two-stage impact analysis and retirement verification.</p>
+        <h2 class="section-title" id="cap-title" data-i18n="cap.title">Capabilities</h2>
+        <details id="workflow">
+          <summary data-i18n="wf.title">How Pointer checks a CVE</summary>
+          <ol>
+            <li data-i18n="wf.match">Pointer compares CycloneDX package versions with the affected range and links matches to deployed builds.</li>
+            <li data-i18n="wf.review">A code analysis agent checks call sites. Review a “no usage found” result manually. Missing source leaves usage undetermined.</li>
+          </ol>
+        </details>
+        <details id="topologies">
+          <summary data-i18n="deploy.title">Docker Compose files by deployment</summary>
+          <div class="topo-tabs" role="tablist" aria-label="Choose deployment topology" data-label="a11y.topology">
+            <button type="button" class="topo-tab" role="tab" aria-selected="true" data-topo="allinone" data-i18n="deploy.t1">Bundled database</button>
+            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="bundled-split" data-i18n="deploy.t2">Bundled + separate worker</button>
+            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="external" data-i18n="deploy.t3">External database</button>
+            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="external-split" data-i18n="deploy.t4">External + separate worker</button>
           </div>
-        </div>
 
-        <div class="module-grid">
-          <article class="module-card">
-            <div class="module-head">
-              <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s9-4 9-12V5l-9-3-9 3v5c0 8 9 12 9 12ZM8 12l3 3 5-6"/></svg>
-              <h3 data-i18n="cap.m1Title">Threat Intelligence</h3>
-            </div>
-            <p data-i18n="cap.m1Desc">Track security news, daily briefs, CVE records, CISA KEV exploits, and air-gapped intelligence bundles in one place.</p>
-            <ul class="module-list">
-              <li data-i18n="cap.m1Item1">Custom watchlists for zero-day tracking</li>
-              <li data-i18n="cap.m1Item2">Signed offline imports via pointer-cli</li>
-            </ul>
-          </article>
-
-          <article class="module-card">
-            <div class="module-head">
-              <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg>
-              <h3 data-i18n="cap.m2Title">Software Assets</h3>
-            </div>
-            <p data-i18n="cap.m2Desc">Organize CycloneDX 1.6 / 1.7 SBOMs by project and service, trace dependency trees, and inspect live deployments.</p>
-            <ul class="module-list">
-              <li data-i18n="cap.m2Item1">Scoped CI/CD tokens &amp; build comparisons</li>
-              <li data-i18n="cap.m2Item2">Live production build &amp; instance snapshots</li>
-            </ul>
-          </article>
-
-          <article class="module-card">
-            <div class="module-head">
-              <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20ZM12 10v4m0 3v.2"/></svg>
-              <h3 data-i18n="cap.m3Title">Alerts &amp; Triage</h3>
-            </div>
-            <p data-i18n="cap.m3Desc">Review CVSS urgency alongside code-usage verdicts, assign owners, manage risk exceptions, and verify fixes.</p>
-            <ul class="module-list">
-              <li data-i18n="cap.m3Item1">One-click Markdown &amp; PDF impact reports</li>
-              <li data-i18n="cap.m3Item2">OpenVEX &amp; CycloneDX VEX document export</li>
-            </ul>
-          </article>
-
-          <article class="module-card">
-            <div class="module-head">
-              <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
-              <h3 data-i18n="cap.m4Title">3-Layer Overview</h3>
-            </div>
-            <p data-i18n="cap.m4Desc">Adapts to security and developer roles with a risk reduction funnel, severity bands, priority alerts, and upgrade queues.</p>
-            <ul class="module-list">
-              <li data-i18n="cap.m4Item1">Compact single-line health indicator when nominal</li>
-              <li data-i18n="cap.m4Item2">Flags incomplete scans clearly—never hides risk</li>
-            </ul>
-          </article>
-
-          <article class="module-card">
-            <div class="module-head">
-              <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 21h4M12 2v1"/></svg>
-              <h3 data-i18n="cap.m5Title">Notifications</h3>
-            </div>
-            <p data-i18n="cap.m5Desc">Deliver immediate alerts and daily digests by team policy, with retry logs and post-restore delivery holds.</p>
-            <ul class="module-list">
-              <li data-i18n="cap.m5Item1">Independent personal &amp; team routing rules</li>
-              <li data-i18n="cap.m5Item2">Unread inbox counter with 99+ cap</li>
-            </ul>
-          </article>
-
-          <article class="module-card">
-            <div class="module-head">
-              <svg class="module-svg" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>
-              <h3 data-i18n="cap.m6Title">Governance &amp; Admin</h3>
-            </div>
-            <p data-i18n="cap.m6Desc">Enterprise OIDC SSO, admin MFA, 3-role PostgreSQL separation, data retention rules, and complete audit logs.</p>
-            <ul class="module-list">
-              <li data-i18n="cap.m6Item1">Controlled AI &amp; Corgi code-analysis agent setup</li>
-              <li data-i18n="cap.m6Item2">Native backup, restore, and immutable audit trail</li>
-            </ul>
-          </article>
-        </div>
+          <p id="topoSummary" class="mono" aria-live="polite">compose.yaml + postgres.yaml</p>
+        </details>
       </div>
     </section>
 
-    <section class="page-section" id="workflow" aria-labelledby="wf-title">
+    <!-- 5. Simple Deployment Check -->
+    <section class="page-section" id="quickstart" aria-labelledby="qs-title">
       <div class="container">
         <div class="section-header">
           <div>
-            <h2 class="section-title" id="wf-title" data-i18n="wf.title">Separate “package installed” from “vulnerable code called”</h2>
-            <p class="section-desc" data-i18n="wf.desc">Four auditable steps take every CVE from public disclosure to proven production remediation.</p>
-          </div>
-        </div>
-
-        <ol class="pipeline-grid" style="list-style:none;padding:0">
-          <li class="pipeline-step">
-            <span class="step-num">01</span>
-            <h3 data-i18n="wf.s1Title">Public Intel &amp; KEV Ingestion</h3>
-            <p data-i18n="wf.s1Desc">Continuously syncs or imports offline feeds with CVSS scores, severity tiers, and CISA KEV flags.</p>
-          </li>
-          <li class="pipeline-step">
-            <span class="step-num">02</span>
-            <h3 data-i18n="wf.s2Title">Stage 1: Deterministic Match</h3>
-            <p data-i18n="wf.s2Desc">Matches CycloneDX SBOM dependency paths against production snapshots with zero LLM guesswork.</p>
-          </li>
-          <li class="pipeline-step">
-            <span class="step-num">03</span>
-            <h3 data-i18n="wf.s3Title">Stage 2: Controlled Code Check</h3>
-            <p data-i18n="wf.s3Desc">Invokes Webhook or Corgi agents to verify vulnerable call sites with file lines, commit SHA, and evidence chains.</p>
-          </li>
-          <li class="pipeline-step">
-            <span class="step-num">04</span>
-            <h3 data-i18n="wf.s4Title">Review, VEX &amp; Retirement</h3>
-            <p data-i18n="wf.s4Desc">Marks not-used verdicts for human sign-off, exports VEX, and closes only after affected builds leave production.</p>
-          </li>
-        </ol>
-
-        <div class="deploy-panel" id="topologies">
-          <div class="topo-header">
-            <div>
-              <h3 data-i18n="deploy.title">On-Premises Deployment Topologies</h3>
-              <p class="muted" data-i18n="deploy.desc">Every topology enforces least-privilege PostgreSQL separation across migrator, runtime app, and read-only audit roles.</p>
-            </div>
-          </div>
-          <div class="topo-tabs" role="tablist" aria-label="Choose deployment topology">
-            <button type="button" class="topo-tab" role="tab" aria-selected="true" data-topo="allinone" data-i18n="deploy.t1">1. All-in-One</button>
-            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="external-db" data-i18n="deploy.t2">2. External PostgreSQL</button>
-            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="split" data-i18n="deploy.t3">3. Split Web / API</button>
-            <button type="button" class="topo-tab" role="tab" aria-selected="false" data-topo="airgapped" data-i18n="deploy.t4">4. Air-Gapped Offline</button>
-          </div>
-
-          <div class="topo-body">
-            <div class="topo-info">
-              <h4 id="topoHeading">All-in-One Deployment</h4>
-              <p class="muted" id="topoSummary">Ideal for quick evaluation or compact internal setups—starts PostgreSQL 17, Flyway migrations, Go API, and Vue 3 web UI together.</p>
-              <ul class="topo-points" id="topoPoints"></ul>
-            </div>
-
-            <div class="stack-grid" aria-label="Core technical stack">
-              <div class="stack-item">
-                <h4>Vue 3 + TypeScript</h4>
-                <p data-i18n="stack.web">Composition API, Pinia, native dialog controls, and 8-viewport automated UI verification.</p>
-              </div>
-              <div class="stack-item">
-                <h4>Go 1.27+ Server</h4>
-                <p data-i18n="stack.api">Single binary covering intel sync, matching engine, alert workflow, and pointer-cli offline bundler.</p>
-              </div>
-              <div class="stack-item">
-                <h4>PostgreSQL 17 + Flyway</h4>
-                <p data-i18n="stack.db">Versioned SQL migrations with 3-account role isolation and full audit retention.</p>
-              </div>
-              <div class="stack-item">
-                <h4>OpenAPI 3.1 Contract</h4>
-                <p data-i18n="stack.contract">contracts/openapi.yaml serves as the single HTTP contract across Go, Vue, and CI/CD.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. Simple Quick Start -->
-    <section class="page-section section-tinted" id="quickstart" aria-labelledby="qs-title">
-      <div class="container">
-        <div class="section-header">
-          <div>
-            <h2 class="section-title" id="qs-title" data-i18n="qs.title">Try it in your browser, or run locally in three commands</h2>
-            <p class="section-desc" data-i18n="qs.desc">Explore synthetic multi-role workflows instantly in the Live Demo, or launch the All-in-One Compose stack locally. See the repository guides for production TLS, OIDC, and air-gapped setup.</p>
+            <h2 class="section-title" id="qs-title" data-i18n="nav.quickstart">Deployment Check</h2>
+            <p class="section-desc" data-i18n="qs.desc">For bundled PostgreSQL, follow the deployment guide to export variables and prepare TLS certificates and storage before running the check.</p>
           </div>
         </div>
 
         <div class="qs-grid">
           <div class="code-box">
             <div class="code-head">
-              <span class="mono">shell · deploy/compose.yaml</span>
+              <span class="mono">shell · deploy/release.py</span>
               <button type="button" class="code-copy" id="copyQuickStartBtn" data-i18n="demo.copy">Copy</button>
             </div>
-            <pre role="region" aria-label="Quick start command" tabindex="0"><code id="qsCode">git clone https://github.com/kywk/pointer.git
-cd pointer/deploy &amp;&amp; cp .env.example .env
-docker compose -f compose.yaml -f postgres.yaml up -d</code></pre>
-            <div class="qs-actions">
-              <a class="btn btn-primary btn-sm" href="./demo/">
-                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-                <span data-i18n="qs.tryDemo">Open Synthetic Live Demo</span>
-              </a>
-              <a class="btn btn-outline btn-sm" href="https://github.com/kywk/pointer/blob/main/docs/guides/deployment-configuration.md" target="_blank" rel="noopener noreferrer" data-i18n="qs.readGuide">Read Full Deployment Guide</a>
-            </div>
+            <pre role="region" aria-label="Deployment check command" data-label="a11y.command" tabindex="0"><code id="qsCode">git clone https://github.com/kywk/pointer.git
+cd pointer
+python3 -B deploy/release.py check --project pointer --database bundled</code></pre>
           </div>
 
           <div class="docs-grid">
             <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">
-              <strong>DESIGN.md (v2.1.0)</strong>
-              <span data-i18n="docs.d1">DogStack sidebar &amp; homepage spec, semantic colors, and WCAG 2.2 AA checklist</span>
+              <strong>DESIGN.md</strong>
             </a>
-            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/deployment-configuration.md" target="_blank" rel="noopener noreferrer">
-              <strong data-i18n="docs.d2Title">Deployment Configuration Guide</strong>
-              <span data-i18n="docs.d2">Environment variables, 4 Docker Compose topologies, TLS, and PostgreSQL role isolation</span>
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/deployment-configuration.en.md" data-guide="deployment-configuration" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="docs.d2Title">Deployment guide</strong>
             </a>
             <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/requirements/v2-spec.md" target="_blank" rel="noopener noreferrer">
-              <strong data-i18n="docs.d3Title">v2 Specification (v2-spec)</strong>
-              <span data-i18n="docs.d3">Two-stage impact analysis, controlled code-usage agent, and VEX export acceptance criteria</span>
+              <strong data-i18n="docs.d3Title">v2 specification</strong>
             </a>
-            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/local-development.md" target="_blank" rel="noopener noreferrer">
-              <strong data-i18n="docs.d4Title">Local Development &amp; Verification</strong>
-              <span data-i18n="docs.d4">Frontend/backend tests, OpenAPI contract checks, and multi-viewport UI regression</span>
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/local-development.en.md" data-guide="local-development" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="docs.d4Title">Local development</strong>
             </a>
           </div>
         </div>
@@ -748,7 +241,6 @@ docker compose -f compose.yaml -f postgres.yaml up -d</code></pre>
         <img src="./assets/brand/mark.svg" alt="" width="28" height="28">
         <div>
           <strong>Pointer</strong>
-          <span class="muted" data-i18n="footer.copy"> — Frontline Security Intelligence Hub · DogStack UI v2.1.0</span>
         </div>
       </div>
       <div class="footer-links">
