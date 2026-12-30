@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
-import { createServer } from 'vite'
+import { load } from './vite.mjs'
 
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
-
-const { useSession, Refusal, newTotpKey } = await vite.ssrLoadModule('/src/session.ts')
+const { useSession, Refusal, newTotpKey } = await load('session.ts')
 
 test('newTotpKey generates a 32-character base32 secret without padding', () => {
   const key = newTotpKey()

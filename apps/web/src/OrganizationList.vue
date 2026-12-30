@@ -6,6 +6,7 @@ import { useTask } from './useTask'
 import { time } from './labels'
 import { kindNames, type Kind, type OrganizationItem } from './organization'
 import OrganizationEditor from './OrganizationEditor.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const { kind } = defineProps<{ kind: Kind }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -39,6 +40,7 @@ onMounted(search)
     <button class="quiet" :disabled="busy">搜尋</button>
   </form>
   <p v-if="error || failure" role="alert">{{ error || failure }}</p>
+  <SkeletonBlock v-if="busy && !page" :rows="2" />
   <p v-if="page && !page.total">沒有符合的{{ kindNames[kind] }}。</p>
   <template v-for="item in items" :key="item.id">
     <article class="record row spread">

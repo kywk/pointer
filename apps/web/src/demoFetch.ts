@@ -4,9 +4,11 @@ import type { Assessment, AssessmentDetail } from './assessment'
 import type { CodeUsageAssessment, SurfaceStatus } from './codeUsage'
 import type { Environment } from './deployment'
 import type { Impact, Project, Service, Software, SoftwareDetail } from './exposure'
+import type { AiSettings, DailyDigest, PublicDigest } from './digest'
 import type { Component, Sbom } from './inventory'
 import type { Delivery, Policy, Received, Settings } from './notification'
 import type { Article, Overview, Vulnerability, VulnerabilityDetail, Watchlist } from './reading'
+import type { Recovery, Retention } from './recovery'
 
 const STORAGE_KEY = 'pointer.demo.identity'
 
@@ -684,6 +686,33 @@ const ARTICLES: Article[] = [
   },
 ]
 
+const DIGEST: DailyDigest = {
+  id: 1,
+  day: daysAgo(0).slice(0, 10),
+  title: '每日公開情資摘要：TLS ClientHello 漏洞列為 KEV',
+  summary: 'CISA 今日新增 CVE-2026-21408 至 KEV 清單，影響 tls-parser v1.4.5 之前的版本。',
+  createdAt: hoursAgo(2),
+}
+
+const WATCHLISTS: Watchlist[] = [
+  { id: 1, name: 'Payments TLS & Auth Stack', team: TEAMS[0]!, severity: 'high', notify: true, version: 1, canManage: true, createdAt: daysAgo(10), createdBy: { id: 2, name: 'Claire Lin' }, terms: [{ kind: 'package', value: 'tls-parser' }] },
+]
+
+// The original documents behind the news and the first advisory.
+const DOCUMENTS = [
+  ...ARTICLES.map(a => ({
+    id: a.id, kind: 'article', externalId: a.url, title: a.title, excerpt: a.excerpt, body: a.excerpt, url: a.url,
+    publishedAt: a.publishedAt, modifiedAt: a.publishedAt, withdrawn: false, source: a.source,
+    score: null, key: a.vulnerabilities[0]?.key ?? null,
+  })),
+  {
+    id: 201, kind: 'vulnerability', externalId: 'CVE-2026-21408', title: 'CVE-2026-21408 Advisory',
+    excerpt: 'Out-of-bounds read while parsing ClientHello extensions.', body: 'Out-of-bounds read while parsing ClientHello extensions. Versions before 1.4.5 are affected.',
+    url: 'https://nvd.nist.gov/vuln/detail/CVE-2026-21408', publishedAt: daysAgo(4), modifiedAt: daysAgo(3), withdrawn: false,
+    source: { name: 'NVD', trust: 'A' }, score: 9.8, key: 'CVE-2026-21408',
+  },
+]
+
 const NOTIFICATIONS: Received[] = [
   {
     id: 901,
@@ -985,29 +1014,43 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse({ ...found, recipient: true, alerts: [], digest: null, news: null })
   }
 
-  if (path === 'digests') {
-    return jsonResponse(
-      pageOf([
-        {
-          id: 1,
-          day: daysAgo(0).slice(0, 10),
-          title: '每日公開情資摘要：TLS ClientHello 漏洞列為 KEV',
-          summary: 'CISA 今日新增 CVE-2026-21408 至 KEV 清單，影響 payment-gateway 使用的 acme/tls-parser v1.4.2。',
-          createdAt: hoursAgo(2),
-        },
-      ]),
-    )
-  }
+  if (path === 'digests') return jsonResponse(pageOf([DIGEST]))
 
   if (/^digests\/\d+$/.test(path)) {
+    const detail: PublicDigest = {
+      ...DIGEST,
+      threat: 'exploitation',
+      technologies: [],
+      points: [{ title: 'TLS ClientHello 越界讀取', text: '建議優先盤點對外服務，並升級至 tls-parser v1.4.5。', sources: [1] }],
+      generator: { mode: 'corgi', name: 'demo-analyst' },
+      sources: ARTICLES.slice(0, 1).map(a => ({
+        number: 1, documentId: a.id, kind: 'article', title: a.title, url: a.url, source: a.source.name,
+        trust: a.source.trust, publishedAt: a.publishedAt, withdrawn: false, cited: true,
+      })),
+    }
+    return jsonResponse(detail)
+  }
+
+  if (path === 'documents') {
+    const q = (params.get('q') ?? '').toLowerCase()
+    const kind = params.get('kind')
+    return jsonResponse(pageOf(DOCUMENTS
+      .filter(d => (!kind || d.kind === kind) && (d.title + d.excerpt).toLowerCase().includes(q))
+      .map(d => ({ ...d, vulnerabilities: d.key ? [d.key] : [] }))))
+  }
+
+  if (/^documents\/\d+$/.test(path)) {
+    const found = DOCUMENTS.find(d => d.id === Number(path.split('/')[1])) ?? DOCUMENTS[0]!
     return jsonResponse({
-      id: 1,
-      day: daysAgo(0).slice(0, 10),
-      title: '每日公開情資摘要：TLS ClientHello 漏洞列為 KEV',
-      summary: 'CISA 今日新增 CVE-2026-21408 至 KEV 清單，影響 payment-gateway 使用的 acme/tls-parser v1.4.2。',
-      createdAt: hoursAgo(2),
-      topics: [],
-      sources: [],
+      ...found,
+      origins: [],
+      vulnerabilities: found.key ? [{ id: 1, key: found.key, aliases: [] }] : [],
+      affected: found.kind === 'vulnerability'
+        ? [{ package: 'github.com/acme/tls-parser', release: '', otherwise: 'unaffected', conditional: false, spans: [{ from: '1.2.0', before: '1.4.5', status: 'affected' }] }]
+        : [],
+      revisions: [{ id: found.id, digest: 'd3m0' + '0'.repeat(60), modifiedAt: found.modifiedAt, fetchedAt: hoursAgo(4), withdrawn: false, current: true, scores: [] }],
+      related: DOCUMENTS.filter(d => d.key === found.key && d.id !== found.id)
+        .map(d => ({ id: d.id, title: d.title, kind: d.kind, source: d.source.name, trust: d.source.trust, sameOrigin: false })),
     })
   }
 
@@ -1513,12 +1556,8 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   }
 
   if (path === 'articles') return jsonResponse(pageOf(ARTICLES))
-  if (path === 'watchlists') {
-    const w: Watchlist[] = [
-      { id: 1, name: 'Payments TLS & Auth Stack', team: TEAMS[0]!, severity: 'high', notify: true, version: 1, canManage: true, createdAt: daysAgo(10), createdBy: { id: 2, name: 'Claire Lin' }, terms: [{ kind: 'package', value: 'tls-parser' }] },
-    ]
-    return jsonResponse(pageOf(w))
-  }
+  if (path === 'watchlists') return jsonResponse(pageOf(WATCHLISTS))
+  if (/^watchlists\/\d+$/.test(path)) return jsonResponse(WATCHLISTS[0])
   if (path === 'sources') {
     const sources = [
       { id: 1, name: 'NVD Feed', kind: 'nvd', enabled: true, lastSuccess: hoursAgo(1), failures: 0, overdue: false },
@@ -1536,7 +1575,13 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   if (path === 'teams' || path === 'teams/options') return jsonResponse(pageOf(TEAMS))
   if (path === 'admin/accounts') return jsonResponse(pageOf(Object.values(DEMO_ACCOUNTS)))
   if (path === 'admin/credentials') return jsonResponse(pageOf([]))
-  if (path === 'admin/ai') return jsonResponse({ version: 1, enabled: true, provider: 'corgi', model: 'demo-analyst', endpoint: 'https://corgi.example.internal', credentialId: null })
+  if (path === 'admin/ai') {
+    const settings: AiSettings = {
+      version: 1, mode: 'corgi', endpoint: 'https://corgi.example.internal', model: '', project: 'pointer', agent: 'demo-analyst', credentialId: null, dailyLimit: 200,
+      usage: { started: 12, done: 12, waiting: 0, failed: 0, lastDone: hoursAgo(2), lastError: null }, test: null,
+    }
+    return jsonResponse(settings)
+  }
   if (path === 'admin/code-analysis') return jsonResponse({ version: 1, mode: 'corgi', endpoint: 'https://corgi.example.internal', project: 'pointer', agent: 'code-usage-v2', credentialId: null, callbackCredentialId: null, timeoutSeconds: 120 })
   if (path === 'notification-settings') {
     const settings: Settings = { version: 1, mail: null, slackCredentialId: null, timeZone: 'Asia/Taipei', dailyAt: '09:00', weeklyAt: '09:00', weeklyDay: 1, nextDaily: daysFromNow(1), nextWeekly: daysFromNow(3), reminders: [] }
@@ -1550,10 +1595,26 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     const deliveries: Delivery[] = [{ id: 1, version: 1, notificationId: 901, kind: 'alert', vulnerability: 'CVE-2026-21408', channel: 'slack', target: '#sec-payments', state: 'sent', attempts: 1, nextAt: null, error: null, receipt: 'ok', createdAt: hoursAgo(4), finishedAt: hoursAgo(4) }]
     return jsonResponse(pageOf(deliveries))
   }
-  if (path === 'recovery') return jsonResponse({ lastBackupAt: hoursAgo(12), overdue: false, heldDeliveries: 0, restoredAt: null })
-  if (path === 'retention') return jsonResponse({ version: 1, auditDays: 365, deliveryDays: 90, digestDays: 180 })
-  if (path === 'audit') return jsonResponse(pageOf([]))
-  if (path === 'intelligence' || path === 'intelligence/imports' || path === 'intelligence/signers') return jsonResponse(pageOf([]))
+  if (path === 'recovery') {
+    const recovery: Recovery = {
+      backup: { id: 1, file: 'pointer-demo.dump', state: 'succeeded', startedAt: hoursAgo(12), finishedAt: hoursAgo(12), size: 48_000_000, digest: null },
+      overdue: false, held: 0, recovery: null,
+    }
+    return jsonResponse(recovery)
+  }
+  if (path === 'admin/retention') {
+    const retention: Retention = {
+      version: 1, inventories: 90, articles: 30, digests: 180, alerts: 365, audit: 365, notifications: 90, runs: 30, nextRun: daysFromNow(1), sources: [], last: null,
+    }
+    return jsonResponse(retention)
+  }
+  if (path === 'admin/audit') {
+    return jsonResponse(pageOf([
+      { id: 2, actor: 'claire.sec', action: 'alert.acknowledge', target: '1', result: 'success', at: hoursAgo(3) },
+      { id: 1, actor: 'alex.admin', action: 'session.create', target: '1', result: 'success', at: hoursAgo(5) },
+    ]))
+  }
+  if (path === 'intelligence/imports' || path === 'intelligence/signers') return jsonResponse(pageOf([]))
   if (path === 'trust-reviews') return jsonResponse(pageOf([]))
 
   return jsonResponse({ items: [], nextCursor: null, total: 0 })

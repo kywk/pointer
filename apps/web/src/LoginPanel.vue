@@ -84,7 +84,7 @@ function login() {
 <template>
   <div class="login">
     <div class="poster">
-      <img src="/brand/login-art.png" alt="" width="670" height="430" fetchpriority="high" decoding="async" />
+      <img src="/brand/login-art.webp" alt="" width="670" height="430" fetchpriority="high" decoding="async" />
       <strong>{{ t('app.name') }}</strong>
       <span>{{ t('app.tagline') }}</span>
     </div>
@@ -95,7 +95,7 @@ function login() {
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-else-if="session.notice" role="status">{{ session.notice }}</p>
-      <form v-if="options" @submit.prevent="login">
+      <form v-if="options || !error" @submit.prevent="login">
         <template v-if="challenge">
           <label>{{ t('login.totpCode') }}<input ref="verification" v-model="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required /></label>
         </template>
@@ -109,9 +109,9 @@ function login() {
           <label>{{ t('login.username') }}<span class="field"><UiIcon name="user" /><input v-model.trim="name" autocomplete="username" required /></span></label>
           <label>{{ t('login.password') }}<span class="field"><UiIcon name="lock" /><input v-model="password" type="password" autocomplete="current-password" required /></span></label>
         </template>
-        <button :disabled="busy">{{ challenge ? t('login.verify') : t('login.submit') }}</button>
+        <button :disabled="busy || !options">{{ challenge ? t('login.verify') : t('login.submit') }}</button>
         <button v-if="challenge" type="button" class="quiet" @click="run(prepare)">{{ t('login.backToLogin') }}</button>
-        <a v-else-if="options.oidc" class="quiet" href="/api/v1/oidc/start"><UiIcon name="office" />{{ t('login.oidc') }}</a>
+        <a v-else-if="options?.oidc" class="quiet" href="/api/v1/oidc/start"><UiIcon name="office" />{{ t('login.oidc') }}</a>
       </form>
       <button v-else-if="!busy" @click="run(prepare)">{{ t('login.reconnect') }}</button>
     </div>

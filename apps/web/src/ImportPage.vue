@@ -6,6 +6,7 @@ import { usePaged } from './usePaged'
 import { runStates, time } from './labels'
 import { refusalOf, type BundleImport } from './bundle'
 import SignerList from './SignerList.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const session = useSession()
 const { run, busy, error } = useTask()
@@ -87,7 +88,8 @@ function send() {
   <p v-if="notice" role="status">{{ notice }}</p>
   <section aria-labelledby="current">
     <h2 id="current">目前資料</h2>
-    <p v-if="!loading && !current">尚未匯入離線情資包。無法連線到公開來源時，請在連網主機以 <code>pointer-cli</code> 製作資料包，再從這裡匯入。</p>
+    <SkeletonBlock v-if="!page && !error && !failure" :rows="2" />
+    <p v-else-if="page && !current">尚未匯入離線情資包。無法連線到公開來源時，請在連網主機以 <code>pointer-cli</code> 製作資料包，再從這裡匯入。</p>
     <dl v-if="current?.bundle" class="grid">
       <div><dt>資料版本</dt><dd>{{ current.bundle.version }}</dd></div>
       <div><dt>匯入時間</dt><dd>{{ time(current.appliedAt) }}</dd></div>
@@ -106,6 +108,7 @@ function send() {
   </section>
   <section aria-labelledby="history">
     <h2 id="history">匯入紀錄</h2>
+    <SkeletonBlock v-if="!page && !error && !failure" :rows="2" />
     <p v-if="page && !items.length">尚無匯入紀錄。</p>
     <article v-for="i in items" :key="i.id" class="record">
       <div class="row spread">
@@ -119,7 +122,7 @@ function send() {
         <button v-if="i.bundle" type="button" class="quiet" :aria-expanded="opened === i.id" @click="opened = opened === i.id ? undefined : i.id">來源明細</button>
       </div>
       <p v-if="i.state === 'failed'">{{ refusalOf(i) }}</p>
-      <div v-if="opened === i.id && i.bundle" class="scroll"><table>
+      <div v-if="opened === i.id && i.bundle" class="scroll" tabindex="0" role="region" aria-label="資料包來源"><table>
         <thead><tr><th scope="col">來源</th><th scope="col">文件</th><th scope="col">涵蓋至</th><th scope="col">連網主機讀取時間</th></tr></thead>
         <tbody><tr v-for="s in i.bundle.sources" :key="s.url"><td>{{ s.name }}</td><td>{{ s.documents }}</td><td>{{ time(s.coveredTo) }}</td><td>{{ time(s.collectedAt) }}</td></tr></tbody>
       </table></div>

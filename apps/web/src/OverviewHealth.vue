@@ -36,9 +36,7 @@ const sourceSummary = computed(() => {
       <p class="health-summary">
         <span class="status-pill ok">系統健康</span>
         <span>{{ sourceSummary }}</span>
-        <span>·</span>
         <span>軟體清冊完成比對（{{ inventory.services }} 個服務）</span>
-        <span>·</span>
         <span>分析代理：{{ agentLabels[health.agentMode] }}</span>
       </p>
       <div class="row health-links">
@@ -99,7 +97,7 @@ const sourceSummary = computed(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
+  gap: 4px 16px;
   margin: 0;
 }
 

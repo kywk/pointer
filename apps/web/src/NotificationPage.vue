@@ -7,11 +7,12 @@ import { usePaged } from './usePaged'
 import { time } from './labels'
 import { noticeKinds, titleOf, type Received } from './notification'
 import PopupPermission from './PopupPermission.vue'
+import ListStatus from './ListStatus.vue'
 
 const session = useSession()
 const inbox = useInbox()
 const { run, busy: marking, error: failure } = useTask()
-const { page, items, busy, error, load, more } = usePaged<Received>('notifications')
+const { page, items, busy, load, more, status } = usePaged<Received>('notifications')
 const unread = shallowRef(false)
 const show = () => load({ unread: unread.value ? '1' : '' })
 onMounted(show)
@@ -25,8 +26,8 @@ function readAll() {
 </script>
 
 <template>
-  <div class="row spread"><h1>通知中心</h1></div>
-  <p v-if="error || failure" role="alert">{{ error || failure }}</p>
+  <h1>通知中心</h1>
+  <p v-if="failure" role="alert">{{ failure }}</p>
   <PopupPermission />
   <section>
     <div class="row spread">
@@ -34,6 +35,7 @@ function readAll() {
       <button v-if="inbox.unread && items.length" type="button" class="quiet" :disabled="marking" @click="readAll">全部標為已讀</button>
     </div>
     <p class="muted">已讀只影響你的清單。告警仍需有人接手。</p>
+    <ListStatus v-bind="status" unit="則通知" />
     <p v-if="page && !page.total">{{ unread ? '沒有未讀通知。' : '還沒有通知。' }}</p>
     <article v-for="n in items" :key="n.id" class="record">
       <RouterLink :to="'/notifications/' + n.id" :class="{ unread: !n.readAt }">{{ titleOf(n) }}</RouterLink>

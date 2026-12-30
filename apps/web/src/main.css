@@ -28,6 +28,7 @@
   overflow-wrap: anywhere;
 }
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
 body, h1, h2 { margin: 0; }
 h1 { text-wrap: balance; font-size: 24px; letter-spacing: .02em; }
 h2 { font-size: 18px; }
@@ -35,19 +36,21 @@ a { color: var(--accent); text-underline-offset: 2px; }
 ::selection { background: var(--color-brand-subtle); color: var(--color-text-primary); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .row > *, form > * { min-width: 0; max-width: 100%; }
-main { width: min(100% - 2 * var(--gutter), var(--content)); margin: 24px auto; }
+main { flex: 1 0 auto; width: min(100% - 2 * var(--gutter), var(--content)); margin: 24px auto; }
 main.guest { width: 100%; margin: 0; min-height: 100svh; background: var(--color-surface); }
 .guest footer { padding: 16px; margin: 0; }
-footer { text-align: center; margin: 2rem 0; }
+footer { text-align: center; margin: 8px 0 32px; }
 section { background: var(--color-surface); border: 1px solid var(--rule); border-radius: var(--radius-md); margin: 16px 0; padding: var(--gutter); overflow-x: auto; }
+section > :last-child { margin-bottom: 0; }
 form { display: grid; gap: 1.1rem; max-width: 47rem; }
 label { display: block; font-size: 1rem; font-weight: 550; }
 input, select, textarea, button, .quiet { font: inherit; padding: 6px 12px; border-radius: var(--radius-sm); }
-input, select, textarea { border: 1px solid #8491a2; color: inherit; background: var(--color-surface); max-width: 100%; min-width: 0; }
+input, select, textarea { font-weight: 400; border: 1px solid #8491a2; color: inherit; background: var(--color-surface); max-width: 100%; min-width: 0; }
 label input:not([type=checkbox]), label select, label textarea { display: block; width: 100%; margin-top: 6px; }
 input[type=checkbox] { accent-color: var(--accent); }
 button, .quiet { min-height: 36px; cursor: pointer; color: white; background: var(--accent); border: 0; font-weight: 550; text-decoration: none; }
 button:hover { background: var(--color-brand-hover); }
+:is(button, .quiet):active:not(:disabled) { filter: brightness(.94); }
 .quiet:hover { background: #efdede; }
 button:disabled { cursor: wait; opacity: .65; }
 .quiet { background: var(--color-brand-subtle); color: var(--color-brand-hover); }
@@ -78,11 +81,17 @@ code { font-size: .9em; }
 input:not([type=checkbox], [type=radio]), select, textarea { min-height: 40px; }
 input:is([type=checkbox], [type=radio]) { width: 16px; height: 16px; vertical-align: middle; }
 button, .quiet { transition: background-color 180ms; }
-.record { padding: 12px 6px; margin-inline: -6px; border-radius: var(--radius-sm); transition: background-color 140ms ease; }
+.record { padding: 12px 6px; margin-inline: -6px; transition: background-color 140ms ease; }
 .record:hover { background: #f8fafc; }
 .record > a { text-decoration: none; font-size: 15px; }
 .record > a:hover { text-decoration: underline; }
 .record .tags, h1 + .tags { margin-top: 6px; }
+/* Links beside other things keep a target of at least 24px. */
+:is(.row, .tags) > a:not(.quiet), .record > a { min-height: 24px; }
+:is(.row, .tags) > a:not(.quiet) { display: inline-flex; align-items: center; }
+.export { display: grid; gap: 8px; min-width: 0; }
+.export .row { gap: 8px; }
+.export [role=alert] { margin: 0; }
 tbody tr:hover { background: var(--color-background); }
 dialog { width: min(95%, 36rem); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: var(--gutter); }
 dialog::backdrop { background: #09162966; }

@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { load } from './vite.mjs'
 
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
-
-const { severityTier, isImmediate } = await vite.ssrLoadModule('/src/severity.ts')
-const { severities, severityOf } = await vite.ssrLoadModule('/src/reading.ts')
-const { reasonText } = await vite.ssrLoadModule('/src/assessment.ts')
-const { blockerText } = await vite.ssrLoadModule('/src/alert.ts')
-const { versionVerdicts } = await vite.ssrLoadModule('/src/exposure.ts')
-const { titleOf } = await vite.ssrLoadModule('/src/notification.ts')
-const SeverityBadge = (await vite.ssrLoadModule('/src/SeverityBadge.vue')).default
+const { severityTier, isImmediate } = await load('severity.ts')
+const { severities, severityOf } = await load('reading.ts')
+const { reasonText } = await load('assessment.ts')
+const { blockerText } = await load('alert.ts')
+const { versionVerdicts } = await load('exposure.ts')
+const { titleOf } = await load('notification.ts')
+const SeverityBadge = (await load('SeverityBadge.vue')).default
 
 test('severityTier maps CVSS scores to unified 4 tiers and unscored', () => {
   assert.deepEqual(severityTier(0.1), { key: 'low', label: '輕', text: 'CVSS 0.1 · 輕' })

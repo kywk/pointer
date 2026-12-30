@@ -1,21 +1,16 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { watch } from 'vue'
+import { useRoute } from 'vue-router'
 import ListStatus from './ListStatus.vue'
+import { useFilters } from './useFilters'
 import { usePaged } from './usePaged'
 import type { Software } from './exposure'
 import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
-const router = useRouter()
 const { page, items, busy, load, more, status } = usePaged<Software>('components')
-const query = shallowRef(String(route.query.q ?? ''))
-const risk = shallowRef(route.query.risk === '1')
-function search() {
-  router.replace({ query: { q: query.value || undefined, risk: risk.value ? '1' : undefined } })
-  load({ q: query.value, risk: risk.value ? '1' : undefined })
-}
-onMounted(() => load({ q: query.value, risk: risk.value ? '1' : undefined }))
+const { form, apply: search } = useFilters(['q', 'risk'])
+watch(() => route.query, () => load({ ...form }), { immediate: true })
 </script>
 
 <template>
@@ -23,8 +18,8 @@ onMounted(() => load({ q: query.value, risk: risk.value ? '1' : undefined }))
   <section>
     <p class="muted">彙整你可查看的服務在各建置有效清冊中的元件，包含已不再部署的建置。</p>
     <search><form class="row filters" @submit.prevent="search">
-      <label>元件名稱或套件座標<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
-      <label class="check"><input v-model="risk" type="checkbox" /> 只看有漏洞的元件</label>
+      <label>元件名稱或套件座標<input v-model.trim="form.q" type="search" autocorrect="off" spellcheck="false" /></label>
+      <label class="check"><input v-model="form.risk" type="checkbox" true-value="1" false-value="" /> 只看有漏洞的元件</label>
       <button :disabled="busy">篩選</button>
     </form></search>
     <ListStatus v-bind="status" unit="個元件" />

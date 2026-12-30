@@ -5,6 +5,7 @@ import { useSession } from './session'
 import { useTask } from './useTask'
 import type { Credential } from './digest'
 import type { ReachabilitySettings } from './codeUsage'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const session = useSession()
 const { run, busy, error } = useTask()
@@ -67,6 +68,7 @@ function save() {
 <template>
   <h1>程式碼分析代理</h1>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!saved"><SkeletonBlock :rows="6" /></section>
   <SuccessNotice v-model="notice" />
   <section v-if="saved">
     <form aria-label="受控分析代理設定" @submit.prevent="save">

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 import type { Admin } from './navigation'
+import { filenameFromDisposition, saveFile } from './download'
 import { locale } from './i18n'
 
 export type Membership = { teamId: number; role: string }
@@ -65,25 +66,6 @@ export const useSession = defineStore('session', () => {
     return request<Page<T>>(path, 'GET', undefined, { signal })
   }
 
-  function filenameFromDisposition(header: string | null, fallback: string) {
-    if (!header) return fallback
-    const utf8 = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;\r\n]+)/i.exec(header)
-    let raw = ''
-    if (utf8?.[1]) {
-      try {
-        raw = decodeURIComponent(utf8[1].trim().replace(/^["']|["']$/g, ''))
-      } catch {
-        raw = utf8[1].trim()
-      }
-    } else {
-      const quoted = /filename\s*=\s*"([^"\r\n]+)"/i.exec(header)
-      const plain = quoted ?? /filename\s*=\s*([^;\r\n]+)/i.exec(header)
-      raw = plain?.[1]?.trim().replace(/^["']|["']$/g, '') ?? ''
-    }
-    const clean = raw.split(/[/\\]/).pop()?.trim() ?? ''
-    return clean || fallback
-  }
-
   async function download(path: string, fallbackFilename: string): Promise<string> {
     const res = await fetch('/api/v1/' + path, {
       method: 'GET',
@@ -103,19 +85,7 @@ export const useSession = defineStore('session', () => {
       throw Error('暫時無法匯出報告。')
     }
     const filename = filenameFromDisposition(res.headers.get('content-disposition'), fallbackFilename)
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.style.display = 'none'
-    document.body.appendChild(link)
-    try {
-      link.click()
-    } finally {
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    }
+    saveFile(await res.blob(), filename)
     return filename
   }
 

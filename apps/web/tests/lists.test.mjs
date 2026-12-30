@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
-import { createServer } from 'vite'
 import { effectScope } from 'vue'
+import { load } from './vite.mjs'
 
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
-const { usePaged } = await vite.ssrLoadModule('/src/usePaged.ts')
-const { useSession } = await vite.ssrLoadModule('/src/session.ts')
-const { time, day } = await vite.ssrLoadModule('/src/labels.ts')
+const { usePaged } = await load('usePaged.ts')
+const { useSession } = await load('session.ts')
+const { time, day } = await load('labels.ts')
 
 function setup(t) {
   setActivePinia(createPinia())

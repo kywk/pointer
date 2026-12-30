@@ -20,6 +20,7 @@ const { project, service, page } = defineProps<{ project?: Named; service?: Name
 .trail { margin-bottom: .6rem; font-size: .92rem; }
 ol { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .55rem; margin: 0; padding: 0; list-style: none; }
 li { overflow-wrap: anywhere; }
+a { display: inline-block; min-height: 24px; line-height: 24px; }
 li + li::before { content: "/" / ""; margin-right: .55rem; color: #526780; }
 [aria-current] { color: inherit; font-weight: 600; text-decoration: none; }
 </style>

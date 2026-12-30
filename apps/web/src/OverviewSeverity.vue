@@ -86,9 +86,8 @@ const rows = computed(() => [
 }
 
 .immediate-row {
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-  margin-bottom: 4px;
+  border-block: 1px solid var(--rule);
+  border-radius: 0;
 }
 
 .band-label {

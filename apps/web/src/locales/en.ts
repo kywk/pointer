@@ -3,6 +3,8 @@ import type { LocaleKey } from './zh-TW'
 export const en: Record<LocaleKey, string> = {
   'app.name': 'Pointer',
   'app.tagline': 'Threat Intelligence & Software Assets',
+  'app.loading': 'Loading…',
+  'app.pageMissing': 'This page could not be loaded. Check your connection and reload.',
   'app.skipToContent': 'Skip to main content',
   'app.noAdminPermission': 'Administrator permission required.',
   'app.backToOverview': 'Back to Overview',

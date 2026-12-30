@@ -13,6 +13,7 @@ import CodeUsageBadge from './CodeUsageBadge.vue'
 import CodeUsagePanel from './CodeUsagePanel.vue'
 import DependencyPaths from './DependencyPaths.vue'
 import SeverityBadge from './SeverityBadge.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +36,7 @@ async function reviewed() {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!item"><SkeletonBlock :rows="8" /></section>
   <article v-if="item">
     <h1>{{ item.vulnerability?.key ?? '資料缺口' }} · {{ item.component?.name ?? categories[item.category] }}</h1>
     <div class="row tags">

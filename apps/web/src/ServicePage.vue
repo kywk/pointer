@@ -8,9 +8,10 @@ import OrganizationList from './OrganizationList.vue'
 import RiskSummary from './RiskSummary.vue'
 import ServiceEditor from './ServiceEditor.vue'
 import ServiceLines from './ServiceLines.vue'
+import ListStatus from './ListStatus.vue'
 
 const session = useSession()
-const { page, items, busy, error, load, more } = usePaged<Service>('services')
+const { page, items, busy, load, more, status } = usePaged<Service>('services')
 const projects = usePaged<Project>('projects', 10)
 const { run, error: referenceError } = useTask()
 const references = shallowRef<(Named & { url: string })[]>([])
@@ -44,15 +45,15 @@ onMounted(() => {
     <h1>專案與服務</h1>
     <button v-if="session.owners.length" @click="adding = true; editing = undefined">新增專案或服務</button>
   </div>
-  <p v-if="error || projects.error.value || referenceError" role="alert">{{ error || projects.error.value || referenceError }}</p>
+  <p v-if="projects.error.value || referenceError" role="alert">{{ projects.error.value || referenceError }}</p>
   <ServiceEditor v-if="editing || adding" :key="editing?.id" :service="editing" @saved="saved" @close="close" />
   <section>
     <h2>服務</h2>
     <form class="row search" @submit.prevent="search">
       <input v-model.trim="query" type="search" aria-label="搜尋服務" placeholder="輸入服務名稱" />
       <button :disabled="busy">搜尋</button>
-      <span v-if="page" class="muted" role="status">共 {{ page.total }} 個服務</span>
     </form>
+    <ListStatus v-bind="status" unit="個服務" />
     <p v-if="page && !page.total">{{ applied ? '找不到符合的服務。' : '尚無獲授權的服務。' }}</p>
     <ServiceLines :services="items">
       <template #actions="{ service }"><button v-if="service.canManage" class="quiet" :aria-label="service.name + ' 的協作授權'" @click="editing = service; adding = false">協作授權</button></template>
@@ -76,7 +77,7 @@ onMounted(() => {
       </template>
     </details>
   </section>
-  <aside class="row"><span class="muted">公開資料來源</span>
+  <aside class="row" aria-label="公開資料來源"><span class="muted">公開資料來源</span>
     <a v-for="link in references" :key="link.id" :href="link.url" target="_blank" rel="noreferrer">{{ link.name }} ↗</a>
   </aside>
 </template>

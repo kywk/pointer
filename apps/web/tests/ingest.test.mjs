@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
-import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { load } from './vite.mjs'
 
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
-
-const { ingestSources, sourceProviders } = await vite.ssrLoadModule('/src/inventory.ts')
-const SbomUpload = (await vite.ssrLoadModule('/src/SbomUpload.vue')).default
-const ServiceIngestTokens = (await vite.ssrLoadModule('/src/ServiceIngestTokens.vue')).default
+const { ingestSources, sourceProviders } = await load('inventory.ts')
+const SbomUpload = (await load('SbomUpload.vue')).default
+const ServiceIngestTokens = (await load('ServiceIngestTokens.vue')).default
 
 test('inventory.ts exports ingestSources and sourceProviders in zh-TW', () => {
   assert.deepEqual(ingestSources, {

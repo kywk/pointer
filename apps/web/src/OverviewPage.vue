@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useInbox } from './inbox'
 import { messageOf } from './useTask'
+import { recall, remember } from './recall'
 import { unassessed } from './exposure'
 import type { Overview } from './reading'
 import AlertLines from './AlertLines.vue'
@@ -20,18 +21,27 @@ import SkeletonBlock from './SkeletonBlock.vue'
 
 const session = useSession()
 const inbox = useInbox()
-const home = shallowRef<Overview>()
+const home = shallowRef(recall<Overview>(session.user, 'overview'))
 const error = shallowRef('')
 async function load() {
   try {
     home.value = await session.api('overview')
+    remember(session.user, 'overview', home.value)
     error.value = ''
   } catch (e) { error.value = messageOf(e) }
 }
-onMounted(load)
-// The page often stays open during the day.
-const timer = setInterval(() => { if (document.visibilityState === 'visible') load() }, 60000)
-onUnmounted(() => clearInterval(timer))
+// The page often stays open during the day. Coming back to it shows the
+// current state without waiting for the next round.
+const update = () => { if (document.visibilityState === 'visible') load() }
+const timer = setInterval(update, 60000)
+onMounted(() => {
+  load()
+  document.addEventListener('visibilitychange', update)
+})
+onUnmounted(() => {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', update)
+})
 </script>
 
 <template>
@@ -120,7 +130,6 @@ onUnmounted(() => clearInterval(timer))
 @media (min-width: 960px) {
   .layer-1 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
   }
 }
 

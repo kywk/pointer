@@ -6,6 +6,7 @@ import { useTask } from './useTask'
 import { time } from './labels'
 import { audiences, type Settings } from './notification'
 import DeliveryTest from './DeliveryTest.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 type Credential = Named & { kind: string; revokedAt: string | null }
 const session = useSession()
@@ -51,6 +52,7 @@ function save() {
 <template>
   <div class="row spread"><h1>通知設定</h1><RouterLink to="/deliveries">派送紀錄</RouterLink></div>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!saved"><SkeletonBlock :rows="6" /></section>
   <SuccessNotice v-model="notice" />
   <section v-if="saved">
     <form aria-label="通知設定" @submit.prevent="save">

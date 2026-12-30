@@ -10,6 +10,7 @@ import AlertLines from './AlertLines.vue'
 import ArticleLines from './ArticleLines.vue'
 import DigestView from './DigestView.vue'
 import VulnerabilityLines from './VulnerabilityLines.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const route = useRoute()
 const session = useSession()
@@ -32,6 +33,7 @@ watch(() => route.params.id, () => {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!item"><SkeletonBlock :rows="6" /></section>
   <article v-if="item" :key="item.id">
     <h1>{{ titleOf(item) }}</h1>
     <div class="row tags">

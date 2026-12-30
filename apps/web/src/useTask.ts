@@ -1,7 +1,14 @@
 import { shallowRef } from 'vue'
 
-export const messageOf = (e: unknown) =>
-  e instanceof Error && !(e instanceof TypeError) ? e.message : '無法連線，請稍後再試。'
+// Only messages written for people are shown. What the browser reports about a
+// request, in its own language, becomes one of ours.
+export function messageOf(e: unknown) {
+  if (e instanceof DOMException && e.name === 'TimeoutError') return '等候回應逾時，請稍後再試。'
+  if (!(e instanceof Error) || e instanceof TypeError || e instanceof SyntaxError || e instanceof DOMException) {
+    return '無法連線，請稍後再試。'
+  }
+  return e.message
+}
 
 export function useTask() {
   const busy = shallowRef(false)

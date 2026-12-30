@@ -1,11 +1,13 @@
 import { computed, onScopeDispose, shallowRef } from 'vue'
+import { recall, remember } from './recall'
 import { useSession, type Page } from './session'
 import { messageOf } from './useTask'
 
 export type Filters = Record<string, string | number | undefined>
 
 // One filtered list. Later pages keep the filters that produced the first one,
-// and a newer search replaces an older one that is still loading.
+// and a newer search replaces an older one that is still loading. A list that
+// was open before shows its former rows until the current ones arrive.
 export function usePaged<T>(path: string, limit = 20) {
   const session = useSession()
   const page = shallowRef<Page<T>>()
@@ -13,6 +15,7 @@ export function usePaged<T>(path: string, limit = 20) {
   const error = shallowRef('')
   const items = computed(() => page.value?.items ?? [])
   const defaults = { limit: String(limit) }
+  const key = () => path + '?' + applied
   let applied = new URLSearchParams(defaults).toString()
   let failedCursor: string | undefined
   let pending: AbortController | undefined
@@ -22,18 +25,22 @@ export function usePaged<T>(path: string, limit = 20) {
     pending?.abort()
   })
 
-  async function fetchPage(cursor?: string) {
+  async function fetchPage(cursor?: string, rows = limit) {
     if (disposed) return
     pending?.abort()
     pending = new AbortController()
     const { signal } = pending
     const params = new URLSearchParams(applied)
     if (cursor) params.set('cursor', cursor)
+    else if (rows > limit) params.set('limit', String(rows))
     busy.value = true
     error.value = ''
     try {
       const next = await session.getPage<T>(path + '?' + params, signal)
-      if (!signal.aborted) page.value = cursor ? { ...next, items: [...items.value, ...next.items] } : next
+      if (!signal.aborted) {
+        page.value = cursor ? { ...next, items: [...items.value, ...next.items] } : next
+        remember(session.user, key(), page.value)
+      }
     } catch (e) {
       if (!signal.aborted) {
         failedCursor = cursor
@@ -54,7 +61,10 @@ export function usePaged<T>(path: string, limit = 20) {
       if (query !== applied) page.value = undefined
       applied = query
     }
-    return fetchPage()
+    if (page.value) return fetchPage()
+    page.value = recall(session.user, key())
+    // As many rows as before, up to what the server allows in one page.
+    return fetchPage(undefined, Math.min(items.value.length, 100))
   }
   async function more() {
     if (!busy.value && page.value?.nextCursor) await fetchPage(page.value.nextCursor)

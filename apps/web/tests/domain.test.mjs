@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { load } from './vite.mjs'
 
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
-
-const { messageOf, useTask } = await vite.ssrLoadModule('/src/useTask.ts')
-const { spanText } = await vite.ssrLoadModule('/src/spans.ts')
-const { refusalOf } = await vite.ssrLoadModule('/src/bundle.ts')
-const { conflictText, stateText, gapText: deployGapText, kindText } = await vite.ssrLoadModule('/src/deployment.ts')
-const { providerReason, dayName } = await vite.ssrLoadModule('/src/digest.ts')
-const { removedText } = await vite.ssrLoadModule('/src/recovery.ts')
-const { ticksFor } = await vite.ssrLoadModule('/src/chart.ts')
-const { kindNames } = await vite.ssrLoadModule('/src/organization.ts')
-const { gapText: inventoryGapText } = await vite.ssrLoadModule('/src/inventory.ts')
-const { actionText, blockerText } = await vite.ssrLoadModule('/src/alert.ts')
-const { reasonText } = await vite.ssrLoadModule('/src/assessment.ts')
-const { confirmAction, registerConfirmHost, settleConfirm, activeConfirm } = await vite.ssrLoadModule('/src/confirm.ts')
+const { messageOf, useTask } = await load('useTask.ts')
+const { spanText } = await load('spans.ts')
+const { refusalOf } = await load('bundle.ts')
+const { conflictText, stateText, gapText: deployGapText, kindText } = await load('deployment.ts')
+const { providerReason, dayName } = await load('digest.ts')
+const { removedText } = await load('recovery.ts')
+const { ticksFor } = await load('chart.ts')
+const { kindNames } = await load('organization.ts')
+const { gapText: inventoryGapText } = await load('inventory.ts')
+const { actionText, blockerText } = await load('alert.ts')
+const { reasonText } = await load('assessment.ts')
+const { confirmAction, registerConfirmHost, settleConfirm, activeConfirm } = await load('confirm.ts')
 
 test('confirmAction resolves via mounted dialog host and cleans up on unmount', async () => {
   registerConfirmHost(true)

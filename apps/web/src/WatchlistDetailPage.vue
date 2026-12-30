@@ -8,6 +8,7 @@ import { severities, termText, type Article, type Vulnerability, type Watchlist 
 import ArticleLines from './ArticleLines.vue'
 import VulnerabilityLines from './VulnerabilityLines.vue'
 import WatchlistEditor from './WatchlistEditor.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,6 +38,7 @@ function remove() {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!list"><SkeletonBlock :rows="6" /></section>
   <template v-if="list">
     <div class="row spread"><h1>{{ list.name }}</h1>
       <div v-if="list.canManage && !editing" class="row"><button type="button" class="quiet" @click="editing = true">修改</button>

@@ -9,6 +9,7 @@ import OrganizationEditor from './OrganizationEditor.vue'
 import RiskSummary from './RiskSummary.vue'
 import ServiceLines from './ServiceLines.vue'
 import ServiceTrail from './ServiceTrail.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const id = Number(useRoute().params.id)
 const router = useRouter()
@@ -32,6 +33,7 @@ function saved(renamed: boolean) {
 
 <template>
   <p v-if="error || listError" role="alert">{{ error || listError }}</p>
+  <section v-else-if="!project"><SkeletonBlock :rows="6" /></section>
   <template v-if="project">
     <ServiceTrail :project="project" />
     <div class="row spread"><h1>{{ project.name }}</h1>

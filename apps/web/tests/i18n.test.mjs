@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
-import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { load } from './vite.mjs'
 
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
-
-const { zhTW } = await vite.ssrLoadModule('/src/locales/zh-TW.ts')
-const { en } = await vite.ssrLoadModule('/src/locales/en.ts')
-const { locale, setLocale, toggleLocale, t, normalizeLocale, LOCALE_STORAGE_KEY } = await vite.ssrLoadModule('/src/i18n.ts')
-const { severityTier } = await vite.ssrLoadModule('/src/severity.ts')
-const { time, day } = await vite.ssrLoadModule('/src/labels.ts')
-const { useSession } = await vite.ssrLoadModule('/src/session.ts')
-const LocaleSwitch = (await vite.ssrLoadModule('/src/LocaleSwitch.vue')).default
+const { zhTW } = await load('locales/zh-TW.ts')
+const { en } = await load('locales/en.ts')
+const { locale, setLocale, toggleLocale, t, normalizeLocale, LOCALE_STORAGE_KEY } = await load('i18n.ts')
+const { severityTier } = await load('severity.ts')
+const { time, day } = await load('labels.ts')
+const { useSession } = await load('session.ts')
+const LocaleSwitch = (await load('LocaleSwitch.vue')).default
 
 test('en and zh-TW catalogs have identical key sets and non-empty strings', () => {
   const zhKeys = Object.keys(zhTW).sort()

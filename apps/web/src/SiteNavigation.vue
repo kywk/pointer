@@ -218,7 +218,7 @@ onUnmounted(() => {
       @click="onBackdropClick"
       @keydown="onRailKeydown"
     >
-      <aside class="rail">
+      <aside class="rail" aria-label="Pointer">
         <div class="rail-brand">
           <RouterLink class="brand" to="/" aria-label="Pointer" :title="compact ? 'Pointer' : undefined" @click="onAccountLink">
             <img src="/brand/mark.svg" alt="" width="38" height="38" />

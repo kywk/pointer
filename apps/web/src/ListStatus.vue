@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Page } from './session'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 defineProps<{ page?: Page<unknown>; busy: boolean; error: string; unit: string }>()
 defineEmits<{ retry: [] }>()
@@ -19,4 +20,5 @@ defineEmits<{ retry: [] }>()
     <span>{{ error }}</span>
     <button type="button" class="quiet" @click="$emit('retry')">重試查詢</button>
   </div>
+  <SkeletonBlock v-if="busy && !page" :rows="6" aria-hidden="true" />
 </template>

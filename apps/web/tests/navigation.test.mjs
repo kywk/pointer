@@ -1,26 +1,18 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { createServer } from 'vite'
-
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
+import { test } from 'node:test'
+import { load } from './vite.mjs'
 
 const {
-  SIDEBAR_PREFERENCE_KEY,
   sections,
   visibleSections,
   isPageActive,
-} = await vite.ssrLoadModule('/src/navigation.ts')
+} = await load('navigation.ts')
 
 const admitsFor = roles => admin => {
   if (!admin) return true
   if (roles.includes('system_admin')) return true
   return admin === 'any' && roles.includes('security_admin')
 }
-
-test('SIDEBAR_PREFERENCE_KEY uses pointer.sidebar', () => {
-  assert.equal(SIDEBAR_PREFERENCE_KEY, 'pointer.sidebar')
-})
 
 test('visibleSections filters sections and pages by role without mutating source sections', () => {
   const adminPageCount = sections.find(s => s.id === 'administration').pages.length

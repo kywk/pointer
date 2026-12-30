@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useSession } from './session'
 import ListStatus from './ListStatus.vue'
+import { useFilters } from './useFilters'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { categories } from './inventory'
@@ -13,44 +14,16 @@ import CodeUsageBadge from './CodeUsageBadge.vue'
 import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
-const router = useRouter()
 const session = useSession()
 const { page, items, busy, load, more, status } = usePaged<Assessment>('assessments')
-const read = (name: string) => String(route.query[name] ?? '')
-const query = shallowRef('')
-const verdict = shallowRef('')
-const urgency = shallowRef('')
-const codeUsage = shallowRef('')
+const { form, read, apply: search, filtered } = useFilters(['q', 'verdict', 'urgency', 'codeUsage'])
 const selected = shallowRef<number[]>([])
 // Disputes about one vulnerability often repeat across services.
 const reviewing = computed(() => session.security && route.query.verdict === 'suspected')
-// The address holds the filters, so that a view can be shared and revisited.
 watch(() => route.query, () => {
-  query.value = read('q')
-  verdict.value = read('verdict')
-  urgency.value = read('urgency')
-  codeUsage.value = read('codeUsage')
   selected.value = []
-  load({
-    q: query.value,
-    verdict: verdict.value,
-    urgency: urgency.value,
-    codeUsage: codeUsage.value,
-    reason: read('reason'),
-    service: read('service'),
-    sbom: read('sbom'),
-  })
+  load({ ...form, reason: read('reason'), service: read('service'), sbom: read('sbom') })
 }, { immediate: true })
-function search() {
-  const filters = {
-    ...route.query,
-    q: query.value,
-    verdict: verdict.value,
-    urgency: urgency.value,
-    codeUsage: codeUsage.value,
-  }
-  router.push({ query: Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) })
-}
 </script>
 
 <template>
@@ -58,19 +31,19 @@ function search() {
   <section>
     <search>
       <form class="row filters" @submit.prevent="search">
-        <label>漏洞編號或元件名稱<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
-        <label>判定<select v-model="verdict"><option value="">全部</option>
+        <label>漏洞編號或元件名稱<input v-model.trim="form.q" type="search" autocorrect="off" spellcheck="false" /></label>
+        <label>判定<select v-model="form.verdict"><option value="">全部</option>
           <option v-for="(name, value) in verdicts" :key="value" :value="value">{{ name }}</option></select></label>
-        <label>處理時機<select v-model="urgency"><option value="">全部</option>
+        <label>處理時機<select v-model="form.urgency"><option value="">全部</option>
           <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
-        <label>程式碼使用<select v-model="codeUsage"><option value="">全部</option>
+        <label>程式碼使用<select v-model="form.codeUsage"><option value="">全部</option>
           <option v-for="opt in codeUsageFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
         <button :disabled="busy">篩選</button>
       </form>
     </search>
     <p v-if="route.query.service || route.query.sbom" class="muted">只顯示指定的{{ route.query.sbom ? '清冊' : '服務' }}。<RouterLink to="/assessments">查看全部</RouterLink></p>
     <ListStatus v-bind="status" unit="筆判定">
-      <RouterLink v-if="route.query.q || route.query.verdict || route.query.urgency || route.query.codeUsage || route.query.reason" :to="{ query: { service: route.query.service, sbom: route.query.sbom } }">清除條件</RouterLink>
+      <RouterLink v-if="filtered || route.query.reason" :to="{ query: { service: route.query.service, sbom: route.query.sbom } }">清除條件</RouterLink>
     </ListStatus>
     <p v-if="page && !page.total">目前沒有符合的判定。尚未匯入清冊的服務，風險尚未評估。</p>
     <p v-if="reviewing && page?.total" class="muted">勾選相同情況的判定，可一次覆核。先以漏洞編號篩選較容易核對。</p>

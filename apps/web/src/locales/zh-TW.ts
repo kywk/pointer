@@ -1,6 +1,8 @@
 export const zhTW = {
   'app.name': 'Pointer',
   'app.tagline': '資安情報與軟體資產',
+  'app.loading': '載入中…',
+  'app.pageMissing': '頁面載入失敗。請確認網路連線後重新整理。',
   'app.skipToContent': '跳到主內容',
   'app.noAdminPermission': '無管理權限。',
   'app.backToOverview': '回到總覽',

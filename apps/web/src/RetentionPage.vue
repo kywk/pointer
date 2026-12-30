@@ -7,6 +7,7 @@ import { confirmAction } from './confirm'
 import { runStates, time } from './labels'
 import { keptReasons, limits, removedText, type Limits, type Retention } from './recovery'
 import HoldList from './HoldList.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const session = useSession()
 const { run, busy, error } = useTask()
@@ -55,6 +56,7 @@ async function clean() {
 <template>
   <h1>資料保存</h1>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!current"><SkeletonBlock :rows="6" /></section>
   <p v-if="progress" role="status">{{ progress }}</p>
   <SuccessNotice v-model="notice" />
   <section v-if="current" aria-labelledby="limits">

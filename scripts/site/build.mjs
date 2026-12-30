@@ -47,7 +47,7 @@ writeFileSync(homepage, html.replace(/(href|src)="(\.\/[^"?]+\.(?:css|js))"/g, (
 
 const outBrandDir = resolve(outDir, 'assets/brand')
 mkdirSync(outBrandDir, { recursive: true })
-for (const file of ['favicon.svg', 'mark.svg', 'login-art.png']) {
+for (const file of ['favicon.svg', 'mark.svg', 'login-art.webp']) {
   cpSync(resolve(brandSrcDir, file), resolve(outBrandDir, file))
 }
 
@@ -67,11 +67,11 @@ const requiredFiles = [
   'app.js',
   'assets/brand/favicon.svg',
   'assets/brand/mark.svg',
-  'assets/brand/login-art.png',
+  'assets/brand/login-art.webp',
   'demo/index.html',
   'demo/brand/favicon.svg',
   'demo/brand/mark.svg',
-  'demo/brand/login-art.png',
+  'demo/brand/login-art.webp',
 ]
 for (const rel of requiredFiles) {
   const target = resolve(outDir, rel)

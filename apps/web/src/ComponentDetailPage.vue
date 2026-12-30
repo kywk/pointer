@@ -8,6 +8,7 @@ import { vulnerabilityPath } from './reading'
 import type { SoftwareDetail } from './exposure'
 import ComponentOccurrences from './ComponentOccurrences.vue'
 import SeverityBadge from './SeverityBadge.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const id = Number(useRoute().params.id)
 const session = useSession()
@@ -19,6 +20,7 @@ const version = (v: string) => v || '缺少版本'
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!item"><SkeletonBlock :rows="8" /></section>
   <template v-if="item">
     <h1>{{ item.name }}</h1>
     <div class="row tags"><span>{{ item.package ?? '缺少套件座標，無法與公告自動比對' }}</span><span>{{ item.services }} 個服務</span><span>{{ item.versions }} 種版本</span></div>

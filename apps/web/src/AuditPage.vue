@@ -27,7 +27,7 @@ function outcome(result: string) {
   <p v-if="error" role="alert">{{ error }}</p>
   <section v-if="busy && !page"><SkeletonBlock :rows="6" /></section>
   <section v-else-if="page">
-    <div class="scroll">
+    <div class="scroll" tabindex="0" role="region" aria-label="稽核紀錄">
       <table>
         <thead>
           <tr><th>時間</th><th>操作者</th><th>操作</th><th>目標編號</th><th>結果</th></tr>

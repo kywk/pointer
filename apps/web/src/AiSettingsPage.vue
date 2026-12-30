@@ -6,6 +6,7 @@ import { useTask } from './useTask'
 import { time } from './labels'
 import { providerReason, providers, type AiSettings, type Credential, type Provider } from './digest'
 import AiTest from './AiTest.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const session = useSession()
 const { run, busy, error } = useTask()
@@ -36,6 +37,7 @@ function save() {
 <template>
   <h1>AI 助理</h1>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!saved"><SkeletonBlock :rows="6" /></section>
   <SuccessNotice v-model="notice" />
   <section v-if="saved">
     <form aria-label="AI 供應端" @submit.prevent="save">

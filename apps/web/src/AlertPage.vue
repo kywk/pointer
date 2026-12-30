@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import ListStatus from './ListStatus.vue'
+import { useFilters } from './useFilters'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { urgencies } from './assessment'
@@ -11,17 +12,10 @@ import CodeUsageBadge from './CodeUsageBadge.vue'
 import SeverityBadge from './SeverityBadge.vue'
 
 const route = useRoute()
-const router = useRouter()
 const { page, items, busy, load, more, status } = usePaged<AlertItem>('alerts')
-const read = (name: string) => String(route.query[name] ?? '')
-const query = shallowRef('')
-const state = shallowRef('')
-const urgency = shallowRef('')
-const kind = shallowRef('')
-const severity = shallowRef('')
-const codeUsage = shallowRef('')
-const mine = shallowRef(false)
-const pending = shallowRef(false)
+// Without a condition, only unfinished alerts show.
+const { form, read, apply: search } = useFilters(
+  ['q', 'state', 'urgency', 'kind', 'severity', 'codeUsage', 'mine', 'pending'], { state: 'active' })
 
 const severityOptions = [
   { value: 'critical', label: '嚴重（9.0–10.0）' },
@@ -31,47 +25,14 @@ const severityOptions = [
   { value: 'unscored', label: 'CVSS 未評分' },
 ]
 
-// The address holds the filters. Without one, only unfinished alerts show.
 watch(() => route.query, () => {
-  query.value = read('q')
-  state.value = read('state') || 'active'
-  urgency.value = read('urgency')
-  kind.value = read('kind')
-  severity.value = read('severity')
-  codeUsage.value = read('codeUsage')
-  mine.value = !!read('mine')
-  pending.value = !!read('pending')
-  load({
-    q: query.value,
-    state: state.value === 'all' ? '' : state.value,
-    urgency: urgency.value,
-    kind: kind.value,
-    severity: severity.value,
-    codeUsage: codeUsage.value,
-    mine: read('mine'),
-    pending: read('pending'),
-    service: read('service'),
-  })
+  load({ ...form, state: form.state === 'all' ? '' : form.state, service: read('service') })
 }, { immediate: true })
 // "All states" alone hides nothing.
 const filtered = computed(() =>
   ['q', 'urgency', 'kind', 'severity', 'codeUsage', 'mine', 'pending', 'service'].some(read)
   || !['', 'all'].includes(read('state')),
 )
-function search() {
-  const filters = {
-    ...route.query,
-    q: query.value,
-    state: state.value === 'active' ? '' : state.value,
-    urgency: urgency.value,
-    kind: kind.value,
-    severity: severity.value,
-    codeUsage: codeUsage.value,
-    mine: mine.value ? '1' : '',
-    pending: pending.value ? '1' : '',
-  }
-  router.push({ query: Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) })
-}
 </script>
 
 <template>
@@ -79,19 +40,19 @@ function search() {
   <section>
     <search>
       <form class="row filters" @submit.prevent="search">
-        <label class="full">漏洞編號<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
-        <label class="full">處理狀態<select v-model="state" @change="search"><option value="active">未結案</option><option value="all">全部</option>
+        <label class="full">漏洞編號<input v-model.trim="form.q" type="search" autocorrect="off" spellcheck="false" /></label>
+        <label class="full">處理狀態<select v-model="form.state" @change="search"><option value="active">未結案</option><option value="all">全部</option>
           <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option></select></label>
-        <label>處理時機<select v-model="urgency" @change="search"><option value="">全部</option>
+        <label>處理時機<select v-model="form.urgency" @change="search"><option value="">全部</option>
           <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
-        <label>類型<select v-model="kind" @change="search"><option value="">全部</option>
+        <label>類型<select v-model="form.kind" @change="search"><option value="">全部</option>
           <option v-for="(name, value) in kinds" :key="value" :value="value">{{ name }}</option></select></label>
-        <label>嚴重度<select v-model="severity" @change="search"><option value="">全部</option>
+        <label>嚴重度<select v-model="form.severity" @change="search"><option value="">全部</option>
           <option v-for="opt in severityOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
-        <label>程式碼使用<select v-model="codeUsage" @change="search"><option value="">全部</option>
+        <label>程式碼使用<select v-model="form.codeUsage" @change="search"><option value="">全部</option>
           <option v-for="opt in codeUsageFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
-        <label class="check"><input v-model="mine" type="checkbox" @change="search" /> 由我負責</label>
-        <label class="check"><input v-model="pending" type="checkbox" @change="search" /> 等待核准</label>
+        <label class="check"><input v-model="form.mine" type="checkbox" true-value="1" false-value="" @change="search" /> 由我負責</label>
+        <label class="check"><input v-model="form.pending" type="checkbox" true-value="1" false-value="" @change="search" /> 等待核准</label>
         <button :disabled="busy">篩選</button>
       </form>
     </search>

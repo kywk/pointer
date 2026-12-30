@@ -1,25 +1,22 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
-import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { renderToString } from 'vue/server-renderer'
+import { load } from './vite.mjs'
 
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
-
-const { useSession, Refusal } = await vite.ssrLoadModule('/src/session.ts')
-const CodeUsagePanel = (await vite.ssrLoadModule('/src/CodeUsagePanel.vue')).default
-const VulnerableSurfaceSection = (await vite.ssrLoadModule('/src/VulnerableSurfaceSection.vue')).default
-const ReportExportButtons = (await vite.ssrLoadModule('/src/ReportExportButtons.vue')).default
-const VexExportButtons = (await vite.ssrLoadModule('/src/VexExportButtons.vue')).default
-const ServiceImpact = (await vite.ssrLoadModule('/src/ServiceImpact.vue')).default
-const AlertVersions = (await vite.ssrLoadModule('/src/AlertVersions.vue')).default
-const VulnerabilityDetailPage = (await vite.ssrLoadModule('/src/VulnerabilityDetailPage.vue')).default
-const AlertDetailPage = (await vite.ssrLoadModule('/src/AlertDetailPage.vue')).default
-const AssessmentDetailPage = (await vite.ssrLoadModule('/src/AssessmentDetailPage.vue')).default
-const ServiceDetailPage = (await vite.ssrLoadModule('/src/ServiceDetailPage.vue')).default
+const { useSession, Refusal } = await load('session.ts')
+const CodeUsagePanel = (await load('CodeUsagePanel.vue')).default
+const VulnerableSurfaceSection = (await load('VulnerableSurfaceSection.vue')).default
+const ReportExportButtons = (await load('ReportExportButtons.vue')).default
+const VexExportButtons = (await load('VexExportButtons.vue')).default
+const ServiceImpact = (await load('ServiceImpact.vue')).default
+const AlertVersions = (await load('AlertVersions.vue')).default
+const VulnerabilityDetailPage = (await load('VulnerabilityDetailPage.vue')).default
+const AlertDetailPage = (await load('AlertDetailPage.vue')).default
+const AssessmentDetailPage = (await load('AssessmentDetailPage.vue')).default
+const ServiceDetailPage = (await load('ServiceDetailPage.vue')).default
 
 const at = '2026-12-28T04:30:00Z'
 

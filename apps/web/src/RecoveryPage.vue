@@ -6,6 +6,7 @@ import { usePaged } from './usePaged'
 import { time } from './labels'
 import { backupStates, type BackupRun, type HeldDelivery, type Recovery } from './recovery'
 import HeldDeliveryItem from './HeldDeliveryItem.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const session = useSession()
 const { run, error } = useTask()
@@ -26,12 +27,13 @@ const size = (bytes: number | null) => bytes === null ? '' : bytes < 1048576 ? M
 <template>
   <h1>備份與復原</h1>
   <p v-if="error || backups.error.value || held.error.value" role="alert">{{ error || backups.error.value || held.error.value }}</p>
+  <section v-else-if="!status"><SkeletonBlock :rows="5" /></section>
   <section v-if="status" aria-labelledby="backup">
     <h2 id="backup">資料庫備份</h2>
     <p v-if="status.overdue" role="alert">超過 26 小時沒有成功的備份。請查看 <code>backup</code> 服務的日誌與備份目錄的可用空間。</p>
     <p v-if="status.backup">最近一次成功備份的資料時間為 {{ time(status.backup.startedAt) }}，檔案 {{ status.backup.file }}（{{ size(status.backup.size) }}）。</p>
     <small>備份不含主金鑰。請在密鑰管理工具另行保管，遺失後無法解開整合憑證與登入驗證設定。</small>
-    <div v-if="backups.items.value.length" class="scroll"><table>
+    <div v-if="backups.items.value.length" class="scroll" tabindex="0" role="region" aria-label="備份紀錄"><table>
       <thead><tr><th scope="col">開始時間</th><th scope="col">結果</th><th scope="col">檔案</th><th scope="col">大小</th></tr></thead>
       <tbody><tr v-for="b in backups.items.value" :key="b.id"><td>{{ time(b.startedAt) }}</td>
         <td><span class="tag" :class="{ alarm: b.state === 'failed' }">{{ backupStates[b.state] }}</span></td><td>{{ b.file }}</td><td>{{ size(b.size) }}</td></tr></tbody>

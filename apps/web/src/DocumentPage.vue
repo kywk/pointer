@@ -8,6 +8,7 @@ import { spanText, type Span } from './spans'
 import { vulnerabilityPath } from './reading'
 import { severityTier } from './severity'
 import AiDigest from './AiDigest.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 type Score = { base: number; cvss: string; vector: string; origin: string; package: string | null }
 type Detail = {
@@ -32,6 +33,7 @@ watch(() => route.params.id, id => run(async () => {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!item"><SkeletonBlock :rows="8" /></section>
   <article v-if="item">
     <h1>{{ item.title }}</h1>
     <div class="row tags">

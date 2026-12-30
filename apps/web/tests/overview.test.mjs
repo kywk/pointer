@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { test } from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
-import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { renderToString } from 'vue/server-renderer'
-
-const vite = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, watch: null, hmr: false } })
-after(() => vite.close())
+import { load } from './vite.mjs'
 
 const {
   codeUsageFilterOptions,
@@ -16,21 +13,21 @@ const {
   codeUsageLabel,
   codeUsageTone,
   failureReasonText,
-} = await vite.ssrLoadModule('/src/codeUsage.ts')
-const { actionText } = await vite.ssrLoadModule('/src/alert.ts')
-const { visibleSections } = await vite.ssrLoadModule('/src/navigation.ts')
+} = await load('codeUsage.ts')
+const { actionText } = await load('alert.ts')
+const { visibleSections } = await load('navigation.ts')
 
-const CodeUsageBadge = (await vite.ssrLoadModule('/src/CodeUsageBadge.vue')).default
-const OverviewHealth = (await vite.ssrLoadModule('/src/OverviewHealth.vue')).default
-const OverviewSources = (await vite.ssrLoadModule('/src/OverviewSources.vue')).default
-const OverviewFunnel = (await vite.ssrLoadModule('/src/OverviewFunnel.vue')).default
-const OverviewSeverity = (await vite.ssrLoadModule('/src/OverviewSeverity.vue')).default
-const AlertLines = (await vite.ssrLoadModule('/src/AlertLines.vue')).default
-const AlertPage = (await vite.ssrLoadModule('/src/AlertPage.vue')).default
-const VulnerabilityPage = (await vite.ssrLoadModule('/src/VulnerabilityPage.vue')).default
-const AssessmentPage = (await vite.ssrLoadModule('/src/AssessmentPage.vue')).default
-const AiSettingsPage = (await vite.ssrLoadModule('/src/AiSettingsPage.vue')).default
-const IntegrationPage = (await vite.ssrLoadModule('/src/IntegrationPage.vue')).default
+const CodeUsageBadge = (await load('CodeUsageBadge.vue')).default
+const OverviewHealth = (await load('OverviewHealth.vue')).default
+const OverviewSources = (await load('OverviewSources.vue')).default
+const OverviewFunnel = (await load('OverviewFunnel.vue')).default
+const OverviewSeverity = (await load('OverviewSeverity.vue')).default
+const AlertLines = (await load('AlertLines.vue')).default
+const AlertPage = (await load('AlertPage.vue')).default
+const VulnerabilityPage = (await load('VulnerabilityPage.vue')).default
+const AssessmentPage = (await load('AssessmentPage.vue')).default
+const AiSettingsPage = (await load('AiSettingsPage.vue')).default
+const IntegrationPage = (await load('IntegrationPage.vue')).default
 
 async function renderWithRouter(component, props = {}, initialUrl = '/') {
   const pinia = createPinia()

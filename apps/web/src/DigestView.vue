@@ -21,7 +21,7 @@ const { digest, weekly } = defineProps<{ digest: Digest; weekly: boolean }>()
   </section>
   <section v-if="weekly">
     <h2>近八週趨勢</h2>
-    <div class="scroll"><table>
+    <div class="scroll" tabindex="0" role="region" aria-label="近八週趨勢"><table>
       <thead><tr><th>期間</th><th>新增</th><th>結案</th><th>期末未結案</th></tr></thead>
       <tbody><tr v-for="w in digest.trend" :key="w.from"><td>{{ day(w.from) }} 至 {{ day(w.to) }}</td><td>{{ w.opened }}</td><td>{{ w.closed }}</td><td>{{ w.unfinished }}</td></tr></tbody>
     </table></div>

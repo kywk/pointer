@@ -6,6 +6,7 @@ import { useTask } from './useTask'
 import { confirmAction } from './confirm'
 import AccountEditor from './AccountEditor.vue'
 import OrganizationList from './OrganizationList.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 export type RecordAccount = Account & {
   version: number; email: string | null; enabled: boolean; locked: boolean; oidc: boolean; totpEnrolled: boolean
@@ -15,6 +16,7 @@ const { run, busy, error } = useTask()
 const teams = shallowRef<Named[]>([])
 const accounts = shallowRef<RecordAccount[]>([])
 const team = shallowRef('')
+const created = shallowRef(0)
 const editing = shallowRef<RecordAccount | null>()
 const notice = shallowRef('')
 
@@ -32,6 +34,7 @@ function createTeam() {
   run(async () => {
     await session.api('teams', 'POST', { name: team.value })
     team.value = ''
+    created.value++
     await load()
   })
 }
@@ -65,14 +68,15 @@ function reset(account: RecordAccount) {
       <input v-model.trim="team" required aria-label="團隊名稱" placeholder="團隊名稱" />
       <button :disabled="busy">新增團隊</button>
     </form>
-    <OrganizationList :key="teams.length" kind="teams" @changed="run(load)" />
+    <OrganizationList :key="created" kind="teams" @changed="run(load)" />
   </section>
   <AccountEditor v-if="editing !== undefined" :key="editing?.id" :account="editing" :teams="teams"
     @close="editing = undefined" @saved="run(load)" @reset="editing && reset(editing)" />
   <section>
     <div class="row spread"><h2>帳號清單</h2><button @click="editing = null">新增帳號</button></div>
     <SuccessNotice v-model="notice" />
-    <div class="scroll">
+    <SkeletonBlock v-if="busy && !accounts.length" :rows="6" />
+    <div v-else class="scroll" tabindex="0" role="region" aria-label="帳號">
       <table>
         <thead>
           <tr><th>帳號</th><th>登入</th><th>角色</th><th>操作</th></tr>

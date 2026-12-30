@@ -18,6 +18,7 @@ import ServiceTrail from './ServiceTrail.vue'
 import ServiceTrend from './ServiceTrend.vue'
 import SeverityBadge from './SeverityBadge.vue'
 import VexExportButtons from './VexExportButtons.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
@@ -30,9 +31,12 @@ const facts = shallowRef<{ environments: Environment[]; sboms: Page<Sbom>; alert
 const show = () => run(async () => {
   const serviceId = id.value
   const path = 'services/' + serviceId
-  service.value = await session.api(path)
-  const [deployed, sboms, alerts] = await Promise.all([session.api<{ items: Environment[] }>(path + '/deployments'),
+  const details = Promise.all([session.api<{ items: Environment[] }>(path + '/deployments'),
     session.api<Page<Sbom>>(path + '/sboms?limit=20'), session.api<Page<AlertItem>>('alerts?state=active&limit=5&service=' + serviceId)])
+  // Without access to the service, its own answer is the one to report.
+  details.catch(() => {})
+  service.value = await session.api(path)
+  const [deployed, sboms, alerts] = await details
   facts.value = { environments: deployed.items, sboms, alerts }
 })
 let initialLoad: Promise<unknown> | undefined
@@ -52,6 +56,7 @@ function saved(stays: boolean) {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!service"><SkeletonBlock :rows="8" /></section>
   <template v-if="service">
     <ServiceTrail :project="service.project" :service="service" />
     <div class="row spread header-top"><h1>{{ service.name }}</h1>
@@ -84,8 +89,11 @@ function saved(stays: boolean) {
       <DeployedEnvironment v-for="e in facts.environments" :key="e.id" :environment="e" />
       <InventoryCoverage :sboms="facts.sboms" />
     </template>
-    <ServiceIngestTokens v-if="service.canDeploy" :service-id="id" />
-    <ServiceTrend :service-id="id" />
+    <section v-else-if="!error"><SkeletonBlock :rows="8" /></section>
+    <template v-if="facts || error">
+      <ServiceIngestTokens v-if="service.canDeploy" :service-id="id" />
+      <ServiceTrend :service-id="id" />
+    </template>
   </template>
 </template>
 

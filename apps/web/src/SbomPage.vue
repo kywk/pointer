@@ -11,6 +11,7 @@ import BuildRetirement from './BuildRetirement.vue'
 import ComponentList from './ComponentList.vue'
 import DependencyTree from './DependencyTree.vue'
 import ServiceTrail from './ServiceTrail.vue'
+import SkeletonBlock from './SkeletonBlock.vue'
 
 const route = useRoute()
 const session = useSession()
@@ -26,15 +27,15 @@ function load() {
   unlisted.value = undefined
   return run(async () => {
     const loaded = await session.api<Sbom>('sboms/' + route.params.id)
-    sbom.value = loaded
-    const [svc, items] = await Promise.all([
-      session.api<Service>('services/' + loaded.service.id),
-      loaded.state === 'ready' && loaded.unlistedUnknown > 0
-        ? session.api<Page<Assessment>>('assessments?sbom=' + loaded.id + '&verdict=undetermined&reason=unlisted_version&limit=50')
-        : Promise.resolve(undefined),
-    ])
-    service.value = svc
-    unlisted.value = items
+    // The trail names the project, which only the service knows.
+    try {
+      service.value = await session.api<Service>('services/' + loaded.service.id)
+    } finally {
+      sbom.value = loaded
+    }
+    if (loaded.state === 'ready' && loaded.unlistedUnknown > 0) {
+      unlisted.value = await session.api<Page<Assessment>>('assessments?sbom=' + loaded.id + '&verdict=undetermined&reason=unlisted_version&limit=50')
+    }
   })
 }
 watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immediate: true })
@@ -42,6 +43,7 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
+  <section v-else-if="!sbom"><SkeletonBlock :rows="8" /></section>
   <template v-if="sbom">
     <ServiceTrail :project="service?.project" :service="sbom.service" :page="{ to: '/sboms/' + sbom.id, name: '建置 ' + sbom.build.name }" />
     <h1>{{ sbom.service.name }} · 建置 {{ sbom.build.name }}</h1>

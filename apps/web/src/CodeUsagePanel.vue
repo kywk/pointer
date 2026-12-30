@@ -225,7 +225,7 @@ async function submitConfirm() {
                   <code v-if="site.symbol">{{ site.symbol }}</code>
                   <span v-if="site.kind" class="tag">{{ callSiteKinds[site.kind] ?? site.kind }}</span>
                 </div>
-                <pre v-if="site.snippet" class="snippet"><code>{{ site.snippet }}</code></pre>
+                <pre v-if="site.snippet" class="snippet" tabindex="0" role="region" :aria-label="site.file + ' 程式片段'"><code>{{ site.snippet }}</code></pre>
               </li>
             </ul>
           </li>
@@ -292,8 +292,12 @@ async function submitConfirm() {
 <style scoped>
 .usage-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
+
+.usage-panel code { overflow-wrap: anywhere; }
+.snippet code { overflow-wrap: normal; }
 
 .mono {
   font-variant-numeric: tabular-nums;
@@ -316,6 +320,7 @@ async function submitConfirm() {
   margin: 6px 0 0;
   padding-left: 1.2rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -324,6 +329,7 @@ async function submitConfirm() {
   margin: 4px 0 0;
   padding-left: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -350,6 +356,7 @@ async function submitConfirm() {
   border-top: 1px solid var(--rule);
   padding-top: 10px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
