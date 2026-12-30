@@ -1,3 +1,5 @@
+![Pointer 比對 CVE 公告與軟體清冊，檢查程式碼是否使用受影響的功能，並列出各服務的影響。](docs/assets/brand/hero.png)
+
 # Pointer 資安前線情報站
 
 [English](README.md) | **繁體中文**
