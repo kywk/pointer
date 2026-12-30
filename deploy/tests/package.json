@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "@apidevtools/swagger-parser": "^12.1.0",
-    "ajv": "^8.17.1",
-    "playwright-core": "^1.58.0"
+    "@apidevtools/swagger-parser": "^13.1.1",
+    "ajv": "^8.21.0",
+    "playwright-core": "^1.66.1"
   }
 }

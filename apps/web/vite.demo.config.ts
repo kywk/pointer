@@ -29,7 +29,7 @@ export default defineConfig({
     outDir: 'dist-demo',
     emptyOutDir: true,
     rollupOptions: {
-      input: resolve(__dirname, 'demo.html'),
+      input: resolve(import.meta.dirname, 'demo.html'),
     },
   },
 })
