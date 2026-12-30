@@ -248,7 +248,7 @@ func TestUnlistedUnknownExposure(t *testing.T) {
 
 	seen := c.reader.Do("GET", "vulnerabilities/CVE-2026-0001/impact", nil, 200)
 	c.is(seen, map[string]string{
-		"total":                                     "1",
+		"total": "1",
 		"items.0.environments.0.versions.0.verdict": "unknown",
 		"items.0.environments.0.versions.0.reason":  "unlisted_version",
 		"items.0.hits.0.verdict":                    "undetermined",
@@ -286,12 +286,12 @@ func TestImpactCodeUsageSortingAndEvidence(t *testing.T) {
 
 	seen := c.reader.Do("GET", "vulnerabilities/CVE-2026-0001/impact", nil, 200)
 	c.is(seen, map[string]string{
-		"items.0.hits.0.build.name":                    "b1.4-used",
-		"items.0.hits.0.source.sourceProvider":         "github",
-		"items.0.hits.0.codeUsage.verdict":             "used",
+		"items.0.hits.0.build.name":                                 "b1.4-used",
+		"items.0.hits.0.source.sourceProvider":                      "github",
+		"items.0.hits.0.codeUsage.verdict":                          "used",
 		"items.0.hits.0.codeUsage.evidenceChain.0.callSites.0.file": "Main.java",
-		"items.0.hits.1.build.name":                    "b1.4-not",
-		"items.0.hits.1.source":                        "<nil>",
-		"items.0.hits.1.codeUsage.verdict":             "not_used",
+		"items.0.hits.1.build.name":                                 "b1.4-not",
+		"items.0.hits.1.source":                                     "<nil>",
+		"items.0.hits.1.codeUsage.verdict":                          "not_used",
 	})
 }

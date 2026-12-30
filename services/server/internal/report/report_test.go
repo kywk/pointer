@@ -28,10 +28,10 @@ import (
 
 type harness struct {
 	*testing.T
-	api                          *testapi.Server
-	owner, viewer, other, sec    *testapi.Client
-	paySvc, shipSvc, payProj     int64
-	hours                        int64
+	api                       *testapi.Server
+	owner, viewer, other, sec *testapi.Client
+	paySvc, shipSvc, payProj  int64
+	hours                     int64
 }
 
 func start(t *testing.T) *harness {

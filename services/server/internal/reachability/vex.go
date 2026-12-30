@@ -68,9 +68,9 @@ type cdxDocument struct {
 }
 
 type cdxMetadata struct {
-	Timestamp string            `json:"timestamp"`
-	Tools     cdxTools          `json:"tools"`
-	Component cdxMetaComponent  `json:"component"`
+	Timestamp string           `json:"timestamp"`
+	Tools     cdxTools         `json:"tools"`
+	Component cdxMetaComponent `json:"component"`
 }
 
 type cdxTools struct {
@@ -197,6 +197,36 @@ func (s *Service) exportVEX(c *identity.Call) (any, error) {
 		}
 	}
 
+	items, err := vexRows(c, serviceID, buildID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	var doc any
+	name := "openvex"
+	if format == "cyclonedx" {
+		name = "cyclonedx-vex"
+		doc, err = cycloneDX(serviceID, svcName, projName, now, items)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		doc = openVEX(s.auth.Origin(), serviceID, buildID, now, items)
+	}
+	body, err := marshalCleanJSON(doc)
+	if err != nil {
+		return nil, err
+	}
+	return identity.Attachment{
+		ContentType: "application/json; charset=utf-8",
+		Filename:    fmt.Sprintf("pointer-service-%d-%s.json", serviceID, name),
+		Body:        body,
+	}, nil
+}
+
+// vexRows reads the current judgements of one build, or of every build that is
+// deployed and the newest one.
+func vexRows(c *identity.Call, serviceID int64, buildID *int64) ([]vexRow, error) {
 	rows, err := c.Tx.Query(c, `WITH ready_builds AS (
   SELECT b.id, b.name, b.version, b.revision_id, b.retired_at, b.historical,
          r.created_at AS rev_created_at, r.id AS rev_id
@@ -349,84 +379,77 @@ ORDER BY v.key, b.id, a.id`, serviceID, buildID)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	return items, nil
+}
 
-	nowStr := time.Now().UTC().Format(time.RFC3339)
-
-	if format == "cyclonedx" {
-		uuid, err := newUUIDv4()
-		if err != nil {
-			return nil, err
-		}
-		doc := cdxDocument{
-			BOMFormat:    "CycloneDX",
-			SpecVersion:  "1.6",
-			SerialNumber: "urn:uuid:" + uuid,
-			Version:      1,
-			Metadata: cdxMetadata{
-				Timestamp: nowStr,
-				Tools: cdxTools{
-					Components: []cdxToolComponent{
-						{Type: "application", Name: "Pointer", Version: pointerToolVersion},
-					},
-				},
-				Component: cdxMetaComponent{
-					Type:   "application",
-					BOMRef: fmt.Sprintf("service-%d", serviceID),
-					Group:  plainLine(projName, 160),
-					Name:   plainLine(svcName, 160),
+func cycloneDX(serviceID int64, service, project, now string, items []vexRow) (cdxDocument, error) {
+	uuid, err := newUUIDv4()
+	if err != nil {
+		return cdxDocument{}, err
+	}
+	doc := cdxDocument{
+		BOMFormat:    "CycloneDX",
+		SpecVersion:  "1.6",
+		SerialNumber: "urn:uuid:" + uuid,
+		Version:      1,
+		Metadata: cdxMetadata{
+			Timestamp: now,
+			Tools: cdxTools{
+				Components: []cdxToolComponent{
+					{Type: "application", Name: "Pointer", Version: pointerToolVersion},
 				},
 			},
-			Vulnerabilities: make([]cdxVulnerability, 0, len(items)),
-		}
-		for _, r := range items {
-			dec := evaluateVEXDecision(r)
-			compRef := r.ComponentPURL
-			if compRef == "" {
-				compRef = fmt.Sprintf("urn:pointer:service:%d:build:%d:component:%d", serviceID, r.BuildID, r.ComponentID)
-			}
-			aff := cdxAffects{Ref: compRef}
-			if r.ComponentVersion != "" {
-				aff.Versions = []cdxAffectedVersion{{
-					Version: r.ComponentVersion,
-					Status:  dec.cdxAffectedStatus,
-				}}
-			}
-			analysis := cdxAnalysis{
-				State:  dec.cdxState,
-				Detail: dec.detail,
-			}
-			if dec.cdxState == "not_affected" {
-				analysis.Justification = dec.cdxJustification
-			} else if dec.cdxState == "exploitable" {
-				analysis.Response = []string{"update"}
-			}
-			v := cdxVulnerability{
-				ID:          r.VulnKey,
-				Description: plainText(r.VulnDescription, 4000),
-				Analysis:    analysis,
-				Affects:     []cdxAffects{aff},
-			}
-			if r.Score != nil && *r.Score > 0 {
-				v.Ratings = []cdxRating{{
-					Score:    *r.Score,
-					Severity: cdxSeverity(*r.Score),
-					Method:   cdxCVSSMethod(r.CVSSVersion),
-				}}
-			}
-			doc.Vulnerabilities = append(doc.Vulnerabilities, v)
-		}
-		body, err := marshalCleanJSON(doc)
-		if err != nil {
-			return nil, err
-		}
-		return identity.Attachment{
-			ContentType: "application/json; charset=utf-8",
-			Filename:    fmt.Sprintf("pointer-service-%d-cyclonedx-vex.json", serviceID),
-			Body:        body,
-		}, nil
+			Component: cdxMetaComponent{
+				Type:   "application",
+				BOMRef: fmt.Sprintf("service-%d", serviceID),
+				Group:  plainLine(project, 160),
+				Name:   plainLine(service, 160),
+			},
+		},
+		Vulnerabilities: make([]cdxVulnerability, 0, len(items)),
 	}
+	for _, r := range items {
+		dec := evaluateVEXDecision(r)
+		compRef := r.ComponentPURL
+		if compRef == "" {
+			compRef = fmt.Sprintf("urn:pointer:service:%d:build:%d:component:%d", serviceID, r.BuildID, r.ComponentID)
+		}
+		aff := cdxAffects{Ref: compRef}
+		if r.ComponentVersion != "" {
+			aff.Versions = []cdxAffectedVersion{{
+				Version: r.ComponentVersion,
+				Status:  dec.cdxAffectedStatus,
+			}}
+		}
+		analysis := cdxAnalysis{
+			State:  dec.cdxState,
+			Detail: dec.detail,
+		}
+		if dec.cdxState == "not_affected" {
+			analysis.Justification = dec.cdxJustification
+		} else if dec.cdxState == "exploitable" {
+			analysis.Response = []string{"update"}
+		}
+		v := cdxVulnerability{
+			ID:          r.VulnKey,
+			Description: plainText(r.VulnDescription, 4000),
+			Analysis:    analysis,
+			Affects:     []cdxAffects{aff},
+		}
+		if r.Score != nil && *r.Score > 0 {
+			v.Ratings = []cdxRating{{
+				Score:    *r.Score,
+				Severity: cdxSeverity(*r.Score),
+				Method:   cdxCVSSMethod(r.CVSSVersion),
+			}}
+		}
+		doc.Vulnerabilities = append(doc.Vulnerabilities, v)
+	}
+	return doc, nil
+}
 
-	docID := fmt.Sprintf("%s/api/v1/services/%d/vex?format=openvex", strings.TrimRight(s.auth.Origin(), "/"), serviceID)
+func openVEX(origin string, serviceID int64, buildID *int64, now string, items []vexRow) openVexDocument {
+	docID := fmt.Sprintf("%s/api/v1/services/%d/vex?format=openvex", strings.TrimRight(origin, "/"), serviceID)
 	if buildID != nil {
 		docID += fmt.Sprintf("&buildId=%d", *buildID)
 	}
@@ -435,7 +458,7 @@ ORDER BY v.key, b.id, a.id`, serviceID, buildID)
 		ID:         docID,
 		Author:     "Pointer",
 		Role:       "Document Creator",
-		Timestamp:  nowStr,
+		Timestamp:  now,
 		Version:    1,
 		Tooling:    "Pointer/" + pointerToolVersion,
 		Statements: make([]openVexStatement, 0, len(items)),
@@ -472,7 +495,7 @@ ORDER BY v.key, b.id, a.id`, serviceID, buildID)
 				},
 			},
 			Status:    dec.openVexStatus,
-			Timestamp: nowStr,
+			Timestamp: now,
 		}
 		switch dec.openVexStatus {
 		case "not_affected":
@@ -480,19 +503,11 @@ ORDER BY v.key, b.id, a.id`, serviceID, buildID)
 			stmt.ImpactStatement = dec.detail
 		case "affected":
 			stmt.ActionStatement = dec.detail
-			stmt.ActionStatementTimestamp = nowStr
+			stmt.ActionStatementTimestamp = now
 		}
 		doc.Statements = append(doc.Statements, stmt)
 	}
-	body, err := marshalCleanJSON(doc)
-	if err != nil {
-		return nil, err
-	}
-	return identity.Attachment{
-		ContentType: "application/json; charset=utf-8",
-		Filename:    fmt.Sprintf("pointer-service-%d-openvex.json", serviceID),
-		Body:        body,
-	}, nil
+	return doc
 }
 
 // evaluateVEXDecision applies the strict 5-tier safety precedence so unreviewed AI

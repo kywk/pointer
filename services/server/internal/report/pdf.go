@@ -143,11 +143,11 @@ func (d *pdfDoc) addWrapped(text string, fontSize, leading float64) {
 	}
 }
 
-func (d *pdfDoc) h1(s string)    { d.addWrapped(s, 15, 22); d.blank(4) }
-func (d *pdfDoc) h2(s string)    { d.blank(6); d.addWrapped(s, 12, 18); d.blank(2) }
-func (d *pdfDoc) h3(s string)    { d.blank(4); d.addWrapped(s, 10.5, 15) }
-func (d *pdfDoc) p(s string)     { d.addWrapped(s, 10, 14) }
-func (d *pdfDoc) code(s string)  { d.addWrapped(s, 9, 12.5) }
+func (d *pdfDoc) h1(s string)   { d.addWrapped(s, 15, 22); d.blank(4) }
+func (d *pdfDoc) h2(s string)   { d.blank(6); d.addWrapped(s, 12, 18); d.blank(2) }
+func (d *pdfDoc) h3(s string)   { d.blank(4); d.addWrapped(s, 10.5, 15) }
+func (d *pdfDoc) p(s string)    { d.addWrapped(s, 10, 14) }
+func (d *pdfDoc) code(s string) { d.addWrapped(s, 9, 12.5) }
 func (d *pdfDoc) blank(pt float64) {
 	if !d.truncated {
 		d.curY -= pt

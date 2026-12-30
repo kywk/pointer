@@ -120,10 +120,10 @@ func (s *Service) Extract(ctx context.Context, j *platform.Job) (any, error) {
 				return err
 			}
 			var prev struct {
-				id                             int64
-				rev                            int
-				status, summary, conditions    string
-				modules, symbols               []string
+				id                          int64
+				rev                         int
+				status, summary, conditions string
+				modules, symbols            []string
 			}
 			err = tx.QueryRow(ctx, `SELECT id,revision,status,summary,affected_modules,affected_symbols,required_conditions
  FROM vulnerable_surface WHERE vulnerability_id=$1 AND package_key=$2 ORDER BY revision DESC LIMIT 1`,

@@ -64,15 +64,15 @@ func (s *Service) Schedule(ctx context.Context) {
 }
 
 type dispatchTask struct {
-	jobID, cuID   int64
-	messageID     string
-	attempts      int
-	mode          string
-	endpoint      string
-	project       string
-	agent         string
-	secret        string
-	payload       map[string]any
+	jobID, cuID int64
+	messageID   string
+	attempts    int
+	mode        string
+	endpoint    string
+	project     string
+	agent       string
+	secret      string
+	payload     map[string]any
 }
 
 // DispatchOnce claims at most one queued analysis_job, sends it to the configured
