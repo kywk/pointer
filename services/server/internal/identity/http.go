@@ -447,10 +447,13 @@ func (c *Call) Newest(ids, item string, args ...any) (any, error) {
 // Latest pages by descending time and then id. The ids query returns authorized
 // rows as (id, at), where at is never null. The item query works as in Newest.
 // PostgreSQL plans the total and the batch apart, so an index can end the
-// batch early.
+// batch early. A search has to find every row first, so it runs only once.
 func (c *Call) Latest(ids, item string, args ...any) (any, error) {
 	q := c.Req.URL.Query()
-	limit, after := int64(50), "true"
+	limit, after, once := int64(50), "true", "NOT MATERIALIZED"
+	if q.Get("q") != "" || q.Get("watchlist") != "" {
+		once = "MATERIALIZED"
+	}
 	var err error
 	if q.Has("limit") {
 		if limit, err = strconv.ParseInt(q.Get("limit"), 10, 64); err != nil || limit < 1 || limit > 100 {
@@ -468,13 +471,13 @@ func (c *Call) Latest(ids, item string, args ...any) (any, error) {
 		after = fmt.Sprintf("(at,id)<(to_timestamp(0)+$%d*interval '1 microsecond',$%d)", last+1, last+2)
 		args = append(args, at, id)
 	}
-	query := fmt.Sprintf(`WITH visible(id,at) AS NOT MATERIALIZED (%[1]s), batch AS MATERIALIZED (
+	query := fmt.Sprintf(`WITH visible(id,at) AS %[5]s (%[1]s), batch AS MATERIALIZED (
   SELECT id,at FROM visible WHERE %[2]s ORDER BY at DESC,id DESC LIMIT $%[3]d+1
  ), shown AS (SELECT * FROM batch ORDER BY at DESC,id DESC LIMIT $%[3]d) SELECT jsonb_build_object(
   'total',(SELECT count(*) FROM visible),
   'items',(SELECT coalesce(jsonb_agg(i.item ORDER BY batch.at DESC,batch.id DESC),'[]') FROM shown batch CROSS JOIN LATERAL (%[4]s) i(item)),
   'nextCursor',(SELECT (extract(epoch FROM at)*1000000)::bigint||'_'||id FROM shown WHERE (SELECT count(*) FROM batch)>$%[3]d ORDER BY at,id LIMIT 1))`,
-		ids, after, last, item)
+		ids, after, last, item, once)
 	var data json.RawMessage
 	err = c.Row(query, args...).Scan(&data)
 	return data, err

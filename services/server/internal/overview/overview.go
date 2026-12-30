@@ -5,7 +5,7 @@ package overview
 
 import (
 	"cmp"
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"slices"
 
@@ -25,51 +25,52 @@ func Register(m *http.ServeMux, auth *identity.Server) {
 func overview(c *identity.Call) (any, error) {
 	security := c.Has("security_admin")
 	out := map[string]any{"role": "team", "teams": nil, "expiring": nil, "upgrades": nil, "progress": nil}
-	read := func(section, query string, args ...any) error {
-		var value any
+	read := func(section, query string, args ...any) (json.RawMessage, error) {
+		var value json.RawMessage
 		err := c.Row(query, args...).Scan(&value)
 		out[section] = value
-		return err
+		return value, err
 	}
-	sections := [][2]string{{"alerts", todo}, {"inventory", inventory}, {"unconfirmed", unconfirmed}, {"sources", sources}}
-	if security {
-		out["role"] = "security"
-		sections = append(sections, [2]string{"teams", teams}, [2]string{"expiring", expiring}, [2]string{"news", major})
-	} else {
-		sections = append(sections, [2]string{"progress", progress}, [2]string{"news", related})
-	}
-	for _, s := range sections {
-		var args []any
-		switch s[0] {
-		case "alerts":
-			args = []any{c.AccountID, security}
-		case "inventory", "progress", "expiring":
-			args = []any{c.AccountID}
-		case "news":
-			if !security {
-				args = []any{c.AccountID}
-			}
-		}
-		if err := read(s[0], s[1], args...); err != nil {
-			return nil, err
-		}
-	}
-	var layers map[string]any
-	if err := c.Row(layerMetrics, c.AccountID).Scan(&layers); err != nil {
+	var todo, funnel, bands json.RawMessage
+	if err := c.Row(active, c.AccountID, security).Scan(&todo, &funnel, &bands); err != nil {
 		return nil, err
 	}
-	out["funnel"], out["severityBands"] = layers["funnel"], layers["severityBands"]
-	healthVal, err := buildHealth(c, out["inventory"], out["sources"])
+	out["alerts"], out["funnel"], out["severityBands"] = todo, funnel, bands
+	stock, err := read("inventory", inventory, c.AccountID)
 	if err != nil {
 		return nil, err
 	}
-	out["health"] = healthVal
+	feeds, err := read("sources", sources)
+	if err != nil {
+		return nil, err
+	}
+	if out["health"], err = health(c, stock, feeds); err != nil {
+		return nil, err
+	}
+	if _, err = read("unconfirmed", unconfirmed); err != nil {
+		return nil, err
+	}
 	if security {
-		return out, nil
+		out["role"] = "security"
+		if _, err = read("teams", teams); err != nil {
+			return nil, err
+		}
+		if _, err = read("expiring", expiring, c.AccountID); err != nil {
+			return nil, err
+		}
+		_, err = read("news", major)
+		return out, err
+	}
+	if _, err = read("progress", progress, c.AccountID); err != nil {
+		return nil, err
+	}
+	news, err := read("news", related, c.AccountID)
+	if err != nil {
+		return nil, err
 	}
 	// Without an inventory nothing is related yet, so the major news stands in.
-	if out["news"] == nil {
-		if err := read("news", major); err != nil {
+	if news == nil {
+		if _, err = read("news", major); err != nil {
 			return nil, err
 		}
 	}
@@ -77,133 +78,11 @@ func overview(c *identity.Call) (any, error) {
 	return out, err
 }
 
-type healthIssue struct {
-	Kind     string `json:"kind"`
-	Severity string `json:"severity"`
-	Message  string `json:"message"`
-	Target   string `json:"target"`
-}
-
-func intVal(v any) int {
-	switch n := v.(type) {
-	case float64:
-		return int(n)
-	case int64:
-		return int(n)
-	case int:
-		return n
-	default:
-		return 0
-	}
-}
-
-func buildHealth(c *identity.Call, invRaw, srcRaw any) (map[string]any, error) {
-	var agentMode string
-	var agentUndetermined, agentFailed int
-	err := c.Row(`SELECT
-  (SELECT mode FROM reachability_setting),
-  (SELECT count(*) FROM visible_services($1) s
-   JOIN build b ON b.service_id=s.id AND b.retired_at IS NULL AND NOT b.historical
-   JOIN assessment a ON a.revision_id=b.revision_id AND a.superseded_at IS NULL
-   JOIN code_usage_assessment cu ON cu.assessment_id=a.id AND cu.superseded_at IS NULL
-   WHERE cu.verdict='undetermined'),
-  (SELECT count(*) FROM visible_services($1) s
-   JOIN build b ON b.service_id=s.id
-   JOIN code_usage_assessment cu ON cu.build_id=b.id AND cu.superseded_at IS NULL
-   JOIN analysis_job j ON j.code_usage_id=cu.id
-   WHERE j.status IN ('failed','timed_out') AND coalesce(j.finished_at,j.created_at)>now()-interval '24 hours')`,
-		c.AccountID).Scan(&agentMode, &agentUndetermined, &agentFailed)
-	if err != nil {
-		return nil, err
-	}
-	inv, _ := invRaw.(map[string]any)
-	src, _ := srcRaw.(map[string]any)
-	comparison, _ := inv["comparison"].(string)
-	invIncomplete := intVal(inv["incomplete"])
-	srcEnabled := intVal(src["enabled"])
-	srcFailing := intVal(src["failing"])
-	srcOffline := intVal(src["offline"])
-	srcOverdueList, _ := src["overdue"].([]any)
-	srcOverdue := len(srcOverdueList)
-
-	issues := []healthIssue{}
-	switch comparison {
-	case "failed":
-		issues = append(issues, healthIssue{Kind: "comparison", Severity: "critical", Message: "風險比對失敗，目前的判定可能不完整，系統會自動重試。", Target: "/services"})
-	case "missing":
-		issues = append(issues, healthIssue{Kind: "comparison", Severity: "warning", Message: "尚未匯入軟體清冊，沒有告警不代表安全。", Target: "/services"})
-	case "pending":
-		issues = append(issues, healthIssue{Kind: "comparison", Severity: "warning", Message: "清冊比對中，部分服務的風險尚未評估完成。", Target: "/services"})
-	}
-	if invIncomplete > 0 {
-		issues = append(issues, healthIssue{Kind: "inventory", Severity: "warning", Message: fmt.Sprintf("有 %d 個服務的軟體清冊存在涵蓋缺口。", invIncomplete), Target: "/services"})
-	}
-	if srcFailing > 0 {
-		issues = append(issues, healthIssue{Kind: "source", Severity: "critical", Message: fmt.Sprintf("有 %d 個公開情資來源同步失敗。", srcFailing), Target: "/sources"})
-	}
-	if srcOverdue > 0 {
-		issues = append(issues, healthIssue{Kind: "source", Severity: "warning", Message: fmt.Sprintf("有 %d 個公開情資來源逾期未更新。", srcOverdue), Target: "/sources"})
-	}
-	if srcEnabled == 0 && srcOffline == 0 {
-		issues = append(issues, healthIssue{Kind: "source", Severity: "warning", Message: "尚未啟用公開情資來源，且未匯入離線情資包。", Target: "/sources"})
-	}
-	if agentUndetermined > 0 || agentFailed > 0 {
-		msg := ""
-		switch {
-		case agentUndetermined > 0 && agentFailed > 0:
-			msg = fmt.Sprintf("有 %d 筆程式碼使用分析無法判定，且近 24 小時有 %d 筆分析工作失敗或逾時。", agentUndetermined, agentFailed)
-		case agentUndetermined > 0:
-			msg = fmt.Sprintf("有 %d 筆程式碼使用分析無法判定，請檢查原始碼座標或重試分析。", agentUndetermined)
-		default:
-			msg = fmt.Sprintf("近 24 小時有 %d 筆程式碼使用分析失敗或逾時。", agentFailed)
-		}
-		issues = append(issues, healthIssue{Kind: "agent", Severity: "warning", Message: msg, Target: "/assessments?codeUsage=undetermined"})
-	}
-
-	status := "healthy"
-	if comparison == "failed" || srcFailing > 0 {
-		status = "critical"
-	} else if comparison == "missing" || comparison == "pending" || invIncomplete > 0 || srcOverdue > 0 ||
-		(srcEnabled == 0 && srcOffline == 0) || agentUndetermined > 0 || agentFailed > 0 {
-		status = "warning"
-	}
-
-	return map[string]any{
-		"status":            status,
-		"agentMode":         agentMode,
-		"agentUndetermined": agentUndetermined,
-		"agentFailed":       agentFailed,
-		"issues":            issues,
-	}, nil
-}
-
-const layerMetrics = `WITH active AS (
-  SELECT a.id,a.urgency,a.score,` + alerts.CodeUsageVerdictSQL + ` AS cu
-  FROM alert a WHERE a.closed_at IS NULL AND a.service_id IN (SELECT id FROM visible_services($1))
-)
-SELECT jsonb_build_object(
- 'funnel',jsonb_build_object(
-  'publicMajor',(SELECT count(*) FROM vulnerability WHERE major_at IS NOT NULL AND NOT withdrawn),
-  'versionConfirmed',(SELECT count(*) FROM active),
-  'used',(SELECT count(*) FROM active WHERE cu='used'),
-  'possiblyUsed',(SELECT count(*) FROM active WHERE cu='possibly_used'),
-  'codeUsed',(SELECT count(*) FROM active WHERE cu IN ('used','possibly_used')),
-  'notUsed',(SELECT count(*) FROM active WHERE cu='not_used'),
-  'pendingAnalysis',(SELECT count(*) FROM active WHERE cu IN ('pending','undetermined') OR cu IS NULL)
- ),
- 'severityBands',jsonb_build_object(
-  'total',(SELECT count(*) FROM active),
-  'immediate',(SELECT count(*) FROM active WHERE urgency='immediate'),
-  'critical',(SELECT count(*) FROM active WHERE score>=9.0),
-  'high',(SELECT count(*) FROM active WHERE score>=7.0 AND score<9.0),
-  'medium',(SELECT count(*) FROM active WHERE score>=4.0 AND score<7.0),
-  'low',(SELECT count(*) FROM active WHERE score>0 AND score<4.0),
-  'unscored',(SELECT count(*) FROM active WHERE score IS NULL OR score<=0)
- )
-)`
-
-// An accepted risk needs no action before its term ends.
-const todo = `WITH mine AS (SELECT a.*,` + alerts.CodeUsageVerdictSQL + ` AS cu FROM alert a WHERE a.closed_at IS NULL AND a.state<>'accepted' AND a.service_id IN (SELECT id FROM visible_services($1)))
+// active reads the unfinished alerts once for the list of what to do first, the
+// funnel and the severity bands. An accepted risk needs no action before its
+// term ends, so it counts in the last two only.
+const active = `WITH active AS MATERIALIZED (SELECT a.*,` + alerts.CodeUsageVerdictSQL + ` AS cu FROM alert a WHERE a.closed_at IS NULL AND a.service_id IN (SELECT id FROM visible_services($1))),
+ mine AS (SELECT * FROM active WHERE state<>'accepted')
  SELECT jsonb_build_object('immediate',(SELECT count(*) FROM mine WHERE urgency='immediate'),'other',(SELECT count(*) FROM mine WHERE urgency<>'immediate'),
   'waiting',(SELECT count(*) FROM mine WHERE state='open' AND (urgency='immediate' OR NOT $2)),'assigned',(SELECT count(*) FROM mine WHERE assignee_id=$1),
   'items',(SELECT coalesce(jsonb_agg(` + alerts.Line + ` ORDER BY a.place),'[]') FROM (SELECT a.*,row_number() OVER (ORDER BY
@@ -215,7 +94,16 @@ const todo = `WITH mine AS (SELECT a.*,` + alerts.CodeUsageVerdictSQL + ` AS cu 
     WHEN a.urgency<>'immediate' AND (a.cu IN ('possibly_used','undetermined','pending') OR a.cu IS NULL) THEN 4
     ELSE 5
    END,a.state<>'open',a.kev DESC,a.score DESC NULLS LAST,a.opened_at,a.id) AS place
-   FROM mine a WHERE a.urgency='immediate' OR NOT $2 ORDER BY place LIMIT 5) a` + alerts.LineTables + `))`
+   FROM mine a WHERE a.urgency='immediate' OR NOT $2 ORDER BY place LIMIT 5) a` + alerts.LineTables + `)),
+ jsonb_build_object('publicMajor',(SELECT count(*) FROM vulnerability WHERE major_at IS NOT NULL AND NOT withdrawn),
+  'versionConfirmed',count(*),'used',count(*) FILTER (WHERE cu='used'),'possiblyUsed',count(*) FILTER (WHERE cu='possibly_used'),
+  'codeUsed',count(*) FILTER (WHERE cu IN ('used','possibly_used')),'notUsed',count(*) FILTER (WHERE cu='not_used'),
+  'pendingAnalysis',count(*) FILTER (WHERE cu IN ('pending','undetermined') OR cu IS NULL)),
+ jsonb_build_object('total',count(*),'immediate',count(*) FILTER (WHERE urgency='immediate'),
+  'critical',count(*) FILTER (WHERE score>=9.0),'high',count(*) FILTER (WHERE score>=7.0 AND score<9.0),
+  'medium',count(*) FILTER (WHERE score>=4.0 AND score<7.0),'low',count(*) FILTER (WHERE score>0 AND score<4.0),
+  'unscored',count(*) FILTER (WHERE score IS NULL OR score<=0))
+ FROM active`
 
 // The newest inventory of each service that may still run counts.
 const inventory = `WITH mine AS (SELECT s.id,s.name,n.* FROM visible_services($1) s LEFT JOIN LATERAL (SELECT b.name AS build,b.version,r.id AS sbom,r.created_at,
@@ -256,10 +144,11 @@ const progress = `WITH mine AS (SELECT a.* FROM alert a WHERE a.closed_at IS NUL
    'exited',(SELECT coalesce(jsonb_agg(b.name ORDER BY b.id),'[]') FROM alert_version x JOIN build b ON b.id=x.build_id WHERE x.alert_id=a.id AND x.state='exited')) ORDER BY a.place),'[]')
    FROM (SELECT a.*,row_number() OVER (ORDER BY a.state<>'fixed',a.urgency<>'immediate',a.opened_at,a.id) AS place FROM mine a WHERE a.state IN ('working','fixed') ORDER BY place LIMIT 5) a` + alerts.LineTables + `))`
 
+// OFFSET looks at the newest articles one by one and stops after five.
 const major = `SELECT jsonb_build_object('kind','major','vulnerabilities',(SELECT coalesce(jsonb_agg(` + intelligence.VulnerabilityItem + ` ORDER BY v.major_at DESC,v.id DESC),'[]')
    FROM (SELECT * FROM vulnerability WHERE major_at>now()-interval '7 days' ORDER BY major_at DESC,id DESC LIMIT 5) v),
   'articles',(SELECT coalesce(jsonb_agg(` + intelligence.ArticleItem + ` ORDER BY n.at DESC,n.id DESC),'[]') FROM (SELECT * FROM article n WHERE n.at>now()-interval '7 days' AND NOT n.withdrawn AND NOT n.unconfirmed
-    AND EXISTS(SELECT FROM document_vulnerability l JOIN vulnerability v ON v.id=l.vulnerability_id WHERE l.document_id=n.id AND v.major_at IS NOT NULL) ORDER BY n.at DESC,n.id DESC LIMIT 5) n))`
+    AND EXISTS(SELECT FROM document_vulnerability l JOIN vulnerability v ON v.id=l.vulnerability_id WHERE l.document_id=n.id AND v.major_at IS NOT NULL OFFSET 0) ORDER BY n.at DESC,n.id DESC LIMIT 5) n))`
 
 // Related means that an inventory in use holds a component which the
 // vulnerability may affect.
@@ -296,11 +185,13 @@ type upgrade struct {
 // upgrades lists the components behind the open alerts, worst first. Sources
 // can name different repairs of one problem, so the later one counts.
 func upgrades(c *identity.Call) (any, error) {
-	rows, err := c.Tx.Query(c, `SELECT o.name,o.version,coalesce(o.package_key,o.product_key,''),s.id,s.name,a.vulnerability_id,x.score::float8,x.kev,
+	rows, err := c.Tx.Query(c, `WITH mine AS MATERIALIZED (SELECT a.id,a.vulnerability_id,s.id AS service_id,s.name AS service FROM alert a JOIN visible_services($1) s ON s.id=a.service_id
+   WHERE a.closed_at IS NULL AND a.state<>'accepted')
+ SELECT o.name,o.version,coalesce(o.package_key,o.product_key,''),a.service_id,a.service,a.vulnerability_id,x.score::float8,x.kev,
   ARRAY(SELECT DISTINCT e->'span'->>'before' FROM jsonb_array_elements(x.evidence) e WHERE e->>'role'='affected' AND e->'span'->>'before' IS NOT NULL)
- FROM alert a JOIN visible_services($1) s ON s.id=a.service_id JOIN alert_version w ON w.alert_id=a.id AND w.state='affected' JOIN build b ON b.id=w.build_id
- JOIN assessment x ON x.revision_id=b.revision_id AND x.vulnerability_id=a.vulnerability_id AND x.superseded_at IS NULL AND x.verdict='confirmed'
- JOIN component_occurrence o ON o.id=x.component_id WHERE a.closed_at IS NULL AND a.state<>'accepted' ORDER BY s.name,a.id`, c.AccountID)
+ FROM mine a JOIN alert_version w ON w.alert_id=a.id AND w.state='affected' JOIN build b ON b.id=w.build_id
+ CROSS JOIN LATERAL (SELECT * FROM assessment WHERE revision_id=b.revision_id AND vulnerability_id=a.vulnerability_id AND superseded_at IS NULL AND verdict='confirmed' OFFSET 0) x
+ JOIN component_occurrence o ON o.id=x.component_id ORDER BY a.service,a.id`, c.AccountID)
 	if err != nil {
 		return nil, err
 	}

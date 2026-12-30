@@ -27,7 +27,7 @@ const softwareItem = `jsonb_build_object('id',w.id,'name',w.name,'package',CASE 
 // every service, so its search starts from the catalog and stays quick.
 func components(c *identity.Call) (any, error) {
 	q := c.Req.URL.Query()
-	ids := "SELECT o.software_id" + ` FROM build b JOIN component_occurrence o ON o.revision_id=b.revision_id WHERE o.category<>'subject' AND b.service_id IN (SELECT id FROM visible_services($1))`
+	ids := `SELECT o.software_id FROM build b JOIN component_occurrence o ON o.revision_id=b.revision_id WHERE o.category<>'subject' AND b.service_id IN (SELECT id FROM visible_services($1))`
 	where := "w.id IN (" + ids + ")"
 	switch {
 	case q.Get("risk") != "":

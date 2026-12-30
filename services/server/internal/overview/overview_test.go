@@ -181,20 +181,20 @@ func TestThreeLayerMetricsPriorityAndHealth(t *testing.T) {
 	testdb.Exec(t, api.DB, `UPDATE sbom_revision SET coverage='[{"category":"direct","state":"listed","count":1,"gaps":[]}]'::jsonb`)
 	healthyHome := owner.Do("GET", "overview", nil, 200)
 	c.is(healthyHome, map[string]string{
-		"health.status":          "healthy",
-		"health.agentMode":       "off",
-		"health.issues.0":        "missing",
-		"funnel.publicMajor":     "3",
+		"health.status":           "healthy",
+		"health.agentMode":        "off",
+		"health.issues.0":         "missing",
+		"funnel.publicMajor":      "3",
 		"funnel.versionConfirmed": "3",
-		"funnel.pendingAnalysis": "3",
-		"funnel.codeUsed":        "0",
-		"severityBands.total":    "3",
+		"funnel.pendingAnalysis":  "3",
+		"funnel.codeUsed":         "0",
+		"severityBands.total":     "3",
 		"severityBands.immediate": "2",
-		"severityBands.critical": "2",
-		"severityBands.high":     "1",
-		"severityBands.medium":   "0",
-		"severityBands.low":      "0",
-		"severityBands.unscored": "0",
+		"severityBands.critical":  "2",
+		"severityBands.high":      "1",
+		"severityBands.medium":    "0",
+		"severityBands.low":       "0",
+		"severityBands.unscored":  "0",
 	})
 
 	// Seed stage-2 verdicts for priority sorting: used+immediate (1002) MUST sort ahead of not_used+immediate (1001).
@@ -215,20 +215,20 @@ func TestThreeLayerMetricsPriorityAndHealth(t *testing.T) {
 
 	sortedHome := owner.Do("GET", "overview", nil, 200)
 	c.is(sortedHome, map[string]string{
-		"alerts.items.0.vulnerability.key":    "CVE-2026-1002",
-		"alerts.items.0.codeUsageVerdict":     "used",
-		"alerts.items.0.severity":             "critical",
-		"alerts.items.1.vulnerability.key":    "CVE-2026-1001",
-		"alerts.items.1.codeUsageVerdict":     "not_used",
-		"alerts.items.2.vulnerability.key":    "CVE-2026-1003",
-		"alerts.items.2.codeUsageVerdict":     "possibly_used",
-		"alerts.items.2.severity":             "high",
-		"funnel.versionConfirmed":             "3",
-		"funnel.used":                         "1",
-		"funnel.possiblyUsed":                 "1",
-		"funnel.codeUsed":                     "2",
-		"funnel.notUsed":                      "1",
-		"funnel.pendingAnalysis":              "0",
+		"alerts.items.0.vulnerability.key": "CVE-2026-1002",
+		"alerts.items.0.codeUsageVerdict":  "used",
+		"alerts.items.0.severity":          "critical",
+		"alerts.items.1.vulnerability.key": "CVE-2026-1001",
+		"alerts.items.1.codeUsageVerdict":  "not_used",
+		"alerts.items.2.vulnerability.key": "CVE-2026-1003",
+		"alerts.items.2.codeUsageVerdict":  "possibly_used",
+		"alerts.items.2.severity":          "high",
+		"funnel.versionConfirmed":          "3",
+		"funnel.used":                      "1",
+		"funnel.possiblyUsed":              "1",
+		"funnel.codeUsed":                  "2",
+		"funnel.notUsed":                   "1",
+		"funnel.pendingAnalysis":           "0",
 	})
 
 	// Add undetermined + failed job for paySvc -> agent warning consolidated into 1 issue, invisible to shipping.
