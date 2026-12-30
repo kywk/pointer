@@ -157,8 +157,8 @@ try {
   }
 
   await page.goto('/services/' + service)
-  page.once('dialog', d => d.accept())
   await page.locator('.ingest-tokens .record', { hasText: 'husky-ci' }).getByRole('button', { name: '撤銷' }).click()
+  await page.locator('dialog[open]').getByRole('button', { name: '撤銷權杖' }).click()
   await page.locator('.ingest-tokens .record', { hasText: 'husky-ci' }).getByText('已撤銷').waitFor()
   assert.deepEqual(errors, [])
 } finally {

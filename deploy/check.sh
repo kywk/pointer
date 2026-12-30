@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Usage: bash deploy/check.sh <task>, for example T03. Runs on the local Docker
+# Usage: bash deploy/check.sh <task>, for example T03 or M6-load. Runs on the local Docker
 # host in an isolated copy. A failed run stays available for review.
 # LOAD=1 adds the reference load with the same images, about 50 minutes more.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 export TASK="${1:?usage: bash deploy/check.sh <task>}"
-[[ "$TASK" =~ ^T[0-9]{2}$ ]] || { echo "Task must look like T03" >&2; exit 1; }
+[[ "$TASK" =~ ^[TM][0-9]{1,2}(-[a-z0-9]+)*$ ]] || { echo "Task must look like T03 or M6-load" >&2; exit 1; }
 base="$HOME/workspace/tests/pointer/$TASK"
 mkdir -p "$base"
 test "$(realpath "$base")" = "$base"
@@ -22,7 +22,7 @@ printf 'Pointer %s %s，測試執行中或中斷，先查核該批容器與掛�
 unset GOROOT
 export TMPDIR="$w/tmp" npm_config_cache="$w/cache/npm" XDG_CACHE_HOME="$w/cache"
 export GOTELEMETRY=off GOENV=off
-export GOCACHE="$w/cache/build" GOPATH="$w/cache/go" GOMODCACHE="$w/cache/go/pkg/mod" GOTOOLCHAIN=local
+export GOCACHE="$w/cache/build" GOPATH="$w/cache/go" GOMODCACHE="$w/cache/go/pkg/mod" GOTOOLCHAIN=auto
 export VERSION="pointer-$(basename "$w" | tr '.' '-' | tr '[:upper:]' '[:lower:]')"
 export TLS_DIR="$w/docker/tls" BACKUP_DIR="$w/docker" PGPASSWORD="$(openssl rand -hex 24)"
 export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8443

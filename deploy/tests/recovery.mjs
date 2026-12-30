@@ -133,7 +133,6 @@ if (stage === 'restored') {
     const page = await (await browser.newContext({ ignoreHTTPSErrors: true, baseURL: origin, locale: 'zh-TW', storageState: await root.browserState() })).newPage()
     const faults = []
     page.on('pageerror', e => faults.push(e.message))
-    page.on('dialog', d => d.accept())
     page.setDefaultTimeout(15000)
     await page.goto('/recovery')
     await page.getByRole('heading', { name: '最近一次還原' }).waitFor()
