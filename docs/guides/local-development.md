@@ -6,8 +6,8 @@
 
 ## 1. 環境需求
 
-- **Go**：1.27+（專案 `go.mod` 指定 `go 1.27.1`，本機實測 `go1.27.4`）
-- **Node.js**：22.24+ 或 24（建置映像採 Node 24.21.0）
+- **Go**：1.27.5 以上。較舊的 Go 1.21+ 會依 `go.mod` 自動下載所需版本
+- **Node.js**：22.24+ 或 24（建置映像採 Node 24.24.0）
 - **瀏覽器**：Google Chrome 或 Chromium（供多解析度 UI 回歸使用）
 - **容器與工具**（完整端到端驗收用）：Docker Compose 5+、Python 3.11+、OpenSSL、rsync
 
@@ -28,7 +28,7 @@ go vet ./... && go test -count=1 ./...
 ```
 
 - 未設定 `TEST_TEMPLATE` 時，依賴真實 PostgreSQL 的整合案例會自動略過，但所有核心領域（`matching`、`alerts`、`reachability`、`report`、`overview`、`mirror`、`coordinate`、`bundle`、`platform` 等）皆有純單元測試即時回饋。
-- 若需連同 PostgreSQL 整合案例完整執行，請透過 `bash deploy/check.sh <run-id>` 或設定 `TEST_TEMPLATE` 指向已遷移至 `V27` 的樣板資料庫。
+- 若需連同 PostgreSQL 整合案例完整執行，請透過 `bash deploy/check.sh <run-id>` 或設定 `TEST_TEMPLATE` 指向已遷移至 `V28` 的樣板資料庫。
 
 ---
 
@@ -39,7 +39,7 @@ go vet ./... && go test -count=1 ./...
 ```bash
 WORK="$HOME/workspace/tests/pointer/dev-web"
 mkdir -p "$WORK"/{work,home,tmp,npm-cache,screens}
-rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='dist' ./ "$WORK/work/"
+rsync -a --delete --exclude='.git' --exclude='/local/' --exclude='node_modules' --exclude='dist' ./ "$WORK/work/"
 
 export HOME="$WORK/home"
 export TMPDIR="$WORK/tmp"
@@ -54,7 +54,8 @@ npm ci --prefix "$WORK/work/deploy/tests"
 (cd "$WORK/work" && node deploy/tests/ui-alignment.mjs)
 ```
 
-- `npm test` 執行 40 項前端單元與元件行為測試（`apps/web/tests/*.test.mjs`）。
+- `npm test` 執行前端行為測試（`apps/web/tests/*.test.mjs`）。
+- 複製時必須排除 `local/`，其中有金鑰與實機設定。
 - `npm run build` 依序執行 `vue-tsc --noEmit` 與 `vite build`。
 - `ui-alignment.mjs` 透過合成 API 驗證 1920×1080、1440×900、1280×800、1024×768、960×700、640×400、390×844、320×568 全 8 組視口與鍵盤／焦點／側欄行為。
 

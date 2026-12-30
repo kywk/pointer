@@ -98,7 +98,7 @@
 3. **上線後確認**：
    - `curl -fsS "$PUBLIC_ORIGIN/health/ready"` 回傳 `200` 與 `{"status":"ready"}`。
    - `curl -fsS "$PUBLIC_ORIGIN/api/v1/status"` 回傳的 `version` 與核准版次一致。
-   - 核對 `migrate` 成功退出（最新 `V27`）、Worker 日誌心跳、來源更新與備份排程正常。
+   - 核對 `migrate` 成功退出（最新 `V28`）、Worker 日誌心跳、來源更新與備份排程正常。
 
 ---
 
@@ -106,4 +106,4 @@
 
 - **參考硬體**：8 vCPU、32 GiB RAM、SSD（同機部署應用與 PostgreSQL，約 1,000 服務／500 萬元件／50 萬漏洞）。
 - **外部 PostgreSQL 建議**：`shared_buffers=8GB`、`effective_cache_size=20GB`、`work_mem=16MB`、`random_page_cost=1.1`（應用程式連線已自動 `SET jit=off`，`pgxpool` 預設 `MaxConns >= 32`）。
-- **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、`V15`～`V27` 索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。
+- **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、`V15`～`V28` 索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。

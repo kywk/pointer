@@ -2,7 +2,7 @@
 
 本文件延伸[第一版規格](spec.md)，定義 Pointer 第二版（M7～M11）的核心行為與驗收案例。領域用語以 [GLOSSARY.md](../../GLOSSARY.md) 為準，系統架構與流程圖見[第二版架構與機制](../architecture/v2-mechanisms.md)，分批實作計畫見[第二版實作計畫](../tracking/devlog/v2-implementation-plan.md)，UI 與左側欄規範見 [DESIGN.md](../../DESIGN.md)。
 
-> **與第一版文件的取代關係**：本規格與 `DESIGN.md` v2.0.0 取代第一版文件（[experience.md](experience.md)、[mvp.md](mvp.md)）中的頂欄導覽、平鋪首頁、`unlisted is unknown` 待決註記，以及「CI/CD 主動推送 SBOM 延後」邊界；其餘第一版資料隔離、授權與告警狀態機規則維持不變。
+> **與第一版文件的取代關係**：本規格與 `DESIGN.md` 取代第一版文件（[experience.md](experience.md)、[mvp.md](mvp.md)）中的頂欄導覽、平鋪首頁、`unlisted is unknown` 待決註記，以及「CI/CD 主動推送 SBOM 延後」邊界；其餘第一版資料隔離、授權與告警狀態機規則維持不變。
 
 ## 核心定位與產品線分工
 
@@ -66,10 +66,10 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
 
 ### 三層聚焦總覽（取代原本平鋪式首頁）
 
-1. **系統健康單行狀態條**：來源延遲、SBOM 缺漏、比對中或受控代理異常平常收斂為頂部單行綠燈；僅在異常時展開警示橫幅與導向連結。
+1. **系統健康單行狀態條**：正常時收斂為頂部單行綠燈，異常時展開橫幅，逐項列出原因與連結。比對失敗或來源同步失敗為 `critical`。尚無清冊、比對中、清冊有缺口、來源逾期、沒有任何來源或離線包、近 24 小時分析失敗、存在無法判定的分析為 `warning`。取最嚴重者作為整體狀態。
 2. **第一層｜風險篩減漏斗 ＋ 分數分級分布**：
    - 左側漏斗依序呈現：`公開重大情資` → `版本確認命中` → **`實際用到受影響範圍（確認／疑似使用）`** → `未發現使用／待分析`。
-   - 右側分數分布呈現：`立即處理`、`嚴重 (9.0+)`、`重 (7.0–8.9)`、`中 (4.0–6.9)`、`輕 (0.1–3.9)` 筆數與比例；點擊任一區塊直接帶著篩選條件進入對應清單。
+   - 右側分數分布呈現：`立即處理`、`嚴重 (9.0+)`、`重 (7.0–8.9)`、`中 (4.0–6.9)`、`輕 (0.1–3.9)` 筆數與比例；點擊任一區塊直接帶著篩選條件進入對應清單。漏斗與分布涵蓋全部未結案告警（含接受風險），待辦清單則排除接受風險。
 3. **第二層｜今日行動（寬版左右 2:1）**：
    - 左側固定為「優先待處理告警」，依序排列：`確認使用＋立即處理` → `疑似／無法判定／分析中＋立即處理` → 其餘未結案告警；每列同時呈現 CVSS 分數、四級嚴重度、版本命中狀態與程式碼使用判定。
    - 右側依角色聚焦單一輔助面板：資安團隊看「各團隊未修復風險排行＋14 天內到期風險接受」；開發／維運看「待升級套件（含目標安全版）＋修復部署進度環圖」。
@@ -77,7 +77,7 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
 
 ### DogStack 左側導覽欄
 
-- 頁框導覽由 `topbar` 升級為 `sidebar`（[DESIGN.md](../../DESIGN.md) `2.0.0`），對齊 Whippet／Husky 側欄家族：`≥1280px` 預設展開（`248px`）、`961–1279px` 預設收合（`68px`）、`≤960px` 改為左進抽屜；頂列 `64px` 放側欄切換鈕、目前頁名與未讀通知捷徑；左下角「更多功能」向上展開帳號安全與登出。
+- 頁框導覽由 `topbar` 升級為 `sidebar`（[DESIGN.md](../../DESIGN.md)），對齊 Whippet／Husky 側欄家族：`≥1280px` 預設展開（`248px`）、`961–1279px` 預設收合（`68px`）、`≤960px` 改為左進抽屜；頂列 `64px` 放側欄切換鈕、目前頁名與未讀通知捷徑；左下角「更多功能」向上展開帳號安全與登出。
 
 ## 4　CI/CD 主動推送 SBOM（對接 Husky Plugin）
 
@@ -88,7 +88,7 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
 ### 告警與判定可分享篩選網址參數
 
 - `/alerts` 支援 `q`、`state`（預設未結案 `active`，可選 `all` 或各狀態）、`urgency`、`kind`、`severity`（`critical|high|medium|low|unscored`）、`codeUsage`（單值或逗號分隔：`used,possibly_used`、`not_used,undetermined,pending,unanalyzed` 等）、`mine=1`、`pending=1`、`service`。
-- `/assessments` 支援 `service`、`verdict`、`codeUsage`；`/vulnerabilities` 支援 `major=true`、`severity`。
+- `/assessments` 支援 `q`、`verdict`、`urgency`、`codeUsage`、`reason`、`service`、`sbom`；`/vulnerabilities` 支援 `q`、`severity`、`major=true`；`/news` 支援 `q`、`unconfirmed=1`；`/components` 支援 `q`、`risk=1`；`/intelligence` 支援 `q`、`kind`、`vulnerability`；`/deliveries` 支援 `state`、`channel`。
 
 ## 驗收案例（V2-01 ～ V2-10）
 

@@ -1,6 +1,6 @@
 # Pointer 部署與驗證
 
-使用本機 Docker Compose（實測 Engine 29.8.2、Compose 5.5.0），建置階段需能下載公開映像與 npm、Go 模組。兩個映像共用同一個不可重用的 VERSION。建置環境為 Go 1.27.5、Node 24.21.0。Vue 3.5 與 Vite 7 的實際版次以鎖檔為準。資料庫使用 PostgreSQL 17.12（Alpine 3.25）、Flyway 13.15.0。
+使用本機 Docker Compose（實測 Engine 29.8.2、Compose 5.5.0），建置階段需能下載公開映像與 npm、Go 模組。兩個映像共用同一個不可重用的 VERSION。建置環境為 Go 1.27.5、Node 24.24.0。Vue 3.5 與 Vite 8 的實際版次以鎖檔為準。資料庫使用 PostgreSQL 17.12（Alpine 3.25）、Flyway 13.15.0。
 
 ## 手動發布與本機 CI
 
@@ -149,7 +149,7 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 
 V22 會回填部署歷程，建立觸發器時短暫擋住部署回報，CD 可用相同內容重送。正式資料量的遷移與重新比對時間尚未量測，請先以備份副本演練。
 
-## 從 V22 升級到 V27
+## 從 V22 升級到 V28
 
 先備份並安排維護時段。遷移會自動執行（保留 `V19` 空號），新增第二版功能所需資料表與比對效能索引：
 
@@ -157,6 +157,7 @@ V22 會回填部署歷程，建立觸發器時短暫擋住部署回報，CD 可�
 - `V24`：公開情資受影響功能面（`vulnerable_surface`、`surface_extraction`、`surface_source`）與 `ai.surface` 背景工作類型。
 - `V25`：受控分析代理設定（`reachability_setting`）、`agent` 整合憑證類型、程式碼使用判定與分析工作佇列（`code_usage_assessment`、`analysis_job`）。
 - `V26`～`V27`：三層總覽聚合索引，以及漏洞合併、SBOM 匯入與清冊比對索引（`vulnerability_merged_into`、`sbom_revision_job`、`component_occurrence_rev_pkg/prod`、`affected_package_rev_pkg`）。
+- `V28`：團隊元件清單索引（`component_contained`）。建立期間會擋住清冊匯入。100 萬筆元件的索引約 30 MB，開發主機上約 1 秒內完成，正式規模請先以副本估計。
 
 升級後，系統管理者可在 `/integrations` 建立 `agent` 憑證並於 `/code-analysis` 啟用受控分析代理（未啟用時維持 `off`，不影響第一階段通報）；服務管理者可在服務詳情頁建立與輪替 CI/CD 推送權杖。
 
@@ -504,7 +505,7 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
 
 ## 重跑驗收
 
-在本機 Docker 主機安裝 Go 1.27、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號，決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。另一個部署會刪除資料庫容器，從備份還原到新的資料目錄，並記錄 RPO 與 RTO。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
+在本機 Docker 主機安裝 Go 1.27.5 以上（較舊的 Go 會自動下載）、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號（例如 `T03` 或 `M6-load`），決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。另一個部署會刪除資料庫容器，從備份還原到新的資料目錄，並記錄 RPO 與 RTO。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
 
 加上 `LOAD=1` 會在功能驗收後，用同一組映像執行參考負載，另需約 50 分鐘、20 GB 磁碟與 11 個以上的處理器核心，例如 `LOAD=1 bash deploy/check.sh T14`。資料為 1,000 個服務、500 萬筆元件與 50 萬筆漏洞。50 人同時操作 30 分鐘，期間加入命中 1、100、1,000 個服務的公告，核對速度、命中的服務及首次派送。結果在 `evidence/load.json`。
 

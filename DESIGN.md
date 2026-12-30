@@ -9,7 +9,7 @@ navigation-pattern: sidebar
 
 ## 品牌與基礎樣式
 
-[品牌目錄](apps/web/public/brand/)保留暫定完整圖 logo.png。左側導覽欄採英國指標犬 mark.svg 搭配 Pointer 文字，頁籤使用 favicon.svg。登入使用 login-art.png，圖中的雷達與防護盾代表威脅監測與防護。所有資產由同源提供。
+[品牌目錄](apps/web/public/brand/)保留暫定完整圖 logo.png。左側導覽欄採英國指標犬 mark.svg 搭配 Pointer 文字，頁籤使用 favicon.svg。登入使用 login-art.webp，圖中的雷達與防護盾代表威脅監測與防護。所有資產由同源提供。
 
 [共用樣式](apps/web/src/main.css)沿用 DogStack 共用 Token 與 Pointer 品牌主色：
 
@@ -22,6 +22,9 @@ navigation-pattern: sidebar
 | `--header-height` / `--sidebar-width` / `--sidebar-collapsed-width` | 64 / 248 / 68 px |
 | `--radius-sm` / `--radius-md` / `--radius-lg` | 8 / 12 / 16 px |
 | `--spacing-unit` / `--font-size-body` | 4 / 14 px |
+| `--content` / `--gutter` | 1360 px / `clamp(16px, 3vw, 24px)` |
+
+元件固定值：欄位框線 `#8491A2`、欄位字重 400、欄名與按鈕字重 550、輔助文字 12.3 px（0.88rem）。清單列上下 12、左右 6 px，移入底色 `#F8FAFC`。標籤 12 px、圓角 16、左右 8 px。錯誤訊息 `#962C1D`／`#FFF3EC`，警告 `#6B4300`／`#FFF5DB`。底色轉換 140–180 ms，按下時亮度降至 94%。
 
 優先使用本機 Inter、Noto Sans TC，再退回系統無襯線字；CVE 編號、CVSS 數值、Commit SHA、檔案路徑與行號使用等寬字（`tabular-nums`）。頁名 24、區塊 18、主導覽 15、內文 14、分組約 12 px。桌面內容外距 24 px，窄版 16 px，內容最大寬度 1360 px。圖示用 20–22 px 線條（Lucide 風格），單行資料列至少 40 px，一般按鈕至少 36 px，欄位與觸控操作至少 40–44 px。
 
@@ -64,11 +67,23 @@ navigation-pattern: sidebar
 
 - **平面優先原則（Flat-By-Default）**：白底區塊以 `1px solid #DFE5EC` 細框置於 `#F5F7FA` 畫布；區塊內部項目以留白與水平細線分隔，不雙重巢狀外框卡片，不對列表列加彩色左側條。
 - 儲存、帳號操作、清冊匯入、報告匯出成功訊息在右上顯示約 3 秒（`role="status"`）。工作進度、分析中、來源異常、派送結果與可重試錯誤（`role="alert"`）留在原處。高風險動作統一使用原生 `<dialog>` 確認對話框（`ConfirmDialog`，支援 Esc、背景點擊與焦點返回，不使用 `window.confirm`）。頁面初始載入採用平面骨架屏（`SkeletonBlock`，尊重 `prefers-reduced-motion`）取代空白或純文字載入態。
-- 寬表格與趨勢圖在區塊內捲動，保留鍵盤選點與數值表格替代。
+- 寬表格、程式片段與趨勢圖在區塊內捲動。可捲動區帶 `tabindex="0"`、`role="region"` 與名稱，趨勢圖另保留鍵盤選點與數值表格替代。
+- 清單列以直線分隔，不加圓角。卡片四邊內距相同，最後一個元素不留下方外距。同列並排的卡片等高。
+- 與其他內容並列的連結高度至少 24 px。長網址、Commit SHA 與檔案路徑可在任意處換行，窄版不得裁切操作按鈕。
+- 頁面固定保留捲軸位置（`scrollbar-gutter: stable`），內容長短改變時不左右位移。
+
+### 載入、清單與錯誤
+
+- **一次顯示**：身分與頁面程式都就緒後才顯示頁框，頁籤與頁尾不得在之後推移內容。各頁累計版面位移（CLS）以 0.1 以下為目標。
+- **骨架**：首次載入用 `SkeletonBlock`，清單與詳情 6–8 列，設定與小型清單 2–6 列。有舊資料時保留舊資料並在狀態列顯示更新中，不換回骨架。
+- **狀態列**：`ListStatus` 依序處理載入、筆數、失敗與「重試查詢」。空清單須說明原因與下一步，並區分「查無結果」和「尚無資料」。
+- **登入表單**：立即顯示並停用送出，登入選項到齊後才啟用。
+- **匯出**：按鈕顯示「匯出中…」，一次只進行一項。成功訊息附檔名，錯誤顯示在按鈕下方。
+- 行為細節見[前端行為契約](docs/requirements/spec.md#前端行為契約)。
 
 ## 依畫面重建
 
-左側導覽版型為 2.0.0。網址與角色見[第一版規格](docs/requirements/spec.md#網址與權限對照)與[第二版規格](docs/requirements/v2-spec.md)。所有尺寸以 CSS px 表示。
+網址與角色見[第一版規格](docs/requirements/spec.md#網址與權限對照)與[第二版規格](docs/requirements/v2-spec.md)。所有尺寸以 CSS px 表示。
 
 | 畫面 | 結構與尺寸 | 驗收時觀察 |
 | --- | --- | --- |
@@ -151,6 +166,6 @@ node deploy/tests/ui-alignment.mjs
 git diff --check
 ```
 
-獨立回歸攔截 API 並使用合成帳號，逐一檢查 1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
+獨立回歸攔截 API 並使用合成帳號，逐一檢查 1920×1080、1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
 **跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.2.4`。

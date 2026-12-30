@@ -13,7 +13,7 @@
 
 ---
 
-## 2. Schema Upgrade Runbook (`V14 → V27`)
+## 2. Schema Upgrade Runbook (`V14 → V28`)
 
 Flyway migrations live in [db/migrations/](../../db/migrations/) (**preserving skipped `V19`**) and match `schema` in `services/server/internal/platform/http.go`. Always block external writes, stop `web`/`api`/`worker`, take a verified manual backup, and then run migrations.
 
@@ -21,7 +21,7 @@ Flyway migrations live in [db/migrations/](../../db/migrations/) (**preserving s
 | --- | --- |
 | **V14 → V15** | Locks `assessment` to backfill component search keys and build risk indexes (~10s for 510k rows, ~2× temporary space); size maintenance window & WAL on a replica first |
 | **V15 → V22** | Introduces 3-account split (`APP_PGUSER` / `BACKUP_PGUSER`); triggers background advisory re-parse and matching; **re-import existing SBOMs** so OS source-package & epoch metadata are populated; `V22` briefly blocks CD deployment writes |
-| **V22 → V27** | Adds v2 tables and matching performance indexes: `V23` (CI ingest tokens & source coordinates), `V24` (vulnerable surfaces & `ai.surface`), `V25` (`reachability_setting`, `agent` credentials, code-usage assessments & analysis jobs), `V26` (3-layer overview indexes), `V27` (vulnerability merge, SBOM job & revision matching indexes). Controlled analysis agent defaults to `off` |
+| **V22 → V28** | Adds v2 tables and matching performance indexes: `V23` (CI ingest tokens & source coordinates), `V24` (vulnerable surfaces & `ai.surface`), `V25` (`reachability_setting`, `agent` credentials, code-usage assessments & analysis jobs), `V26` (3-layer overview indexes), `V27` (vulnerability merge, SBOM job & revision matching indexes), `V28` (index for team component lists; blocks SBOM imports while it builds). Controlled analysis agent defaults to `off` |
 
 **Rollback policy**: Never downgrade schema in place or delete the original data directory. Keep the original DB for inspection and restore the pre-upgrade dump into a fresh empty database.
 

@@ -102,4 +102,4 @@ curl -fsS "$PUBLIC_ORIGIN/api/v1/status"
 
 - **Reference host**: 8 vCPU, 32 GiB RAM, SSD (co-located app + PostgreSQL for ~1,000 services / 5M components / 500K vulnerabilities).
 - **External PostgreSQL tuning**: `shared_buffers=8GB`, `effective_cache_size=20GB`, `work_mem=16MB`, `random_page_cost=1.1` (Pointer disables JIT per connection and sets `pgxpool` `MaxConns >= 32`).
-- **Disk headroom**: ~6 GB base DB; budget additional space for WAL, 30-day backups, `V15`–`V27` index builds, and ≥ 5 GB `/tmp` for OSV / offline bundles.
+- **Disk headroom**: ~6 GB base DB; budget additional space for WAL, 30-day backups, `V15`–`V28` index builds, and ≥ 5 GB `/tmp` for OSV / offline bundles.

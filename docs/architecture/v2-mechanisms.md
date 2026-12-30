@@ -101,9 +101,9 @@ stateDiagram-v2
     VexExported --> [*]
 ```
 
-## 5　資料模型與 Flyway 遷移規劃（V23 ～ V26）
+## 5　資料模型與 Flyway 遷移規劃（V23 ～ V28）
 
-接續現有最新遷移 `V22__deployment_fact.sql`（保留 V19 空號），新增四支遷移並同步更新 [schema](../../services/server/internal/platform/http.go)：
+接續現有最新遷移 `V22__deployment_fact.sql`（保留 V19 空號），新增下列遷移並同步更新 [schema](../../services/server/internal/platform/http.go)：
 
 | 遷移版本 | 目的與主要資料表／欄位 |
 | --- | --- |
@@ -111,6 +111,8 @@ stateDiagram-v2
 | `V24__vulnerable_surface.sql` | 1. 新增 `vulnerable_surface`（對應 `vulnerability_id` 與 `package_key`，記錄 `revision`、`summary`、`affected_modules[]`、`affected_symbols[]`、`required_conditions`、`citations` JSONB、`provider`、`confidence`、`generated_at`）。 |
 | `V25__code_usage_analysis.sql` | 1. 新增 `code_usage_assessment`（對應 `assessment_id`、`build_id`、`surface_id`、`verdict`: `used` \| `possibly_used` \| `not_used` \| `undetermined` \| `pending`、`confidence`、`evidence_chain` JSONB（相依路徑＋檔案路徑＋行號＋摘錄）、`search_scope`、`failure_reason`、`cache_key`、`cached_from_id`、`reviewed_by`、`reviewed_at`、`review_note`）。<br>2. 新增 `analysis_job`（PostgreSQL 佇列：`code_usage_id`、`status`、`external_task_id`、`attempts`、`timeout_at`、`last_error`）。 |
 | `V26__severity_and_overview_indexes.sql` | 1. 補齊 `alert`、`assessment`、`code_usage_assessment` 的複合索引，支援三層總覽漏斗統計、五階分數分布聚合（`immediate`／`critical`／`high`／`medium`／`low`／`unscored`）與依程式碼使用判定篩選告警。 |
+| `V27__matching_indexes.sql` | 漏洞合併、SBOM 匯入工作與依清冊比對的索引。 |
+| `V28__component_containment_index.sql` | 依清冊查詢所含軟體，加速團隊的元件清單。 |
 
 ## 6　OpenAPI 契約異動清單（同步 `contracts/openapi.yaml`）
 
@@ -126,9 +128,9 @@ stateDiagram-v2
 | VEX 匯出 | `GET /api/v1/services/{id}/vex` | 授權成員 | 輸出 OpenVEX 0.2 或 CycloneDX VEX JSON（僅含已確認排除／影響狀態） |
 | 三層總覽 | `GET /api/v1/overview`（擴充回傳結構） | `member` | 新增 `funnel`（四段漏斗數字）、`severityBands`（含立即處理與輕／中／重／嚴重／未評分）、`health`（單行健康聚合），告警列附 `codeUsageVerdict` 與 `severity` |
 
-## 7　後端模組擴充建議
+## 7　後端模組邊界
 
-沿用 [Go 模組化單體](../adr/0005-go-modular-monolith.md)，在 `services/server/internal/` 新增兩個高內聚模組，避免把程式碼分析邏輯混進公開情資 `ai/` 模組：
+沿用 [Go 模組化單體](../adr/0005-go-modular-monolith.md)，在 `services/server/internal/` 以兩個模組承擔第二階段，避免把程式碼分析邏輯混進公開情資 `ai/` 模組：
 - `internal/surface/`：公開情資受影響功能面萃取、版本管理與查詢（呼叫既有公開 AI 供應端）。
 - `internal/reachability/`：第二階段程式碼使用分析佇列、快取鍵計算、受控代理派發與回報驗簽、人工確認與 VEX 序列化。
 - 既有的 `inventory/` 擴充 CI 推送端點與原始碼座標；`overview/` 升級為三層漏斗與分數分布聚合；`alerts/` 與 `exposure/` 關聯呈現兩段式報告與單一證據鏈。

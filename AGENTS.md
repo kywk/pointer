@@ -1,22 +1,23 @@
 # Pointer
 
-Pointer 資安前線情報站專案主規範、不變量與細部規範索引。
+企業內網的漏洞情資與影響分析系統：Vue 3 前端、Go 模組化單體、PostgreSQL。本檔為主規範，與細則衝突時以本檔為準。
 
-## 主規範與細部規範
+## 不變量
 
-動手前依任務領域讀取對應細則；連結不代表自動載入。主規範與細則衝突時以主規範為準。
+- **未知不等於安全**：比對中、失敗、缺清冊、公告未涵蓋版本與無法判定，都要明示，不得顯示為不受影響或零風險。
+- **判定權屬於確定性規則**：版本比對決定告警與通報。AI 與受控代理只補充證據，失敗時不影響通報，也不自動靜音（[ADR-0011](docs/adr/0011-two-stage-impact-and-controlled-code-analysis.md)）。
+- **公司資料不進公開 AI**：公開 AI 只接收公開情資。每支 API 逐次檢查角色與服務授權，總數與通知連結也不得洩漏。
+- **契約同步**：HTTP 異動同時更新 [openapi.yaml](contracts/openapi.yaml)、Go 與 Vue。已發布的欄位與網址不改名、不移除。
+- **遷移只增不改**：新增 [Flyway 遷移](db/migrations/)時同步 [platform/http.go](services/server/internal/platform/http.go) 的 `schema` 常數。`V19` 為永久空號。
+- **測試產物不進專案目錄**：依賴、建置、快取、截圖與資料庫檔案一律放 `~/workspace/tests/pointer/<任務>/`。複製原始碼時排除 `local/`，其中有金鑰與實機設定。
 
-| 細則 | 用途 |
+## 依工作讀取
+
+| 工作 | 先讀 |
 | --- | --- |
-| [tech-stack.md](.agent-rules/tech-stack.md) | 技術堆疊、執行期版本與核心架構選型（Vue 3/TS、Go 1.27+、PostgreSQL 17/Flyway） |
-| [project-structure.md](.agent-rules/project-structure.md) | 專案目錄結構、文件配置與前後端模組職責 |
-| [tracking.md](.agent-rules/tracking.md) | 工作追蹤、devlog 歷史紀錄與 handoff 交接維護規則 |
-| [verification.md](.agent-rules/verification.md) | 前後端測試、隔離環境與多解析度 UI 回歸驗證原則 |
-
-## 專案核心不變量
-
-- **規格與用語**：行為與驗收案例查 [第一版規格](docs/requirements/spec.md)、[第二版規格](docs/requirements/v2-spec.md)與 [GLOSSARY.md](GLOSSARY.md)。第二版資料模型與狀態機查 [v2-mechanisms.md](docs/architecture/v2-mechanisms.md)。
-- **前端介面**：版型、色票、無障礙與產品線側欄聯動（Whippet／Husky／Corgi）先讀 [DESIGN.md](DESIGN.md)。
-- **部署與操作指南**：環境設定、本機開發、CI/CD 整合與復原見 [docs/guides/](docs/guides/README.md) 與 [deploy/README.md](deploy/README.md)。
-- **發布續辦**：目前狀態與實機發布缺口見 [handoff.md](docs/tracking/handoff/handoff.md)（v2 功能 `M7`–`M11` 已完成）。
-- **契約與遷移**：HTTP 契約異動同步更新 [contracts/openapi.yaml](contracts/openapi.yaml)、Go 與 Vue；新增 [Flyway 遷移](db/migrations/)（保留跳號 `V19`）同步更新 `schema` 常數（[platform/http.go](services/server/internal/platform/http.go)）。
+| 改行為或重建產品 | [第一版規格](docs/requirements/spec.md) → [第二版規格](docs/requirements/v2-spec.md)，用語見 [GLOSSARY.md](GLOSSARY.md) |
+| 改畫面 | [DESIGN.md](DESIGN.md)。共用設計與側欄異動有跨專案聯動規則 |
+| 改後端或資料模型 | [模組地圖](.agent-rules/project-structure.md)、[技術選型](.agent-rules/tech-stack.md)、[機制](docs/architecture/mechanisms.md)、[第二版機制](docs/architecture/v2-mechanisms.md) |
+| 驗證與結案 | [verification.md](.agent-rules/verification.md)、[tracking.md](.agent-rules/tracking.md) |
+| 部署、設定、復原 | [docs/guides/](docs/guides/README.md)、[deploy/README.md](deploy/README.md) |
+| 接手未完工作 | [handoff.md](docs/tracking/handoff/handoff.md) |

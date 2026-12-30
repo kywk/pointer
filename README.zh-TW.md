@@ -8,7 +8,7 @@ Pointer 是企業內網的繁體中文／英文漏洞情報與威脅影響分析
 
 - **部署與操作**　依[部署設定指南](docs/guides/deployment-configuration.md)（[English](docs/guides/deployment-configuration.en.md)）設定環境變數、四種拓撲、TLS 與資料庫分權，或依[空白環境啟動步驟](deploy/README.md#在空白環境啟動)快速試用並完成[首次登入](deploy/README.md#首次登入)。完整操作與整合手冊見 [docs/guides/](docs/guides/README.md)（含本機開發、CI/CD 與受控代理、備份與復原）。
 - **了解產品**　從[第一版規格](docs/requirements/spec.md)與[第二版規格](docs/requirements/v2-spec.md)查看使用流程、驗收案例與取代關係，名詞見[詞彙表](GLOSSARY.md)。
-- **了解設計**　查看[介面規格與畫面驗收](DESIGN.md)（v2.0.0）、[系統架構](docs/architecture/overview.md)、[第二版機制](docs/architecture/v2-mechanisms.md)、[離線架構圖](docs/architecture/pointer-system.html)與[設計決策](docs/adr/)（含 [ADR-0012 多語系架構](docs/adr/0012-i18n-architecture.md)）。
+- **了解設計**　查看[介面規格與畫面驗收](DESIGN.md)、[系統架構](docs/architecture/overview.md)、[第二版機制](docs/architecture/v2-mechanisms.md)、[離線架構圖](docs/architecture/pointer-system.html)與[設計決策](docs/adr/)（含 [ADR-0012 多語系架構](docs/adr/0012-i18n-architecture.md)）。
 - **接續開發**　查看[交接重點](docs/tracking/handoff/handoff.md)、[第二版計畫](docs/tracking/devlog/v2-implementation-plan.md)與[任務紀錄](docs/tracking/devlog/tasks.md)。Agent 入口與細則見 [AGENTS.md](AGENTS.md) 與 [.agent-rules/](.agent-rules/project-structure.md)。
 
 ## 開發與驗證
@@ -16,7 +16,7 @@ Pointer 是企業內網的繁體中文／英文漏洞情報與威脅影響分析
 | 要驗證的內容 | 入口 |
 | --- | --- |
 | Vue 單元測試、建置與多解析度 UI 回歸 | 在 `~/workspace/` 隔離副本執行 `npm ci --prefix apps/web`、`npm test --prefix apps/web`、`npm run build --prefix apps/web` 與 `node deploy/tests/ui-alignment.mjs`（詳見[本機開發指南](docs/guides/local-development.md)與[介面驗收](DESIGN.md#驗收與聯動)） |
-| Go 邏輯與純單元測試 | 在 `services/server` 以 Go 1.27+ 執行 `go vet ./...`、`go test ./...`。缺少 `TEST_TEMPLATE` 時略過資料庫案例 |
+| Go 邏輯與純單元測試 | 在 `services/server` 以 Go 1.27.5+ 執行 `go vet ./...`、`go test ./...`。缺少 `TEST_TEMPLATE` 時略過資料庫案例 |
 | PostgreSQL、HTTP 契約、V2 與四種部署組合 | 依[重跑驗收](deploy/README.md#重跑驗收)執行 `bash deploy/check.sh <run-id>`。參考負載另加 `LOAD=1` |
 
 若要從零重建，先按[第一版規格的重建順序](docs/requirements/spec.md#重建順序與交付檢查)與[第二版規格](docs/requirements/v2-spec.md)走一次，再用兩個團隊核對付款服務案例與 `V2-01`～`V2-10`。歷次測量保留在[任務紀錄](docs/tracking/devlog/tasks.md)。
