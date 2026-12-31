@@ -463,3 +463,14 @@ Trivy 0.77.0，弱點資料庫 2026-12-24 07:22 UTC，arm64。依映像中的套
 **HP01、02、09**　以兩服務同名建置在本機 HTTPS 執行 prepare、upload、poll。1.6 首次回應遺失再遇 429，等待約 3 秒後完成，三次請求本文與鍵相同。1.7 暫停背景工作後逾時，沿用工作 12 續查成功。每服務各一筆匯入稽核。受理後故障注入得到 failed 與 sbom_format。跨服務上傳 403、他人工作 404、撤銷與輪替舊權杖 401，拒絕稽核共 6 筆。證據見 ~/workspace/tests/pointer/hp1231/t12/evidence/。
 
 **部署**　`bash deploy/check.sh M12-hp1231` 通過 Go、契約與映像。四種部署中 bundled-all、external-split 在情資詳情切回桌面後找不到「情資來源」，另兩種通過。修正導覽操作後併入 M13 重驗。
+
+<a id="husky-m13"></a>
+## Husky M13｜部署產物與環境
+
+**T27、T28**　`74d4b92`、`b6ba25c` 合於 `b9abee5`，V29 產物身分及部署時間，V30 環境分類。以本機 OrbStack 從 V28 備份升級，舊 multipart 重送沿用原識別碼與稽核筆數。實送證據見 ~/workspace/tests/pointer/hp1231/t12/evidence/m13-hp03-05.json。
+
+**HP03～05、10**　兩個實際 JAR 同 SHA 不同建置分別入庫，同建置修改摘要回 409，舊映像仍可推送。CD 先到再補件、執行個體快照衝突、兩服務獨立分類及保留覆寫通過。分類版本衝突、降級轉審查、CD 憑證輪替與停用服務使用資料庫測試。320 px 展示頁測中英文、複製與憑證預填。缺摘要時部署顯示 digest_unverified，但告警仍列 verify，未執行結案。保留 m13-digest-blocker.json 供 M14 回歸。
+
+**部署**　`bash deploy/check.sh M13-hp1231` 通過 Go（含 PostgreSQL）、契約、映像、V15 升級及 M12 導覽回歸。bundled-split、external-all 通過，另外兩組在 reading.mjs 檢查隱藏的命中結果逾時。
+
+Vue 首輪 57/59，舊斷言仍預期「映像摘要」，且測試副本缺少後端翻譯掃描來源。下一批修正斷言後用完整副本重跑。
