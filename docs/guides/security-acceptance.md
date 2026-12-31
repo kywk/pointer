@@ -48,8 +48,8 @@ python3 -B deploy/tests/release.py
 
 每分鐘在監測機執行 `python3 -B deploy/monitor.py config.json sample.json state.json`。參考 [設定](../../deploy/monitor.example.json)，每個環境和服務獨立持久目錄。primary 和 fallback 是受管絕對路徑，從標準輸入讀事件 JSON，以 id 去重，確認送達才退出 0。連續兩輪缺樣、狀態升級及恢復可用 [測試](../../deploy/tests/monitor.py) 演練。獨立平台另監看每分鐘成功訊號，兩次未到即接手。拒絕把 Docker socket、擁有者帳密或原始請求交給監測端。
 
-- DBA 在既有受限收集器執行 `psql -XqAt -v ON_ERROR_STOP=1 -v version="$VERSION" -f deploy/sample.sql`。僅匯出彙總，加上 scope。外部儲存端另提供 copyHours、readable、locked，主機端提供 freePercent、tlsDays。用同輪採樣，缺值留空或省略。HTTPS 由監測機另測。測試門檻見[機制](../architecture/security-mechanisms.md)。
-- 初版以近一天重大告警至首次 delivery_attempt 的最長時間預警。未派送持續計時。這個時間點尚不能證明管道已實際發出請求。僅站內通知、停用來源及不同 SLA 需評審適用範圍。正式補證先評審最小彙總欄位（適用筆數、實際送出時間、未知筆數），不授予監測者查詢業務表的權限。
+- DBA 在既有受限收集器執行 `psql -XqAt -v ON_ERROR_STOP=1 -v version="$VERSION" -f deploy/sample.sql`。僅匯出彙總，加上 scope。收集角色依 [SQL](../../deploy/sample.sql) 僅讀取 worker_heartbeat、source、notice、alert、notification_alert、notification、delivery、delivery_attempt 的必要欄位，包含 notice 的 alert_id、urgency、created_at、handled_at。監測端無業務表讀權。依[獨立採樣指南](../../deploy/monitor.md)接入磁碟、已驗副本及保存鎖三份來源，TLS 由監測機直接驗證。門檻見[機制](../architecture/security-mechanisms.md)。
+- V32 以近一天首次重大 notice.created_at 至首次 delivery_attempt.dispatched_at 的最大差值預警。SMTP 完整寫出郵件或 Slack 寫出請求才記時，回覆遺失仍列結果未知。待處理或尚未寫出持續計時，排除已判定僅站內的通知。可能送出但缺時間證據時回報未知，已知超過 60 秒優先升級。舊資料不以 started_at 回填。
 - 主機留存鎖定操作紀錄，受限稽核端以 requestId、主體及目標代號、操作 ID 與 UTC 時間關聯。逐項測未授權查閱、竄改、保存及敏感標記。另依[復原手冊](backup-and-recovery.md)由不同人演練，不以本機副本代表異機保留鎖。
 
 ### 受管試行重跑
@@ -58,16 +58,16 @@ python3 -B deploy/tests/release.py
 
 ```bash
 (cd deploy/trust && go vet ./... && go test -count=1 ./... && go build -o ../../../sit/release-trust .)
-python3 -B deploy/tests/managed_sit.py "$INDEX_SHA"
+python3 -B deploy/tests/managed_sit.py "$INDEX_SHA" --database both
 node deploy/tests/load/acceptance.test.mjs
 ```
 
-測試以合成金鑰、回環 HTTPS、臨時專案及隨附空庫演練合併、分離模式，替換主機設定路徑與本機 socket。到 waiting 即拆除，不可作為主管開流或正式核准紀錄。外部庫的受管操作與正式簽署仍待獨立演練。
+測試以合成金鑰、回環 HTTPS、臨時專案及隨附與外部測試庫演練合併、分離模式。隨附庫停在 waiting，外部庫以合成收據演練確認。全程不切換流量，正式簽署與開流仍須獨立演練。
 
 ### 正式覆核
 
-1. 建置人員凍結一次 Git、平台、VERSION、封裝與 index 摘要。報告要對應這批映像，任一檔案異動重建索引並重驗。保留掃描結果目錄原狀，交付為受管主機的 risk/。正式 evidence.json 使用 `{"format":1,"risk":"<passed.json 的 SHA256>","entries":[]}`，每站每項填一列，欄位見 [合成範本](../../deploy/tests/risk.py)。sit 僅使用 format、entries。覆核人須按 ref 調閱受限原件並比對 sha256，檢查工具版本、授權範圍與實際結果。受管入口在套用與確認開流時會重算掃描、SBOM、裁決及 KEV 摘要，重查時效。
-2. QA 以獨立壓測端與 8 vCPU、32 GiB、SSD 參考機執行，閒置率確認後才排 50 人 30 分鐘。現有 load.py 在本機啟動用戶端，只能提供同機比較。分列 inventory_load_seconds、千份清冊比對、公告發布、入庫、命中、重評、首次派送及回覆。派送端另核對實際請求時間。試跑縮短、缺樣、混版或未達規模均不得核准 R10。
+1. 建置人員凍結一次 Git、平台、VERSION、封裝與 index 摘要。報告要對應這批映像，任一檔案異動重建索引並重驗。保留掃描結果目錄原狀，交付為受管主機的 risk/。正式 evidence.json 使用 `{"format":1,"risk":"<passed.json 的 SHA256>","entries":[]}`，每站每項填一列，欄位見 [合成範本](../../deploy/tests/risk.py)。sit 僅使用 format、entries。簽署前先依[原件核對指南](../../deploy/evidence.md)以 --originals 比對雙站原件與索引。覆核人須按 ref 調閱受限原件並比對 sha256，檢查工具版本、授權範圍與實際結果。受管入口在套用與確認開流時會重算掃描、SBOM、裁決及 KEV 摘要，重查時效。
+2. QA 以獨立壓測端與 8 vCPU、32 GiB、SSD 參考機執行，閒置率確認後才排 50 人 30 分鐘。依[分離壓測端](../../deploy/tests/load/README.md)設定 LOAD_SSH。未設定時僅供同機比較。分列 inventory_load_seconds、千份清冊比對、公告發布、入庫、命中、重評、首次派送及回覆。派送端另核對實際請求時間。試跑縮短、缺樣、混版或未達規模均不得核准 R10。
 3. 發布人員依[發布表](../requirements/release.md)比對兩站同版 R01～11，另查信任清單版本與期限、回復版及主金鑰、維護窗和獨立復原紀錄。任何缺件即暫緩，人工決策與實際開流時間另記。
 
 | 未驗證項目 | 補證主責 |

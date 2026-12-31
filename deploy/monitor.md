@@ -30,3 +30,21 @@ python3 -B deploy/monitor.py --watchdog watchdog.json heartbeat.json watchdog-st
 ```
 
 隔離演練可停止主監測兩輪，再恢復兩輪，核對備援各收到一次失聯與恢復。另中斷主要通道，核對備援接收同一筆事件。正式保存端的強制鎖和獨立值班平台須在實際環境取證。
+
+
+## 限制資料庫採樣權限
+
+DBA 在 V32 遷移後建立獨立登入角色，只給指定資料庫的連線與 public schema 的 USAGE。以資料表擁有者身分在 psql 指定既有角色名（`-v collector=pointer_collector`），授予 [sample.sql](sample.sql) 使用的 27 個欄位。確認該角色沒有其他群組繼承權限。僅在受管收集器使用此角色，監測機只收彙總。
+
+```sql
+BEGIN;
+GRANT SELECT (version, stopped_at, last_run) ON worker_heartbeat TO :"collector";
+GRANT SELECT (enabled, last_success, active_since, interval_minutes) ON source TO :"collector";
+GRANT SELECT (alert_id, urgency, created_at, handled_at) ON notice TO :"collector";
+GRANT SELECT (id, closed_at) ON alert TO :"collector";
+GRANT SELECT (alert_id, notification_id) ON notification_alert TO :"collector";
+GRANT SELECT (id, kind, urgency) ON notification TO :"collector";
+GRANT SELECT (id, notification_id, state, created_at, tries) ON delivery TO :"collector";
+GRANT SELECT (delivery_id, number, result, dispatched_at) ON delivery_attempt TO :"collector";
+COMMIT;
+```

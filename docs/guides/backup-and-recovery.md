@@ -2,7 +2,7 @@
 
 [English](backup-and-recovery.en.md) | **繁體中文**
 
-本指南整理 Pointer 的資料庫備份策略、版本升級檢查（`V14→V15→V22→V28→V31`）與災難還原對帳流程。
+本指南整理 Pointer 的資料庫備份策略、版本升級檢查（`V14→V15→V22→V28→V31→V32`）與災難還原對帳流程。
 
 ---
 
@@ -40,7 +40,7 @@ python3 -B deploy/archive.py probe "$VAULT_PROBE"
 
 ---
 
-## 2. Schema 升級注意事項（V14 → V31）
+## 2. Schema 升級注意事項（V14 → V32）
 
 Flyway 遷移位於 [db/migrations/](../../db/migrations/)，**永久保留跳號 `V19`**，且與 `services/server/internal/platform/http.go` 的 `schema` 常數對齊。每次升級前皆須：封鎖外部寫入 → 停止 `web`/`api`/`worker` → 執行手動備份並確認校驗檔 → 再執行新版遷移。
 
@@ -50,6 +50,7 @@ Flyway 遷移位於 [db/migrations/](../../db/migrations/)，**永久保留跳�
 | **V15 → V22** | 啟用三帳分權（`APP_PGUSER`／`BACKUP_PGUSER`）；升級後背景自動重讀 CVE／OSV 公告並重算有效清冊；OS 套件（rpm/deb/apk）之來源套件與 epoch 僅於匯入時解析，須**重新匯入既有清冊**；`V22` 回填部署歷程期間會短暫擋住 CD 回報 |
 | **V22 → V28** | 新增第二版資料表與效能索引：`V23`（CI 推送權杖與原始碼座標）、`V24`（受影響功能面與 `ai.surface`）、`V25`（`reachability_setting`、`agent` 憑證類型、程式碼使用判定與分析佇列）、`V26`（總覽聚合索引）、`V27`（漏洞合併、SBOM 匯入工作與清冊比對索引）、`V28`（團隊元件清單索引，建立期間會擋住清冊匯入）。升級後受控分析代理預設維持 `off`，不影響第一階段通報 |
 | **V28 → V31** | V29 回填映像產物，V30 加入服務環境分類覆寫，V31 新增修復歷程。維持自動回填關閉，依 [HP12](husky-acceptance.md#hp12) 驗證舊請求、人工流程和還原。 |
+| **V31 → V32** | V32 記錄各次外送完整寫出時間，歷史缺值維持未知。隨附庫更換擁有者前請依[分帳程序](../../deploy/postgres-bootstrap.md)由 DBA 演練搬遷。 |
 
 **失敗回復原則**：禁止直接降版 schema 或刪除原資料目錄。若遷移中途失敗或新舊 schema 不相容，應保留原庫供查核，並依第 3 節以舊版備份還原至全新空庫。
 
