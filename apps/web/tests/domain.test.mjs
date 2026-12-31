@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { load } from './vite.mjs'
 
 const { messageOf, useTask } = await load('useTask.ts')
+const { locale, setLocale } = await load('i18n.ts')
 const { spanText } = await load('spans.ts')
 const { refusalOf } = await load('bundle.ts')
 const { conflictText, stateText, gapText: deployGapText, kindText } = await load('deployment.ts')
@@ -70,8 +71,20 @@ test('bundle refusalOf returns actionable zh-TW messages for all error codes', (
   assert.match(refusalOf({ detail: {}, errorCode: 'unknown_code' }), /伺服器日誌/)
 })
 
-test('deployment helpers format conflicts, state caveats, gaps, and report kinds', () => {
-  assert.match(conflictText({ code: 'image_mismatch', builds: ['b1', 'b2'] }), /映像摘要.*b1、b2/)
+test('artifact conflicts and verification blockers follow the selected language', async t => {
+  const original = locale.value
+  t.after(() => setLocale(original))
+  const conflict = { code: 'image_mismatch', builds: ['b1', 'b2'] }
+  const blocker = { code: 'digest_mismatch', builds: ['b1'] }
+  await setLocale('zh-TW')
+  assert.match(conflictText(conflict), /產物識別資訊：b1、b2/)
+  assert.match(blockerText(blocker, 'production'), /運行中的產物與清冊登錄的不同：b1/)
+  await setLocale('en')
+  assert.match(conflictText(conflict), /different artifacts: b1, b2/)
+  assert.match(blockerText(blocker, 'production'), /running artifact differs from the one recorded in the SBOM: b1/)
+})
+
+test('deployment helpers format state caveats, gaps, and report kinds', () => {
   assert.match(stateText({ state: 'unconfirmed', completeAt: null, versions: [] }), /互相矛盾/)
   assert.match(stateText({ state: 'partial', completeAt: null, versions: [] }), /部分回報/)
   assert.match(stateText({ state: 'confirmed', completeAt: '2026-12-01T00:00:00Z', versions: [{ observedAt: '2026-12-02T00:00:00Z' }] }), /快照之後另有變動/)
@@ -101,6 +114,5 @@ test('digest, recovery, chart, organization, inventory, alert, and assessment he
   assert.equal(inventoryGapText({ code: 'missing_version', count: 3 }), '缺少可比對版本 3 個')
 
   assert.equal(actionText({ id: 1, action: 'opened', from: null, to: null, actor: null, note: null, at: '', detail: {} }), '發現確認命中')
-  assert.match(blockerText({ code: 'environment_unconfirmed', builds: [] }), /部署|確認|快照|矛盾|environment_unconfirmed/)
   assert.match(reasonText('unlisted_version'), /未涵蓋/)
 })

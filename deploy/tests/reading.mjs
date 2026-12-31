@@ -194,6 +194,7 @@ try {
   await fresh.getByText('共 2 個漏洞').waitFor()
   await fresh.getByRole('link', { name: 'CVE-2026-95004' }).click()
   await fresh.getByRole('cell', { name: '未知', exact: true }).waitFor()
+  await fresh.getByRole('tab', { name: '公司影響', exact: true }).click()
   await fresh.getByText('你可查看的服務沒有命中這個漏洞。').waitFor()
   await narrow(fresh)
   await fresh.getByRole('link', { name: '關注清單', exact: true }).click()
