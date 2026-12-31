@@ -73,21 +73,36 @@ def endpoint(url):
     return parts
 
 
-def validate_config(cfg):
+def validate_artifact(item, required=True):
+    image = item.get("imageDigest")
+    if "imageDigest" in item:
+        check(re.fullmatch(r"sha256:[a-f0-9]{64}", image), "invalid_artifact")
+    if "artifactType" not in item and "artifactDigest" not in item:
+        check(image or not required, "missing_artifact")
+        return
+    kind, value = item["artifactType"], item["artifactDigest"]
+    check(kind in ("image", "jar", "war", "archive", "package", "binary")
+          and re.fullmatch(r"sha256:[a-f0-9]{64}", value)
+          and (not image or (kind == "image" and image == value)), "invalid_artifact")
+
+
+def validate_config(cfg, cd=False):
     check(cfg["schemaVersion"] == 1 and valid_id(cfg["serviceId"]))
     check(endpoint(cfg["api"]).path.rstrip("/") == "/api/v1")
-    check(re.fullmatch(r"[A-Z_][A-Z0-9_]*", cfg["tokenEnv"]))
+    check(re.fullmatch(r"[A-Z_][A-Z0-9_]*", cfg["cdTokenEnv" if cd else "tokenEnv"]))
+    if cd:
+        check(cfg["environment"] and cfg["cdTokenEnv"] != cfg.get("tokenEnv"))
+        return
     build = cfg["build"]
     required = {"buildId", "version", "repoUrl", "commitSha", "branch", "sourceProvider"}
-    check(required <= build.keys() <= required | {"imageDigest"})
+    check(required <= build.keys() <= required | {"imageDigest", "artifactType", "artifactDigest"})
     for key, value in build.items():
         check(value and value == value.strip() and value.isprintable()
               and len(value.encode()) <= {"branch": 255, "repoUrl": 500}.get(key, 160))
     check(endpoint(build["repoUrl"]).path.strip("/"))
     check(build["sourceProvider"] in ("github", "gitlab", "gitea", "bitbucket", "azure_devops", "other"))
     check(re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", build["commitSha"]))
-    if "imageDigest" in build:
-        check(re.fullmatch(r"sha256:[a-f0-9]{64}", build["imageDigest"]))
+    validate_artifact(build, required=False)
     check(isinstance(cfg["expected"], list) and cfg["expected"])
 
 
@@ -101,7 +116,7 @@ ALIASES = {
     "repoUrl": ("cdx:git:remote", "git:remote", "vcs:url"),
     "commitSha": ("cdx:git:commit", "git:commit", "vcs:commit"),
     "branch": ("cdx:git:branch", "git:branch", "vcs:branch"),
-    "sourceProvider": (), "imageDigest": (),
+    "sourceProvider": (), "imageDigest": (), "artifactType": (), "artifactDigest": (),
 }
 
 
@@ -238,8 +253,11 @@ class Client:
         self.deadline = time.monotonic() + seconds
         self.result = result
         self.host = endpoint(cfg["api"]).netloc
-        self.path = f'/api/v1/services/{cfg["serviceId"]}/sboms/ingest'
-        token = os.getenv(cfg["tokenEnv"], "")
+        stage = result["stage"]
+        self.cd = stage in ("event", "snapshot")
+        route = f"deployments/{stage}s" if self.cd else "sboms/ingest"
+        self.path = f'/api/v1/services/{cfg["serviceId"]}/{route}'
+        token = os.getenv(cfg["cdTokenEnv" if self.cd else "tokenEnv"], "")
         check(re.fullmatch(r"[!-~]+", token), "missing_credential")
         self.headers = {"Authorization": "Bearer " + token}
 
@@ -260,7 +278,7 @@ class Client:
                 conn.request("POST" if body else "GET", path, body, self.headers | (headers or {}))
                 reply = conn.getresponse()
                 code = reply.status
-                if code == (202 if body else 200):
+                if code == (202 if body and not self.cd else 200):
                     payload = reply.read(65537)
                     check(len(payload) <= 65536, "invalid_response")
                     if not payload or reply.length:
@@ -278,6 +296,29 @@ class Client:
             check((code in (0, 408, 429) or 500 <= code < 600) and retries < 3, reason)
             self.wait(max(delay, 2**retries + random.random()))
             self.result["retries"] += 1
+
+    def report(self, cfg, out):
+        data = read(under(out, "deployment.json"))
+        doc = decode(data)
+        check(doc["environment"] == cfg["environment"], "environment_mismatch")
+        key = self.result["stage"] + "Id"
+        check(isinstance(doc[key], str) and doc[key].strip() and doc["observedAt"], "invalid_report")
+        if self.result["stage"] == "event":
+            check(doc["action"] in ("deploy", "rollback", "remove"), "invalid_report")
+            members = [doc]
+        else:
+            members = doc["members"]
+            check(type(doc["complete"]) is bool and isinstance(members, list)
+                  and (members or doc["complete"]), "invalid_report")
+            for member in members:
+                check(type(member["count"]) is int and 0 <= member["count"] <= 1000000, "invalid_report")
+        for member in members:
+            check(member["buildId"], "invalid_report")
+            validate_artifact(member)
+        reply = self.request(data, {"Content-Type": "application/json"})
+        check(valid_id(reply.get("id")) and reply.get("state") in
+              ("partial", "confirmed", "unconfirmed"), "invalid_response")
+        self.result.update(status="reported", reportId=reply["id"], state=reply["state"])
 
     def upload(self, cfg, out):
         data, info = attachments(cfg, out)
@@ -312,7 +353,7 @@ def save(out, result):
 
 def run(argv):
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["validate", "prepare", "upload", "poll"])
+    parser.add_argument("command", choices=["validate", "prepare", "upload", "poll", "event", "snapshot"])
     parser.add_argument("config", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("job", nargs="?", type=int)
@@ -323,7 +364,7 @@ def run(argv):
     try:
         check(0 < args.timeout <= 3600 and (valid_id(args.job) if args.command == "poll" else args.job is None))
         cfg = decode(read(args.config))
-        validate_config(cfg)
+        validate_config(cfg, args.command in ("event", "snapshot"))
         absolute = args.out.absolute()
         target = under(Path(absolute.anchor), absolute.relative_to(absolute.anchor))
         if args.command in ("prepare", "validate"):
@@ -338,10 +379,13 @@ def run(argv):
             if args.command == "poll":
                 result.update(jobId=args.job, status="unknown")
             client = Client(cfg, result, args.timeout)
-            if args.command == "upload":
-                client.upload(cfg, out)
-                save(out, result)
-            client.poll()
+            if client.cd:
+                client.report(cfg, out)
+            else:
+                if args.command == "upload":
+                    client.upload(cfg, out)
+                    save(out, result)
+                client.poll()
     except Failure as exc:
         result["reason"] = str(exc)
     except (ValueError, KeyError, AttributeError, TypeError, OSError, RecursionError):

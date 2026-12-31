@@ -219,3 +219,19 @@ func TestRepoURLAndCoordinateValidation(t *testing.T) {
 		t.Fatal("expected overlong branch to be rejected")
 	}
 }
+
+func TestArtifactReplayKey(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	f := form{build: "b", version: "1", digest: digest}
+	if err := normalizeForm(&f, "", true); err != nil || f.artifactKey() != digest || f.artifactType != "image" {
+		t.Fatal("legacy image key changed")
+	}
+	f.artifactDigest = "sha256:" + strings.Repeat("b", 64)
+	if err := normalizeForm(&f, "", true); err == nil {
+		t.Fatal("conflicting image digests accepted")
+	}
+	f = form{build: "b", version: "1", artifactType: "jar", artifactDigest: digest}
+	if err := normalizeForm(&f, "", true); err != nil || f.artifactKey() == digest || f.digest != "" {
+		t.Fatal("JAR treated as image")
+	}
+}

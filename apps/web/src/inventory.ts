@@ -1,4 +1,10 @@
 import { labelMap, t } from './i18n'
+export const artifactTypes = ['image', 'jar', 'war', 'archive', 'package', 'binary'] as const
+export type Artifact = {
+  artifactType: typeof artifactTypes[number] | null
+  artifactDigest: string | null
+  imageDigest: string | null
+}
 export type Coverage = { category: string; state: 'listed' | 'partial' | 'unknown'; count: number; gaps: { code: string; count?: number }[] }
 export type IngestSource = 'manual' | 'husky' | 'ci'
 export type IngestJob = { jobId: number; status: 'accepted' | 'processing' | 'completed' | 'failed'; errorCode?: string }
@@ -7,8 +13,8 @@ export type Sbom = {
   effective: boolean; components: number; coverage: Coverage[]; unlistedUnknown: number; createdAt: string
   createdBy: number | null; ingestTokenId: number | null; jobId: number | null; jobStatus: IngestJob['status'] | null
   service: { id: number; name: string }
-  build: {
-    id: number; name: string; version: string; imageDigest: string | null; historical: boolean; rowVersion: number
+  build: Artifact & {
+    id: number; name: string; version: string; historical: boolean; rowVersion: number
     retiredAt: string | null; retiredBy: number | null; retirementEvidence: string | null
     repoUrl: string | null; commitSha: string | null; branch: string | null; sourceProvider: string | null
     ingestSource: IngestSource

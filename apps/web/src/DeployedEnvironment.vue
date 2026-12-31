@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import DeploymentArtifact from './DeploymentArtifact.vue'
 import { time } from './labels'
 import { conflictText, gapText, stateNames, stateText, type Environment } from './deployment'
 import { t } from './i18n'
@@ -41,6 +42,8 @@ const note = computed(() => stateText(environment))
         <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="t('assets.sbomOfBuild', { buildId: v.buildId })">{{ t('assets.sbom') }}</RouterLink>
         <RouterLink v-if="v.sbomId" :to="{ path: '/assessments', query: { sbom: v.sbomId } }" :aria-label="t('assets.assessmentsOfBuild', { buildId: v.buildId })">{{ t('assets.assessments') }}</RouterLink>
       </div>
+      <DeploymentArtifact :member="v" />
+      <div>Commit SHA <code class="mono">{{ v.commitSha ?? t('assets.unknown') }}</code></div>
       <p v-if="v.gap" :class="v.gap === 'digest_unverified' ? 'muted' : 'gap'">{{ gapText(v.gap) }}</p>
     </article>
   </section>

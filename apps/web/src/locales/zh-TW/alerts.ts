@@ -224,7 +224,7 @@ export const alerts = {
   'alerts.theSbomOfTheRunningVersionHas': '運行中版本的清冊尚未完成比對',
   'alerts.theRunningVersionIsOutside': '運行中的版本不在公告涵蓋範圍內（版本範圍不明（未知）），不能視為已排除',
   'alerts.theRunningVersionIsStill': '運行中的版本仍為疑似命中，待資安覆核',
-  'alerts.theRunningImageDiffersFrom': '運行中的映像與清冊登錄的不同',
+  'alerts.theRunningImageDiffersFrom': '運行中的產物與清冊登錄的不同',
   'alerts.theRunningVersionHasNo': '運行中的版本沒有清冊',
   'alerts.deploymentEvidenceConflictsAndMust': '部署證據互相矛盾，須先釐清',
   'alerts.thereIsNoCompleteSnapshot': '尚無完整快照，無法證明舊版已退出',

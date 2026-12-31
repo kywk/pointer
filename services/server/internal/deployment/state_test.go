@@ -1,6 +1,7 @@
 package deployment
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -108,5 +109,35 @@ func TestOneBuildWithTwoImages(t *testing.T) {
 	first.Members[0].Image, second.Members[0].Image = "sha256:a", "sha256:b"
 	if got := spell(derive([]report{first, second})); got != "unconfirmed b14:2 image_mismatch=b14" {
 		t.Error(got)
+	}
+}
+
+func TestArtifactEvidence(t *testing.T) {
+	first := at(1, "cd complete b:2")
+	first.Members[0].Image = image("a")
+	e := entry{report: first, kind: "snapshot"}
+	if err := e.validate(); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(e.Members)
+	if string(raw) != `[{"buildId":"b","imageDigest":"`+image("a")+`","count":2}]` {
+		t.Fatalf("V28 replay changed: %s", raw)
+	}
+	jar := at(2, "cd complete b:2")
+	m := &jar.Members[0]
+	m.ArtifactType, m.ArtifactDigest, m.DeployedAt = "jar", image("a"), &start
+	other := at(2, "cd complete b:2")
+	other.Members[0].ArtifactType, other.Members[0].ArtifactDigest = "war", image("a")
+	if derive([]report{other, jar, first}).State != unconfirmed {
+		t.Fatal("same digest, different types")
+	}
+	rollback := at(3, "cd rollback b")
+	rollback.Members[0].Image = image("a")
+	if got := derive([]report{rollback, first, jar}); got.State != unconfirmed || got.Versions[0].DeployedAt != nil {
+		t.Fatalf("rollback inherited evidence: %+v", got)
+	}
+	m.Image = image("a")
+	if (&entry{report: jar, kind: "snapshot"}).validate() == nil {
+		t.Fatal("JAR with image digest")
 	}
 }

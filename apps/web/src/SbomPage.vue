@@ -69,6 +69,8 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
         <template v-if="sbom.build.sourceProvider"><dt>{{ t('assets.sourcePlatform') }}</dt><dd>{{ sourceProviders[sbom.build.sourceProvider] ?? sbom.build.sourceProvider }}</dd></template>
         <template v-if="sbom.build.repoUrl"><dt>{{ t('assets.repositoryUrl') }}</dt><dd><code class="mono">{{ sbom.build.repoUrl }}</code></dd></template>
         <template v-if="sbom.build.branch"><dt>{{ t('assets.branch2') }}</dt><dd><code class="mono">{{ sbom.build.branch }}</code></dd></template>
+        <dt>{{ t('assets.artifact') }}</dt>
+        <dd><code class="mono">{{ sbom.build.artifactType }} {{ sbom.build.artifactDigest ?? sbom.build.imageDigest ?? t('assets.unknown') }}</code></dd>
         <template v-if="sbom.build.commitSha"><dt>Commit SHA</dt><dd><code class="mono">{{ sbom.build.commitSha }}</code></dd></template>
       </dl>
       <p v-else class="muted">{{ t('assets.noSourceCoordinatesLinkedSo') }}</p>

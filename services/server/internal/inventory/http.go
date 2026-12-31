@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/alerts"
+	"pointer/server/internal/artifact"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/platform"
 )
@@ -59,12 +60,10 @@ func Register(m *http.ServeMux, auth *identity.Server, limit int64) {
 	auth.Route(m, "PUT", "builds/{id}/retirement", "member", 8<<10, retire)
 }
 
-var (
-	imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	commitSHA   = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
-)
+var commitSHA = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 
 type form struct {
+	artifactType, artifactDigest                             string
 	file                                                     []byte
 	build, version, digest, retirement                       string
 	repoURL, commitSHA, branch, sourceProvider, ingestSource string
@@ -106,6 +105,10 @@ func readForm(r *http.Request, limit int64) (*form, error) {
 			in.build = value
 		case "version":
 			in.version = value
+		case "artifactType":
+			in.artifactType = value
+		case "artifactDigest":
+			in.artifactDigest = value
 		case "imageDigest":
 			in.digest = value
 		case "repoUrl":
@@ -175,6 +178,10 @@ func readIngestForm(r *http.Request, limit int64) (*form, error) {
 			in.version = value
 		case "buildVersion":
 			buildVersion = value
+		case "artifactType":
+			in.artifactType = value
+		case "artifactDigest":
+			in.artifactDigest = value
 		case "imageDigest":
 			in.digest = value
 		case "repoUrl":
@@ -277,8 +284,12 @@ func inferSourceProvider(host string) string {
 }
 
 func normalizeForm(in *form, userAgent string, isIngest bool) error {
-	if !identity.ValidName(in.build) || !identity.ValidName(in.version) ||
-		in.digest != "" && !imageDigest.MatchString(in.digest) {
+	var ok bool
+	in.artifactType, in.artifactDigest, ok = artifact.Normalize(in.digest, in.artifactType, in.artifactDigest)
+	if in.artifactType == "image" {
+		in.digest = in.artifactDigest
+	}
+	if !ok || !identity.ValidName(in.build) || !identity.ValidName(in.version) {
 		return identity.Invalid
 	}
 	in.commitSHA = strings.ToLower(strings.TrimSpace(in.commitSHA))
@@ -346,6 +357,14 @@ func formError(err error) error {
 	return identity.Invalid
 }
 
+// Preserve the V28 idempotency payload for images and unknown artifacts.
+func (in *form) artifactKey() any {
+	if in.artifactType == "" || in.artifactType == "image" {
+		return in.digest
+	}
+	return [2]string{in.artifactType, in.artifactDigest}
+}
+
 func upload(c *identity.Call, limit int64) (any, error) {
 	if err := c.Manage(); err != nil {
 		return nil, err
@@ -359,7 +378,7 @@ func upload(c *identity.Call, limit int64) (any, error) {
 		return nil, err
 	}
 	digest := sha256.Sum256(in.file)
-	content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.digest, in.historical, in.retirement, in.repoURL, in.commitSHA, in.branch, in.sourceProvider})
+	content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.artifactKey(), in.historical, in.retirement, in.repoURL, in.commitSHA, in.branch, in.sourceProvider})
 	return c.Once("sbom.import", content, func() (int64, map[string]any, error) { return accept(c, in, d, digest[:], nil) })
 }
 
@@ -437,6 +456,8 @@ func ingest(c *identity.Call, limit int64) (any, error) {
 				BuildID        string          `json:"buildId"`
 				Version        *string         `json:"version"`
 				BuildVersion   *string         `json:"buildVersion"`
+				ArtifactType   string          `json:"artifactType"`
+				ArtifactDigest string          `json:"artifactDigest"`
 				ImageDigest    string          `json:"imageDigest"`
 				RepoURL        string          `json:"repoUrl"`
 				CommitSHA      string          `json:"commitSha"`
@@ -474,6 +495,7 @@ func ingest(c *identity.Call, limit int64) (any, error) {
 			in.build = env.BuildID
 			in.version = version
 			in.digest = env.ImageDigest
+			in.artifactType, in.artifactDigest = env.ArtifactType, env.ArtifactDigest
 			in.repoURL = env.RepoURL
 			in.commitSHA = env.CommitSHA
 			in.branch = env.Branch
@@ -505,7 +527,7 @@ func ingest(c *identity.Call, limit int64) (any, error) {
 	}
 	digest := sha256.Sum256(in.file)
 	if c.Req.Header.Get("Idempotency-Key") != "" {
-		content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.digest, in.historical, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.ingestSource})
+		content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.artifactKey(), in.historical, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.ingestSource})
 		return c.Once("sbom.ingest", content, func() (int64, map[string]any, error) { return accept(c, in, d, digest[:], &tokenID) })
 	}
 	job, body, err := accept(c, in, d, digest[:], &tokenID)
@@ -521,29 +543,29 @@ func accept(c *identity.Call, in *form, d *document, digest []byte, tokenID *int
 		return 0, nil, err
 	}
 	var build int64
-	relabelled := false
-	err := c.Row(`INSERT INTO build(service_id,name,version,image_digest,historical,repo_url,commit_sha,branch,source_provider,ingest_source)
- VALUES($1,$2,$3,nullif($4,''),$5,nullif($6,''),nullif($7,''),nullif($8,''),nullif($9,''),$10)
+	reassess := false
+	err := c.Row(`INSERT INTO build(service_id,name,version,image_digest,historical,repo_url,commit_sha,branch,source_provider,ingest_source,artifact_type,artifact_digest)
+ VALUES($1,$2,$3,nullif($4,''),$5,nullif($6,''),nullif($7,''),nullif($8,''),nullif($9,''),$10,nullif($11,''),nullif($12,''))
  ON CONFLICT(service_id,name) DO NOTHING RETURNING id`,
-		service, in.build, in.version, in.digest, in.historical, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.ingestSource).Scan(&build)
+		service, in.build, in.version, in.digest, in.historical, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.ingestSource, in.artifactType, in.artifactDigest).Scan(&build)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var version string
-		var image, repoURL, commitSHA, branch, sourceProvider *string
+		var kind, digestValue, repoURL, commitSHA, branch, sourceProvider *string
 		var historical bool
-		err = c.Row(`SELECT id,version,image_digest,repo_url,commit_sha,branch,source_provider,historical
+		err = c.Row(`SELECT id,version,artifact_type,artifact_digest,repo_url,commit_sha,branch,source_provider,historical
  FROM build WHERE service_id=$1 AND name=$2 FOR NO KEY UPDATE`, service, in.build).
-			Scan(&build, &version, &image, &repoURL, &commitSHA, &branch, &sourceProvider, &historical)
+			Scan(&build, &version, &kind, &digestValue, &repoURL, &commitSHA, &branch, &sourceProvider, &historical)
 		if err != nil {
 			return 0, nil, err
 		}
 		if version != in.version ||
-			image != nil && in.digest != "" && *image != in.digest ||
+			kind != nil && in.artifactType != "" && (*kind != in.artifactType || *digestValue != in.artifactDigest) ||
 			repoURL != nil && in.repoURL != "" && *repoURL != in.repoURL ||
 			commitSHA != nil && in.commitSHA != "" && *commitSHA != in.commitSHA ||
 			branch != nil && in.branch != "" && *branch != in.branch {
-			return 0, nil, identity.Problem{Status: 409, Code: "build_mismatch", Message: "此建置識別碼已登錄不同的版本、映像摘要或原始碼座標。"}
+			return 0, nil, identity.Problem{Status: 409, Code: "build_mismatch", Message: "此建置識別碼已登錄不同的版本、產物或原始碼座標。"}
 		}
-		backfill := image == nil && in.digest != "" ||
+		backfill := kind == nil && in.artifactType != "" ||
 			repoURL == nil && in.repoURL != "" ||
 			commitSHA == nil && in.commitSHA != "" ||
 			branch == nil && in.branch != "" ||
@@ -552,13 +574,12 @@ func accept(c *identity.Call, in *form, d *document, digest []byte, tokenID *int
 			if _, err = c.Tx.Exec(c, `UPDATE build SET image_digest=coalesce(image_digest,nullif($2,'')),
  repo_url=coalesce(repo_url,nullif($3,'')), commit_sha=coalesce(commit_sha,nullif($4,'')),
  branch=coalesce(branch,nullif($5,'')), source_provider=coalesce(source_provider,nullif($6,'')),
+ artifact_type=coalesce(artifact_type,nullif($8,'')), artifact_digest=coalesce(artifact_digest,nullif($9,'')),
  historical=$7, row_version=row_version+1 WHERE id=$1`,
-				build, in.digest, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.historical); err != nil {
+				build, in.digest, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.historical, in.artifactType, in.artifactDigest); err != nil {
 				return 0, nil, err
 			}
-			if historical != in.historical {
-				relabelled = true
-			}
+			reassess = true
 		}
 	} else if err != nil {
 		return 0, nil, err
@@ -575,13 +596,13 @@ func accept(c *identity.Call, in *form, d *document, digest []byte, tokenID *int
 			return 0, nil, err
 		}
 		if tag.RowsAffected() > 0 {
-			relabelled = true
+			reassess = true
 			if _, err = c.Changed("build.retire", build); err != nil {
 				return 0, nil, err
 			}
 		}
 	}
-	if relabelled {
+	if reassess {
 		if err = alerts.Reconcile(c, c.Tx, alerts.Change{Services: []int64{service}, Builds: []int64{build}}); err != nil {
 			return 0, nil, err
 		}
@@ -630,7 +651,7 @@ const revisionItem = `SELECT jsonb_build_object('id',r.id,'number',r.number,'spe
  'unlistedUnknown',(SELECT count(*) FROM assessment WHERE revision_id=r.id AND superseded_at IS NULL AND verdict='undetermined' AND reason='unlisted_version'),
  'createdAt',r.created_at,'createdBy',r.created_by,'ingestTokenId',r.ingest_token_id,'jobId',r.job_id,'jobStatus',` + importStatus + `,
  'service',jsonb_build_object('id',s.id,'name',s.name),
- 'build',jsonb_build_object('id',b.id,'name',b.name,'version',b.version,'imageDigest',b.image_digest,'historical',b.historical,
+ 'build',jsonb_build_object('id',b.id,'name',b.name,'version',b.version,'imageDigest',b.image_digest,'artifactType',b.artifact_type,'artifactDigest',b.artifact_digest,'historical',b.historical,
   'rowVersion',b.row_version,'retiredAt',b.retired_at,'retiredBy',b.retired_by,'retirementEvidence',b.retirement_evidence,
   'repoUrl',b.repo_url,'commitSha',b.commit_sha,'branch',b.branch,'sourceProvider',b.source_provider,'ingestSource',b.ingest_source))
  FROM sbom_revision r JOIN build b ON b.id=r.build_id JOIN service s ON s.id=b.service_id LEFT JOIN job j ON j.id=r.job_id `

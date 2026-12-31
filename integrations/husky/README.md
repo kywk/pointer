@@ -30,3 +30,16 @@ python3 -I -B pointer.py poll config.json orders-42 8 --timeout 60
 - 連線失敗、408、429、5xx 共最多重試三次。若未取得受理回應，用原設定及原目錄重跑 upload。401、403、409 先查授權或建置衝突。
 - 已受理後逾時用原權杖身分及 jobId 續查。404／405／501 記為 poll_unavailable，可能是舊服務或工作不可見。保留最後已知狀態。failed 統一顯示 ingest_failed，不回印伺服器文字或任意錯誤碼。completed 只代表匯入完成。成功回傳 0，有 reason 時回傳 1。
 - 在隔離副本執行 `python3 -B -m unittest -v`。mock 只監聽本機隨機埠，測試替換 HTTPS 連線與 cdxgen，未涵蓋 TLS、實際補產及 Pointer 授權。
+
+## 產物與部署
+
+非容器建置在 build 中以 artifactType（jar、war、archive、package、binary）及 artifactDigest 取代 imageDigest。由可信建置步驟對實際交付檔案計算 SHA-256，寫成 sha256: 加 64 位小寫十六進位。容器可沿用 imageDigest 或使用 image 類型，雙寫須一致。
+
+只在 CD 成功後執行。另備 cd.json，包含 schemaVersion、api、serviceId、environment、cdTokenEnv（服務與環境專用的 CD 憑證環境變數名稱）。在每次部署的獨立目錄放入可信上游提供的 deployment.json，使用 OpenAPI DeploymentEvent 或 DeploymentSnapshot 原始請求格式。依實際證據擇一執行。
+
+```sh
+python3 -I -B pointer.py event cd.json rollout-42
+python3 -I -B pointer.py snapshot cd.json observation-43
+```
+
+deployedAt 放在事件或各快照成員，未知時省略。只有涵蓋全部版本與數量才填 complete=true。保留原檔及 result.json，補送時沿用原始內容與識別碼。reported 表示已收件，state 為 partial 或 unconfirmed 時仍須查核。

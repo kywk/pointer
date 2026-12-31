@@ -75,7 +75,7 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 	versions, err := collect(ctx, tx, func(r pgx.Rows, v *running) error {
 		return r.Scan(&v.ID, &v.Service, &v.Production, &v.State, &v.CompleteAt, &v.name, &v.build, &v.count, &v.gap)
 	}, `SELECT e.id,e.service_id,e.production,e.state,e.complete_at,d.build_name,b.id,d.instances,
- CASE WHEN d.build_name IS NULL THEN NULL WHEN b.revision_id IS NULL THEN 'no_inventory' WHEN b.image_digest<>d.image_digest THEN 'digest_mismatch' END
+ CASE WHEN d.build_name IS NULL THEN NULL WHEN b.revision_id IS NULL THEN 'no_inventory' WHEN (b.artifact_type,b.artifact_digest)<>(d.artifact_type,d.artifact_digest) THEN 'digest_mismatch' END
  FROM environment e LEFT JOIN deployed_version d ON d.environment_id=e.id LEFT JOIN build b ON b.service_id=e.service_id AND b.name=d.build_name
  WHERE e.service_id=ANY($1) ORDER BY e.id,d.build_name`, change.Services)
 	if err != nil {
