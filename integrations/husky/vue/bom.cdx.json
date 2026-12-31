@@ -1,0 +1,64 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "storefront",
+      "version": "1.0.0",
+      "bom-ref": "storefront"
+    },
+    "properties": [
+      {
+        "name": "pointer:buildId",
+        "value": "storefront-42"
+      },
+      {
+        "name": "git:commit",
+        "value": "0123456789abcdef0123456789abcdef01234567"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "vue",
+      "version": "3.5.22",
+      "purl": "pkg:npm/vue@3.5.22",
+      "scope": "required",
+      "bom-ref": "npm/vue@3.5.22"
+    },
+    {
+      "type": "library",
+      "name": "vite",
+      "version": "7.1.12",
+      "purl": "pkg:npm/vite@7.1.12",
+      "scope": "optional",
+      "bom-ref": "npm/vite@7.1.12",
+      "properties": [
+        {
+          "name": "npm:development",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "storefront",
+      "dependsOn": [
+        "npm/vue@3.5.22",
+        "npm/vite@7.1.12"
+      ]
+    },
+    {
+      "ref": "npm/vue@3.5.22",
+      "dependsOn": []
+    },
+    {
+      "ref": "npm/vite@7.1.12",
+      "dependsOn": []
+    }
+  ]
+}

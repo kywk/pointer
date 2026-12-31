@@ -165,20 +165,59 @@ def validate_bom(data, cfg):
 def generate(source, out, cfg):
     check(cfg["tokenEnv"] not in os.environ, "credential_present")
     check(not any(path.is_symlink() for path in source.rglob("*")), "unsafe_path")
+    stack = cfg.get("stack", "spring")
+    check(stack in ("spring", "vue", "node", "go"))
+    kind, project, options = "js", ".", []
+    if stack == "spring":
+        kind = "jar"
+        project = str(under(source, cfg["jar"]).absolute())
+        check(Path(project).is_file() and project.endswith(".jar"), "missing_jar")
+        options = ["--project-version", cfg["build"]["version"]]
+    elif stack == "go":
+        kind = "go"
+        check(all((source / name).is_file() for name in ("go.mod", "go.sum")), "missing_modules")
+    else:
+        check((source / "package-lock.json").is_file(), "missing_lock")
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         env = {"PATH": os.environ["PATH"], "HOME": tmp, "TMPDIR": tmp,
-               "CDXGEN_IN_SECURE_MODE": "true", "FETCH_LICENSE": "false"}
+               "CDXGEN_SECURE_MODE": "true", "FETCH_LICENSE": "false",
+               "JAVA_TOOL_OPTIONS": f"-Djava.io.tmpdir={tmp} -XX:-UsePerfData"}
+        if stack == "go":
+            env.update(GOPROXY="off", GOTOOLCHAIN="local", GOTELEMETRY="off",
+                       GOMODCACHE=os.environ.get("GOMODCACHE", tmp + "/modules"))
 
         def invoke(*args):
             return subprocess.run(["cdxgen", *args], cwd=source, env=env, timeout=120,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, check=True).stdout.strip()
         try:
-            check(invoke("--version") == CDXGEN.encode(), "generator_version")
+            banner = re.sub(rb"\x1b\[[0-9;]*m", b"", invoke("--version"))
+            check(banner.split(b"\n", 1)[0] == b"CycloneDX Generator " + CDXGEN.encode(),
+                  "generator_version")
             target = Path(tmp) / BOM
             invoke("--spec-version", "1.6", "--no-install-deps", "--fail-on-error",
-                   "-t", "java", "-o", str(target), ".")
-            return read(under(Path(tmp), BOM))
+                   "-t", kind, *options, "-o", str(target), project)
+            data = read(under(Path(tmp), BOM))
+            if stack in ("vue", "node"):
+                # "optional" alone does not distinguish build tools from runtime dependencies.
+                packages = decode(read(source / "package-lock.json"))["packages"]
+                dev = {(slot.split("node_modules/")[-1], pkg["version"])
+                       for slot, pkg in packages.items() if pkg.get("dev") and "version" in pkg}
+                doc = decode(data)
+                for item in doc["components"]:
+                    name = "/".join(filter(None, (item.get("group"), item["name"])))
+                    if (name, item["version"]) in dev:
+                        item.setdefault("properties", []).append(
+                            {"name": "npm:development", "value": "true"})
+                return encode(doc)
+            if stack == "go":
+                # Local Go modules lack a version. Keep cdxgen's graph identifiers intact.
+                doc = decode(data)
+                root = doc["metadata"]["component"]
+                if root.get("version") == "":
+                    root["version"] = cfg["build"]["version"]
+                    return encode(doc)
+            return data
         except (OSError, subprocess.SubprocessError):
             raise Failure("generation_failed") from None
 

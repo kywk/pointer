@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "api": "https://pointer.example.org/api/v1",
+  "serviceId": 3,
+  "tokenEnv": "POINTER_WORKER_TOKEN",
+  "source": "node",
+  "sbom": "bom.cdx.json",
+  "sbomSha256": "3aa78db47a3726854d0aee84312a1f25dbc250ca2679cc029f3644e348c6126a",
+  "expected": [
+    "pkg:npm/is-odd@3.0.1",
+    "pkg:npm/is-number@6.0.0"
+  ],
+  "build": {
+    "buildId": "worker-42",
+    "version": "1.0.0",
+    "repoUrl": "https://git.example.org/team/worker.git",
+    "commitSha": "0123456789abcdef0123456789abcdef01234567",
+    "branch": "main",
+    "sourceProvider": "gitlab",
+    "artifactType": "package",
+    "artifactDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "stack": "node"
+}

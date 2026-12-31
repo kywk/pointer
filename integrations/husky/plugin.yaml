@@ -1,0 +1,27 @@
+apiVersion: husky/v1
+kind: Plugin
+metadata:
+  name: pointer-prepare
+  displayName: Pointer 清冊準備
+  category: security
+  version: "1.0.0"
+runtime:
+  imageId: img-pointer
+  command: ["/usr/local/bin/python3"]
+  args: ["-I", "-B", "/app/pointer.py", "prepare", "/husky/artifacts/config.json", "/husky/output/ci"]
+  timeoutSeconds: 300
+  cpuMillis: 2000
+  memoryMiB: 2048
+  scratchMiB: 512
+inputs:
+  source: none
+  artifacts: required
+  upstream: []
+parameters: {}
+completion:
+  successExitCodes: [0]
+outputs:
+  - {name: bom, path: ci/bom.cdx.json, mediaType: application/json, required: true}
+  - {name: build, path: ci/build.json, mediaType: application/json, required: true}
+  - {name: result, path: ci/result.json, mediaType: application/json, required: true}
+connections: []

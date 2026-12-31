@@ -45,6 +45,17 @@ class Integration(unittest.TestCase):
         self.config.write_text(json.dumps(self.cfg))
         return cli.run([command, str(self.config), str(self.out), *args])
 
+    def test_examples_require_exact_versions(self):
+        for name in ("example.yaml", "vue.json", "node.json", "go.json"):
+            with self.subTest(name=name):
+                cfg = json.loads(Path("config." + name).read_bytes())
+                data = Path(cfg["source"], cfg["sbom"]).read_bytes()
+                self.assertEqual(cli.digest(data), cfg["sbomSha256"])
+                cli.validate_bom(data, cfg)
+                cfg["expected"][-1] += ".99"
+                with self.assertRaisesRegex(cli.Failure, "incomplete_bom"):
+                    cli.validate_bom(data, cfg)
+
     def test_invalid_evidence(self):
         self.cfg["build"]["commitSha"] = "a" * 40
         self.assertEqual(self.run_cli("prepare")["reason"], "source_mismatch")
@@ -66,12 +77,15 @@ class Integration(unittest.TestCase):
                 self.assertEqual(self.run_cli("prepare")["status"], expected)
         self.bom.unlink()
         del self.cfg["sbomSha256"]
+        self.cfg["jar"] = "orders.jar"
+        (self.bom.parent / "orders.jar").touch()
 
         def cdxgen(command, **kwargs):
             self.assertNotIn("POINTER_ORDERS_TOKEN", kwargs["env"])
             if "--version" not in command:
                 Path(command[command.index("-o") + 1]).write_bytes(original)
-            return cli.subprocess.CompletedProcess(command, 0, stdout=cli.CDXGEN.encode())
+            banner = b"\033[1mCycloneDX Generator " + cli.CDXGEN.encode() + b"\033[0m\nRuntime: Node.js"
+            return cli.subprocess.CompletedProcess(command, 0, stdout=banner)
 
         self.out = self.root / "generated"
         with patch.dict(os.environ, {"PATH": os.environ["PATH"]}, clear=True), \
