@@ -15,7 +15,7 @@ const severities = ['critical', 'high', 'medium']
 const alerts = ['範例訂單服務', '範例報表服務', '範例庫存服務'].map((name, i) => ({
   id: i + 1,
   state: ['open', 'working', 'acknowledged'][i],
-  kind: 'build',
+  kind: i === 1 ? 'production' : 'build',
   standing: 'affected',
   service: { id: i + 1, name },
   vulnerability: { id: i + 1, key: 'CVE-2099-1000' + i },
@@ -27,7 +27,7 @@ const alerts = ['範例訂單服務', '範例報表服務', '範例庫存服務'
   acceptedUntil: null,
   codeUsageVerdict: codeUsageVerdicts[i],
   severity: severities[i],
-  environment: null,
+  environment: i === 1 ? { id: 2, name: 'production', state: 'confirmed', completeAt: at } : null,
   assignee: i ? { id: i, name: i === 1 ? '測試人員' : '範例維運' } : null,
   pending: false,
   versions: [{ id: 1, name: 'demo-12', version: '1.2.0', state: 'affected' }],
@@ -46,7 +46,7 @@ const alertLines = alerts.map(a => ({
   severity: a.severity,
   vulnerability: a.vulnerability,
   service: a.service,
-  environment: null,
+  environment: a.environment,
   assignee: a.assignee,
 }))
 
@@ -276,6 +276,7 @@ async function exercise(browser, width, height) {
       case 'notifications/status': return reply({ unread: 120, popups: 0 })
       case 'articles': case 'documents': case 'components': case 'deliveries':
       case 'assessments': case 'sources': case 'digests': case 'alerts/1/activities':
+      case 'alerts/2/activities': case 'alerts/2/remediations':
         return reply(list())
       case 'services':
         return reply(list([{ id: 1, name: '範例訂單服務' }]))
@@ -296,6 +297,8 @@ async function exercise(browser, width, height) {
           comparison: 'done',
           running: ['production'],
         })
+      case 'services/1/environments':
+        return reply(list([{ id: 1, name: 'production', production: true, source: 'inherited', version: 1 }]))
       case 'services/1/deployments':
         return reply({
           items: [
@@ -430,6 +433,8 @@ async function exercise(browser, width, height) {
         return reply({ state: 'none', outdated: false, digest: null, fixes: [] })
       case 'vulnerabilities/CVE-2099-10000/surfaces':
         return reply({ state: 'done', outdated: false, items: [sampleSurface] })
+      case 'vulnerabilities/CVE-2099-10001/surfaces':
+        return reply({ state: 'done', outdated: false, items: [] })
       case 'vulnerabilities/CVE-2099-10000/impact':
         return reply({
           items: [
@@ -517,6 +522,14 @@ async function exercise(browser, width, height) {
         }
         return reply(list(filtered))
       }
+      case 'alerts/2':
+        return reply({
+          ...alerts[1], canWork: false, actions: [], version: 1, waitingSince: null,
+          predecessor: null, successor: null, requests: [], conflicts: [],
+          blockers: [{ code: 'still_affected', builds: ['demo-12'] }],
+          versions: [{ ...alerts[1].versions[0], changedAt: at, count: 2, status: 'running',
+            sbomId: null, source: null, assessment: null, codeUsage: null }],
+        })
       case 'alerts/1':
         return reply({
           ...alerts[0],
@@ -1003,6 +1016,10 @@ async function exercise(browser, width, height) {
     await check('vuln-detail')
   }
 
+  await page.goto(origin + '/alerts/2?tab=work')
+  await page.getByText('尚無修復紀錄。').scrollIntoViewIfNeeded()
+  await check('remediations')
+
   // ServiceDetailPage VEX export and overflow check across all 8 viewports.
   await page.goto(origin + '/services/1')
   await page.getByRole('heading', { name: '範例訂單服務', level: 1 }).waitFor()
@@ -1021,6 +1038,11 @@ async function exercise(browser, width, height) {
     assert.equal(svcCdxVexDl.suggestedFilename(), 'pointer-service-1-cyclonedx-vex.json')
     await page.getByText('已匯出 VEX pointer-service-1-cyclonedx-vex.json').waitFor()
   }
+
+  await page.keyboard.press('Escape')
+  await link('環境與推送權杖').click()
+  await button('編輯分類').scrollIntoViewIfNeeded()
+  await check('service-environments')
 
   if (mobile) await primary.click()
   await link('Pointer').click()
