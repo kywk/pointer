@@ -20,7 +20,7 @@ INSPECT = (
     '"oneoff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},'
     '"image":{{json .Image}},"status":{{json .State.Status}},"exit":{{json .State.ExitCode}},'
     '"started":{{json .State.StartedAt}},"finished":{{json .State.FinishedAt}},'
-    '"command":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}}}'
+    '"command":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json (index .HostConfig "Tmpfs")}}}'
 )
 
 
