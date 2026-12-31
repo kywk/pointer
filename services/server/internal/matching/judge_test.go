@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"testing"
 
 	"pointer/server/internal/coordinate"
@@ -160,14 +161,17 @@ func TestSharedOriginCountsOnce(t *testing.T) {
 		speaks     int64 // The document of the first evidence.
 		relays     int
 	}{
-		"affected speaks":       {[]statement{from(1, "1.3", cve, github), from(2, "1.5", nvd, github)}, "version_in_range", 2, 1},
-		"original is safe":      {[]statement{from(1, "1.3", osv), from(2, "1.5", cve, github)}, "version_in_range", 2, 1},
-		"original goes first":   {[]statement{from(1, "1.5", cve, github), from(2, "1.5", osv)}, "version_in_range", 2, 1},
-		"trusted goes first":    {[]statement{with(from(1, "1.5", nvd, github), func(s *statement) { s.Trust = "B" }), from(2, "1.5", cve, github)}, "version_in_range", 2, 1},
-		"unknown is not safe":   {[]statement{from(1, "1.3", cve, github), with(from(2, "1.2", nvd, github), func(s *statement) { s.Spans[0].Before = "?" })}, "incomparable_version", 2, 1},
-		"independent":           {[]statement{from(1, "1.3", cve, github), from(2, "1.5", nvd, "https://vendor.example/a")}, "source_conflict", 1, 0},
-		"no origin":             {[]statement{from(1, "1.3", cve), from(2, "1.5", nvd)}, "source_conflict", 1, 0},
-		"linked by a third one": {[]statement{from(1, "1.5", cve, github), from(2, "1.5", osv+"5", github, "https://vendor.example/a"), from(3, "1.3", nvd, "https://vendor.example/a")}, "source_conflict", 1, 1},
+		"self citations alone do not win":    {[]statement{from(1, "1.5", cve, github), from(2, "1.5", nvd, nvd, nvd, github)}, "version_in_range", 1, 1},
+		"normalized original wins":           {[]statement{from(1, "1.5", cve, github+"/"), from(2, "1.5", "https://vendor.example/ghsa-2222-3333-4444", osv)}, "version_in_range", 2, 1},
+		"anonymous sources stay independent": {[]statement{from(1, "1.5", ""), from(2, "1.3", "")}, "source_conflict", 1, 0},
+		"affected speaks":                    {[]statement{from(1, "1.3", cve, github), from(2, "1.5", nvd, github)}, "version_in_range", 2, 1},
+		"original is safe":                   {[]statement{from(1, "1.3", osv), from(2, "1.5", cve, github)}, "version_in_range", 2, 1},
+		"original goes first":                {[]statement{from(1, "1.5", cve, github), from(2, "1.5", osv)}, "version_in_range", 2, 1},
+		"trusted goes first":                 {[]statement{with(from(1, "1.5", nvd, github), func(s *statement) { s.Trust = "B" }), from(2, "1.5", cve, github)}, "version_in_range", 2, 1},
+		"unknown is not safe":                {[]statement{from(1, "1.3", cve, github), with(from(2, "1.2", nvd, github), func(s *statement) { s.Spans[0].Before = "?" })}, "incomparable_version", 2, 1},
+		"independent":                        {[]statement{from(1, "1.3", cve, github), from(2, "1.5", nvd, "https://vendor.example/a")}, "source_conflict", 1, 0},
+		"no origin":                          {[]statement{from(1, "1.3", cve), from(2, "1.5", nvd)}, "source_conflict", 1, 0},
+		"linked by a third one":              {[]statement{from(1, "1.5", cve, github), from(2, "1.5", osv+"5", github, "https://vendor.example/a"), from(3, "1.3", nvd, "https://vendor.example/a")}, "source_conflict", 1, 1},
 	} {
 		j, _ := judge(ledger("1.4"), c.statements, nil, nil, noReview)
 		relays := 0
@@ -245,5 +249,23 @@ func TestReviewLastsUntilApplicabilityChanges(t *testing.T) {
 	conflict[1].Spans = below("1.2")
 	if j, _ := judge(ledger("1.4"), conflict, scores, nil, answer(notAffected)); j.Verdict != suspected {
 		t.Errorf("an outdated review still applies: %+v", j)
+	}
+}
+
+func BenchmarkWithoutRelays(b *testing.B) {
+	for _, n := range []int{1, 4, 64, 256} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			input := make([]opinion, n)
+			for i := range input {
+				id := strconv.Itoa(i)
+				input[i] = opinion{statement: statement{Document: int64(i + 1), URL: "https://example.org/" + id, Origins: []string{"https://vendor.example/" + id}}, role: "affected"}
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if len(withoutRelays(input)) != n {
+					b.Fatal("lost independent advisory")
+				}
+			}
+		})
 	}
 }

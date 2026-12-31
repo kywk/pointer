@@ -103,10 +103,14 @@ func judge(c component, statements []statement, scores []score, kev []int64, rev
 			nonUnlistedUnknown = o
 		}
 	}
+	// Both lists are in document order and each document appears once.
+	remaining := opinions
 	for _, o := range all {
-		if !slices.ContainsFunc(opinions, func(kept opinion) bool { return kept.Document == o.Document }) {
-			j.Evidence = append(j.Evidence, evidence{Role: "relay", Document: o.Document, Revision: o.Revision, Package: o.Key})
+		if len(remaining) > 0 && remaining[0].Document == o.Document {
+			remaining = remaining[1:]
+			continue
 		}
+		j.Evidence = append(j.Evidence, evidence{Role: "relay", Document: o.Document, Revision: o.Revision, Package: o.Key})
 	}
 	switch {
 	case has["affected"] == nil && has["conditional"] == nil && nonUnlistedUnknown == nil && (has["unaffected"] == nil && has["unknown"] == nil || !exact):
@@ -237,35 +241,34 @@ func stronger(a, b opinion) bool {
 // for the exact release, then the more trusted source. Two documents without a
 // common advisory stay independent even if a third one cites both.
 func withoutRelays(opinions []opinion) []opinion {
-	citedBy := make(map[string]map[int64]struct{}, len(opinions))
-	ownKey := make(map[int64]string, len(opinions))
-	for _, o := range opinions {
+	if len(opinions) < 2 {
+		return opinions
+	}
+	type candidate struct {
+		*opinion
+		own      string
+		cited    []string
+		original bool
+	}
+	sorted := make([]candidate, len(opinions))
+	// A nil entry means multiple distinct documents cite the same source.
+	citedBy := make(map[string]*opinion, len(opinions))
+	for i := range opinions {
+		o := &opinions[i]
 		own, cited := advisories(o.statement)
-		if own != "" {
-			ownKey[o.Document] = own
-		}
-		for _, c := range cited {
-			docs := citedBy[c]
-			if docs == nil {
-				docs = make(map[int64]struct{}, 2)
-				citedBy[c] = docs
+		sorted[i] = candidate{opinion: o, own: own, cited: cited}
+		for _, key := range cited {
+			if previous, seen := citedBy[key]; !seen {
+				citedBy[key] = o
+			} else if previous != o {
+				citedBy[key] = nil
 			}
-			docs[o.Document] = struct{}{}
 		}
 	}
-	isOriginal := func(doc int64) bool {
-		own := ownKey[doc]
-		if own == "" {
-			return false
-		}
-		docs := citedBy[own]
-		if len(docs) == 0 {
-			return false
-		}
-		if _, self := docs[doc]; self {
-			return len(docs) > 1
-		}
-		return true
+	for i := range sorted {
+		c := &sorted[i]
+		source, cited := citedBy[c.own]
+		c.original = c.own != "" && cited && source != c.opinion
 	}
 	first := func(yes bool) int {
 		if yes {
@@ -273,17 +276,27 @@ func withoutRelays(opinions []opinion) []opinion {
 		}
 		return 1
 	}
-	sorted := slices.Clone(opinions)
-	slices.SortFunc(sorted, func(a, b opinion) int {
+	slices.SortFunc(sorted, func(a, b candidate) int {
 		return cmp.Or(cmp.Compare(slices.Index(ranks, a.role), slices.Index(ranks, b.role)),
-			cmp.Compare(first(isOriginal(a.Document)), first(isOriginal(b.Document))),
+			cmp.Compare(first(a.original), first(b.original)),
 			cmp.Compare(first(a.Release != ""), first(b.Release != "")),
 			strings.Compare(a.Trust, b.Trust), cmp.Compare(a.Document, b.Document))
 	})
-	kept := opinions[:0:0]
+	// Only retained sources count. A discarded relay citing two independent
+	// advisories must not merge them.
+	used := make(map[string]bool, len(opinions))
+	seen := func(key string) bool { return used[key] }
+	kept := make([]opinion, 0, len(opinions))
 	for _, o := range sorted {
-		if !slices.ContainsFunc(kept, func(k opinion) bool { return shareAdvisory(k.statement, o.statement) }) {
-			kept = append(kept, o)
+		if o.own != "" && used[o.own] || slices.ContainsFunc(o.cited, seen) {
+			continue
+		}
+		kept = append(kept, *o.opinion)
+		if o.own != "" {
+			used[o.own] = true
+		}
+		for _, key := range o.cited {
+			used[key] = true
 		}
 	}
 	slices.SortFunc(kept, func(a, b opinion) int { return cmp.Compare(a.Document, b.Document) })
@@ -301,19 +314,11 @@ func advisories(s statement) (own string, cited []string) {
 		}
 		return url
 	}
+	cited = make([]string, 0, len(s.Origins))
 	for _, url := range s.Origins {
 		cited = append(cited, name(url))
 	}
 	return name(s.URL), cited
-}
-
-func shareAdvisory(a, b statement) bool {
-	own, all := advisories(a)
-	other, cited := advisories(b)
-	if own != "" {
-		all = append(all, own)
-	}
-	return other != "" && slices.Contains(all, other) || slices.ContainsFunc(cited, func(url string) bool { return slices.Contains(all, url) })
 }
 
 // highest returns the top valid base score that applies to the component. A
@@ -332,9 +337,11 @@ func highest(c component, scores []score, opinions []opinion) *score {
 	}
 	for i := range scores {
 		s := &scores[i]
-		at := slices.IndexFunc(opinions, func(o opinion) bool { return o.Document == s.Document })
-		if s.Key != "" && s.Key != c.Package && s.Key != c.Product || at >= 0 && opinions[at].role == "unaffected" ||
-			at < 0 && s.Packages {
+		at, found := slices.BinarySearchFunc(opinions, s.Document, func(o opinion, id int64) int {
+			return cmp.Compare(o.Document, id)
+		})
+		if s.Key != "" && s.Key != c.Package && s.Key != c.Product || found && opinions[at].role == "unaffected" ||
+			!found && s.Packages {
 			continue
 		}
 		if best == nil || better(s, best) {
