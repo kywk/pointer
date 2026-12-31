@@ -69,7 +69,7 @@ docker run --rm --pull=never --read-only --network none --user "$(id -u):$(id -g
 ### HP12 升級與回復演練
 
 1. 依 [V28 基線](../tracking/devlog/tasks.md#husky-m12) 在隔離舊版建立服務、清冊、部署、告警、人工處理與稽核。保存原請求、冪等鍵及去識別化的 ID、筆數和狀態供比對。依[升級手冊](ci-cd-and-agent-integration.md)停寫、備份並試還原。
-2. 用候選版執行 `pointer_compose run --rm migrate`，核對 Flyway 已成功套用 V29～V31、應用帳號權限與就緒。保持自動回填關閉。先核對歷史未新增修復，再重送原 multipart 及只帶 imageDigest 的舊部署。確認同一工作、部署無重複。以新 ID 送舊格式驗證仍可寫入、查詢。
+2. 請 DBA 先核對[舊庫分帳](../../deploy/README.md#分開資料庫帳號)，再用候選版執行 `pointer_compose run --rm migrate`，核對 Flyway 已成功套用 V29～V32、應用帳號權限與就緒。確認舊派送紀錄的 `dispatched_at` 仍為 NULL。保持自動回填關閉。先核對歷史未新增修復，再重送原 multipart 及只帶 imageDigest 的舊部署。確認同一工作、部署無重複。以新 ID 送舊格式驗證仍可寫入、查詢。
 3. 重跑 HP06 的安全快照，查現況可解除而案件未自動轉 fixed，操作人工修復與驗證，核對舊稽核和新增活動。另在啟用後產生一筆修復，再關閉，確認既有紀錄保留且回滾仍可追查。
 4. 實際按[還原程序](../../deploy/README.md#從備份還原)切回舊版空庫副本，使用任務下新的資料目錄。核對登入、原請求重送、歷史對帳、通知待確認及備份後差異。記錄停機、還原耗時及未復原區間，保留原庫至對帳完成。
 

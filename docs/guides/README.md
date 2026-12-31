@@ -9,4 +9,8 @@ This directory contains Pointer's operational, configuration, development, integ
 | CI/CD SBOM Push, CD Snapshots, Controlled Analysis Agent & VEX | [ci-cd-and-agent-integration.en.md](ci-cd-and-agent-integration.en.md) | [ci-cd-and-agent-integration.md](ci-cd-and-agent-integration.md) |
 | Backup, Schema Upgrades (`V14→V31`) & Disaster Recovery | [backup-and-recovery.en.md](backup-and-recovery.en.md) | [backup-and-recovery.md](backup-and-recovery.md) |
 
+- [新庫分帳與舊庫搬遷 / PostgreSQL bootstrap and migration](../../deploy/postgres-bootstrap.md)
+- [V32 派送時間 / Dispatch timestamp](../../deploy/README.md#從-v31-升級到-v32)
+- [分離壓測端 / Independent load client](../../deploy/tests/load/README.md)
+
 正式上線前請核對[資安落地清單](security-rollout.md)及[發布驗收表](../requirements/release.md)。

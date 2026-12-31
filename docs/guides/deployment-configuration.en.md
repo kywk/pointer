@@ -50,13 +50,18 @@ Inject variables from a managed secret store; never commit live `.env` files. Te
 | `PGPORT` | Yes | `5432` | PostgreSQL port |
 | `PGDATABASE` | Yes | `pointer` | Dedicated database name (empty DB on initial install) |
 | `PGSSLMODE` | Yes | `disable` | Use `verify-full` for external PostgreSQL and trust the CA in Go/Flyway/backup containers |
-| `PGUSER` / `PGPASSWORD` | Yes | `pointer` / — | Database owner; used for migrations, restore and bundled DB initialization and role setup |
+| `PGUSER` / `PGPASSWORD` | Yes | `pointer` / — | Database owner for migrations and restore |
 | `APP_PGUSER` / `APP_PGPASSWORD` | Yes | `pointer_app` / — | Runtime account for `api` & `worker` (read/write app data; append-only + result update on `audit`) |
 | `BACKUP_PGUSER` / `BACKUP_PGPASSWORD` | Yes | `pointer_backup` / — | Backup account (read-only + backup run log writes) |
 | `PG_SHARED_BUFFERS` | No | `1GB` | Bundled PostgreSQL `shared_buffers` (`8GB` on 32 GiB host) |
 | `PG_CACHE_SIZE` | No | `3GB` | Bundled PostgreSQL `effective_cache_size` (`20GB` on 32 GiB host) |
 
-> Use distinct passwords for all three accounts. For external PostgreSQL, pre-create `APP_PGUSER` and `BACKUP_PGUSER` as non-superuser, non-owner roles; Flyway `afterMigrate.sql` re-applies grants after every migration.
+Use three distinct login names and three independent passwords. Names must match `[a-z_][a-z0-9_-]{0,62}`. The bundled database reserves `postgres` and `pg_*`.
+
+- **Empty bundled data directory**. During first initialization, `postgres-bootstrap.sh` creates three non-superuser logins, transfers database ownership to `PGUSER` and clears the bootstrap `postgres` password before TCP opens.
+- **Existing bundled database**. In-place upgrades skip initialization. Have the DBA verify all three logins and their privileges. An existing superuser retains its privileges. To switch to a restricted owner, [restore a logical backup into a fresh bundled database](../../deploy/postgres-bootstrap.md).
+- **External databases and password rotation**. Have the DBA provision all three external logins. For either topology, coordinate password rotation with the DBA and update managed credentials.
+- **Before Flyway**, the bundled `roles.sh` only checks credentials, logins and permissions. The owner needs CREATE on `public`. App and backup logins must have no owner membership and none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`. Flyway reapplies grants through `afterMigrate.sql` on every run.
 
 ### 2.3 Security, Sessions & OIDC
 
@@ -76,7 +81,7 @@ Inject variables from a managed secret store; never commit live `.env` files. Te
 | `SOURCE_INTERNAL_HOSTS` | No | Empty | Comma-separated internal hostnames (mirrors, internal AI, controlled analysis agent) allowed to connect directly without proxy |
 | `SLACK_API_URL` | No | `https://slack.com/api` | Override HTTPS URL when routing Slack through an internal gateway |
 | `PRODUCTION_ENVIRONMENTS` | No | `production,prod` | Comma-separated production environment names (case-insensitive) governing production alerts and automatic Stage-2 code analysis |
-| `AUTO_REMEDIATION` | No | `false` | Keep disabled until V31 evidence checks and rollback rehearsal pass |
+| `AUTO_REMEDIATION` | No | `false` | Keep disabled until V32 evidence checks and rollback rehearsal pass |
 | `SBOM_MAX_BYTES` | No | `20971520` (20 MiB) | Max SBOM upload size (up to ~64 MiB; sync [apps/web/nginx.conf](../../apps/web/nginx.conf) if raising past 64 MiB) |
 | `BUNDLE_MAX_BYTES` | No | `2147483648` (2 GiB) | Max offline intel bundle size (up to 4 GiB; ensure equal `/tmp` headroom on API and Worker) |
 | `BACKUP_AT` | No | `02:30,14:30` | Daily scheduled backup times (in system notification timezone) |
@@ -98,7 +103,7 @@ python3 -B deploy/release.py check "${options[@]}" &&
   python3 -B deploy/verify.py --origin "${PUBLIC_ORIGIN:?}" --approved-version "$APPROVED_VERSION"
 ```
 
-On failure, keep traffic closed and follow [recovery](backup-and-recovery.en.md). Use `--ca-file` for a private CA. Before opening traffic confirm migration V31, UI version, first admin login, Worker activity, feed freshness, backups and notification delivery.
+On failure, keep traffic closed and follow [recovery](backup-and-recovery.en.md). Use `--ca-file` for a private CA. Before opening traffic confirm migration V32, UI version, first admin login, Worker activity, feed freshness, backups and notification delivery.
 
 ---
 
@@ -106,6 +111,6 @@ On failure, keep traffic closed and follow [recovery](backup-and-recovery.en.md)
 
 - **Reference host**: 8 vCPU, 32 GiB RAM, SSD (co-located app + PostgreSQL for ~1,000 services / 5M components / 500K vulnerabilities).
 - **External PostgreSQL tuning**: `shared_buffers=8GB`, `effective_cache_size=20GB`, `work_mem=16MB`, `random_page_cost=1.1` (Pointer disables JIT per connection and sets `pgxpool` `MaxConns >= 32`).
-- **Disk headroom**: ~6 GB base DB; budget additional space for WAL, 30-day backups, `V15`–`V31` index builds, and ≥ 5 GB `/tmp` for OSV / offline bundles.
+- **Disk headroom**: ~6 GB base DB; budget additional space for WAL, 30-day backups, index builds during the `V15`–`V32` upgrade, and ≥ 5 GB `/tmp` for OSV / offline bundles.
 
-Before upgrading a single-account installation, stop writes and back up with the old configuration. Provision the two restricted accounts and rerun migrate. Compose now requires both credential pairs. For an external database with a private CA, export PG_CA_FILE as the absolute path to a readable PEM certificate without a key. release.py adds private-ca.yaml automatically. Add -f deploy/private-ca.yaml to manual Compose calls. Test verify-full with valid and invalid trust and DNS names.
+Before upgrading a single-account installation, stop writes and back up with the old configuration. Have the DBA verify the owner and provision the two restricted accounts and rerun migrate. Compose now requires both credential pairs. For an external database with a private CA, export PG_CA_FILE as the absolute path to a readable PEM certificate without a key. release.py adds private-ca.yaml automatically. Add -f deploy/private-ca.yaml to manual Compose calls. Test verify-full with valid and invalid trust and DNS names.

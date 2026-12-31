@@ -50,13 +50,18 @@
 | `PGPORT` | 是 | `5432` | PostgreSQL 連接埠 |
 | `PGDATABASE` | 是 | `pointer` | 專用資料庫名稱（首次安裝須為空庫） |
 | `PGSSLMODE` | 是 | `disable` | 外部庫強制設定 `verify-full`，並確保 Go／Flyway／備份容器信任 CA |
-| `PGUSER` / `PGPASSWORD` | 是 | `pointer` / — | 資料庫擁有者，供遷移與還原，隨附庫另用於初始化與分帳 |
+| `PGUSER` / `PGPASSWORD` | 是 | `pointer` / — | 資料庫擁有者，供遷移與還原 |
 | `APP_PGUSER` / `APP_PGPASSWORD` | 是 | `pointer_app` / — | `api` 與 `worker` 執行帳號（讀寫業務資料；`audit` 僅允許新增與更新結果欄） |
 | `BACKUP_PGUSER` / `BACKUP_PGPASSWORD` | 是 | `pointer_backup` / — | `backup` 執行帳號（唯讀＋寫入備份紀錄） |
 | `PG_SHARED_BUFFERS` | 否 | `1GB` | 隨附庫 `shared_buffers`（32 GiB 主機建議 `8GB`） |
 | `PG_CACHE_SIZE` | 否 | `3GB` | 隨附庫 `effective_cache_size`（32 GiB 主機建議 `20GB`） |
 
-> 帳號命名規範：小寫英數、底線或連字號，且以小寫字母或底線開頭；三組密碼必須各自獨立。外部庫須由 DBA 先建立非超級使用者且非擁有者成員的 `APP_PGUSER` 與 `BACKUP_PGUSER`，Flyway 每次遷移後會經 `afterMigrate.sql` 自動重新授權。
+三組帳號與密碼須各自不同。帳號須符合 `[a-z_][a-z0-9_-]{0,62}`，內建庫保留 `postgres` 與 `pg_*`。
+
+- **全新內建庫**　僅空資料目錄首次初始化時，由 `postgres-bootstrap.sh` 建立三個非超級使用者帳號，將資料庫交給 `PGUSER`，並在開放 TCP 前清除初始帳號 `postgres` 的密碼。
+- **既有內建庫**　原地升級會跳過初始化，請 DBA 確認三帳可登入且權限符合用途。舊擁有者的超級使用者權限不會自動移除。要改用低權限擁有者，請依[舊庫搬遷步驟](../../deploy/postgres-bootstrap.md)將邏輯備份還原至全新內建庫。
+- **外部庫與密碼輪替**　外部庫由 DBA 預建三帳。兩種部署都由 DBA 輪替密碼並同步受管設定。
+- **遷移前**　內建庫的 `roles.sh` 只檢查帳密、登入與權限。擁有者須能在 `public` 建立物件。應用與備份帳號不得是擁有者角色的成員，也不得有 `SUPERUSER`、`CREATEDB`、`CREATEROLE`、`REPLICATION` 或 `BYPASSRLS`。Flyway 每次遷移後都會透過 `afterMigrate.sql` 重新授權。
 
 ### 2.3 安全、身分驗證與 OIDC
 
@@ -78,7 +83,7 @@
 | `SOURCE_INTERNAL_HOSTS` | 否 | 空 | 逗號分隔之內網白名單主機名稱（內網情資鏡像、內網 AI 或受控分析代理端點）；列入者直連不經代理 |
 | `SLACK_API_URL` | 否 | `https://slack.com/api` | 經企業內部閘道轉送 Slack API 時指定的 HTTPS 位址 |
 | `PRODUCTION_ENVIRONMENTS` | 否 | `production,prod` | 逗號分隔之正式環境名稱（不分大小寫），決定是否開立正式告警與自動觸發第二階段程式碼分析 |
-| `AUTO_REMEDIATION` | 否 | `false` | 完成 V31 證據核對與還原演練後才啟用自動回填 |
+| `AUTO_REMEDIATION` | 否 | `false` | 完成 V32 證據核對與還原演練後才啟用自動回填 |
 | `SBOM_MAX_BYTES` | 否 | `20971520`（20 MiB） | 單份 SBOM 上限（最高約 64 MiB；若調高超過 64 MiB 須同步調整 [apps/web/nginx.conf](../../apps/web/nginx.conf)） |
 | `BUNDLE_MAX_BYTES` | 否 | `2147483648`（2 GiB） | 離線情資包上傳上限（最高 4 GiB；API 與 Worker 的 `/tmp` 須各有等量空間） |
 | `BACKUP_AT` | 否 | `02:30,14:30` | 每日排程備份時間（依系統「通知設定」時區） |
@@ -100,7 +105,7 @@ python3 -B deploy/release.py check "${options[@]}" &&
   python3 -B deploy/verify.py --origin "${PUBLIC_ORIGIN:?}" --approved-version "$APPROVED_VERSION"
 ```
 
-失敗時維持流量關閉，依[復原指南](backup-and-recovery.md)處理。私有 CA 可在探針加上 `--ca-file`。放行前另核對 V31 遷移、網頁版次、管理者登入、Worker、來源更新、備份與通知送達。詳見[資安落地清單](security-rollout.md)。
+失敗時維持流量關閉，依[復原指南](backup-and-recovery.md)處理。私有 CA 可在探針加上 `--ca-file`。放行前另核對 V32 遷移、網頁版次、管理者登入、Worker、來源更新、備份與通知送達。詳見[資安落地清單](security-rollout.md)。
 
 ---
 
@@ -108,6 +113,6 @@ python3 -B deploy/release.py check "${options[@]}" &&
 
 - **參考硬體**：8 vCPU、32 GiB RAM、SSD（同機部署應用與 PostgreSQL，約 1,000 服務／500 萬元件／50 萬漏洞）。
 - **外部 PostgreSQL 建議**：`shared_buffers=8GB`、`effective_cache_size=20GB`、`work_mem=16MB`、`random_page_cost=1.1`（應用程式連線已自動 `SET jit=off`，`pgxpool` 預設 `MaxConns >= 32`）。
-- **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、`V15`～`V31` 索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。
+- **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、升級至 `V32` 期間的索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。
 
-舊版單帳部署先以舊設定停寫及備份，再依上表分帳、更新密鑰並重跑 migrate。缺少應用或備份帳密會使 Compose 拒絕解析。外部庫使用私有 CA 時，將 PG_CA_FILE 設為受管 PEM 公開憑證的絕對路徑，僅限憑證且容器可讀。release.py 自動加上 private-ca.yaml，手動 Compose 須另加 -f deploy/private-ca.yaml。核對 DNS 名稱和 verify-full，逐一測試錯誤 CA 被拒絕。
+舊版單帳部署先以舊設定停寫及備份，再請 DBA 依上表分帳、更新密鑰並重跑 migrate。缺少應用或備份帳密會使 Compose 拒絕解析。外部庫使用私有 CA 時，將 PG_CA_FILE 設為受管 PEM 公開憑證的絕對路徑，僅限憑證且容器可讀。release.py 自動加上 private-ca.yaml，手動 Compose 須另加 -f deploy/private-ca.yaml。核對 DNS 名稱和 verify-full，逐一測試錯誤 CA 被拒絕。
