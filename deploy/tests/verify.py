@@ -125,22 +125,22 @@ def verify(external, split, subnet):
         return text
 
     def run(*command, **options):
-        result = subprocess.run(command, capture_output=True, text=True, env=env, **{'timeout': 180} | options)
+        result = subprocess.run(command, capture_output=True, text=True, **{'env': env, 'timeout': 180} | options)
         if result.returncode:
             text = redacted(result.stdout + result.stderr)
             raise RuntimeError(f'{name} {" ".join(map(str, command[-3:]))}\n{text[-3000:]}')
         return result.stdout.strip()
 
-    def compose(*command):
-        return run(*args, *command)
+    def compose(*command, **options):
+        return run(*args, *command, **options)
 
     def scenario(file, **payload):
         for line in run('node', f'tests/{file}.mjs', input=json.dumps(payload)).splitlines():
             say(line)
 
-    def get(path, expected, body):
+    def get(path, expected, body, *, origin=url):
         try:
-            with urlopen(url + path, context=context, timeout=5) as response:
+            with urlopen(origin + path, context=context, timeout=5) as response:
                 return response.status == expected and json.load(response) == body
         except HTTPError as exc:
             if exc.code != expected:
@@ -222,10 +222,59 @@ def verify(external, split, subnet):
         assert rpo <= 24 * 3600 and rto <= 4 * 3600
         say(f'Restoration drill: data of {point:%H:%M:%S}, interrupted {interrupted:%H:%M:%S}, restored and checked {restored:%H:%M:%S} UTC, RPO {rpo:.0f} s, RTO {rto:.0f} s, copy {len(content) / 1048576:.1f} MiB OK')
 
-    def fails(*command):
-        result = subprocess.run([*args, *command], capture_output=True, text=True, env=env, timeout=120)
-        assert result.returncode, f'{command} must fail'
-        return result.stdout + result.stderr
+    def fails(*command, expected=None, **options):
+        result = subprocess.run([*args, *command], capture_output=True, text=True, **{'env': env, 'timeout': 120} | options)
+        if not result.returncode:
+            raise RuntimeError(f'{command} must fail')
+        output = redacted(result.stdout + result.stderr)
+        if expected is not None and expected not in output:
+            raise RuntimeError(f'{command} must report {expected!r}\n{output[-3000:]}')
+        return output
+
+    def check_go_tls(issue, invalid):
+        started = datetime.now(timezone.utc).isoformat()
+        cid = compose('run', '-d', '--no-deps', '-T', '-p', '127.0.0.1::8080', 'api', 'api', env=invalid)
+        try:
+            origin = 'http://' + run('docker', 'port', cid, '8080/tcp')
+            peer = run('docker', 'inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', cid)
+            wait(lambda: get('/health/live', 200, {'status': 'live'}, origin=origin))
+            if not get('/health/ready', 503, {'status': 'ready'}, origin=origin):
+                raise RuntimeError(f'Go API must be unready with {issue}')
+            # Readiness hides database errors. Require the TLS alert from this container.
+            alert = f'client={peer} LOG:  could not accept SSL connection:'
+            wait(lambda: any(alert in line and 'alert bad certificate' in line
+                             for line in compose('logs', '--since', started, db).splitlines()))
+        except TimeoutError as error:
+            raise RuntimeError(f'Go API liveness or PostgreSQL certificate alert missing for {issue}') from error
+        finally:
+            run('docker', 'rm', '-f', cid)
+
+    def check_database_tls(archive):
+        one_off = ('run', '--rm', '--no-deps', '-T')
+        restore = (*one_off, 'restore', archive)
+        restore_env = env | {'PGDATABASE': 'tls_restore'}
+        rejected = backups / 'tls-rejected'
+        rejected.mkdir()
+        wrong_host = 'independent-mismatch'  # Resolves to the same server and is outside its SANs.
+        cases = (
+            ('wrong CA', {'PG_CA_FILE': str(TLS / 'other.crt')},
+             'PKIX path building failed', 'SSL error: certificate verify failed'),
+            ('wrong hostname', {'PGHOST': wrong_host},
+             f'The hostname {wrong_host} could not be verified', f'does not match host name "{wrong_host}"'),
+        )
+        direct(f'CREATE DATABASE tls_restore OWNER {owner}')
+        try:
+            for issue, change, jdbc_error, libpq_error in cases:
+                invalid = env | change
+                check_go_tls(issue, invalid)
+                fails(*one_off, '-e', 'FLYWAY_CONNECT_RETRIES=0', 'migrate', expected=jdbc_error, env=invalid)
+                fails(*one_off, 'backup', 'now', expected=libpq_error, env=invalid | {'BACKUP_DIR': str(rejected)})
+                fails(*restore, expected=libpq_error, env=restore_env | change)
+                say(f'Go API, Flyway, backup and restore rejected {issue} OK')
+            rejected.rmdir()  # A rejected backup leaves no file behind.
+            assert 'restored data of ' in compose(*restore, env=restore_env)
+        finally:
+            direct('DROP DATABASE tls_restore')
 
     worker = 'worker' if split else 'api'
     try:
@@ -237,14 +286,6 @@ def verify(external, split, subnet):
         if external:
             direct(f"CREATE ROLE {owner} LOGIN PASSWORD '{password}'; ALTER DATABASE {user} OWNER TO {owner};" + ''.join(
                 f'''CREATE ROLE "{accounts[role + '_PGUSER']}" LOGIN PASSWORD '{accounts[role + '_PGPASSWORD']}';''' for role in ('APP', 'BACKUP')))
-            original = env['PG_CA_FILE']
-            env['PG_CA_FILE'] = str(TLS/'other.crt')
-            try:
-                assert 'certificate' in fails('run', '--rm', '--no-deps', '-T', '--entrypoint', 'psql', 'backup', '-c', 'SELECT 1').lower()
-                assert 'PKIX' in fails('run', '--rm', '--no-deps', '-T', '-e', 'FLYWAY_CONNECT_RETRIES=0', 'migrate')
-            finally:
-                env['PG_CA_FILE'] = original
-            say('Invalid database trust refused by backup and migration OK')
         if upgraded:
             # The callback belongs to later versions.
             compose('run', '--rm', '--no-deps', '-T', '-e', 'FLYWAY_TARGET=15', '-e', 'FLYWAY_SKIP_DEFAULT_CALLBACKS=true', 'migrate')
@@ -277,6 +318,9 @@ def verify(external, split, subnet):
         assert first.with_name(first.name + '.sha256').read_text().split() == [hashlib.sha256(first.read_bytes()).hexdigest(), first.name]
         assert not list(backups.glob('*.partial')) and first.stat().st_mode & 0o077 == 0
         say('First scheduled backup with checksum OK')
+        if external and split:
+            # Both external topologies use the same database trust settings.
+            check_database_tls(first.name)
         seed = secrets.token_bytes(20)
         admin = dict(name='first', password=secrets.token_hex(24), totp=base64.b32encode(seed).decode())
         for attempt in (0, 1):

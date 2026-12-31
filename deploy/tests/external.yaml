@@ -9,6 +9,9 @@ services:
     volumes:
       - ${PGDATA_DIR}:/var/lib/postgresql/data
       - ${TLS_DIR}:/test-tls:ro
+    networks:
+      default:
+        aliases: [independent-mismatch]
     entrypoint:
       - /bin/sh
       - -ec
@@ -16,4 +19,5 @@ services:
         cp /test-tls/site.key /tmp/db.key
         chmod 600 /tmp/db.key
         chown postgres /tmp/db.key
-        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/test-tls/site.crt -c ssl_key_file=/tmp/db.key
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/test-tls/site.crt \
+          -c ssl_key_file=/tmp/db.key -c 'log_line_prefix=%m [%p] client=%h '
