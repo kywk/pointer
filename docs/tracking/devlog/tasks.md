@@ -517,3 +517,7 @@ Vue 首輪 57/59，舊斷言仍預期「映像摘要」，且測試副本缺少�
 ## M17 T35～36｜SR04～06／R01、04、11
 
 2026-12-31 17:20–17:23 UTC，465b7d0 工作副本，Darwin arm64。deploy/trust 的 go vet、go test 及建置、隔離 release.py 通過。合成 Go 簽章與 tests/managed.py 分別驗撤銷、降版、目標、四拓撲身分替身、核心鎖、重播及中斷後僅一次 apply。無正式候選摘要。未以真實受管主機串接簽署、停流、套用及開流，操作員憑據仍需獨立覆核。暫存自清，共用快取留至本輪結束。
+
+## M18 T37～38｜SR07～10／R02～09、11
+
+2026-12-31 17:23–17:27 UTC，20cef07 工作副本（含待提交備份腳本），linux/arm64，manifest ae7a9bd87f8ab1c8cd6e7372a17cde0e95c8e48b7a2c77a67483a05f02bf4d31。隔離 release.py、M18-699 Go vet/test 含資料庫、OpenAPI、四組分權、V15 升級及兩組外部庫 TLS 正例通過。錯 CA 觸發 Flyway PKIX 後人工停止負例重試，改為零重試並獨立以 Compose run 重驗 Flyway、backup、restore 錯 CA 及錯主機名皆拒絕。合成收件及還原結果後補，未驗正式企業端、HP12 或 Go 錯 CA 實機。獨立探針容器已移除。

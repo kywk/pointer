@@ -105,3 +105,5 @@ On failure, keep traffic closed and follow [recovery](backup-and-recovery.en.md)
 - **Reference host**: 8 vCPU, 32 GiB RAM, SSD (co-located app + PostgreSQL for ~1,000 services / 5M components / 500K vulnerabilities).
 - **External PostgreSQL tuning**: `shared_buffers=8GB`, `effective_cache_size=20GB`, `work_mem=16MB`, `random_page_cost=1.1` (Pointer disables JIT per connection and sets `pgxpool` `MaxConns >= 32`).
 - **Disk headroom**: ~6 GB base DB; budget additional space for WAL, 30-day backups, `V15`–`V31` index builds, and ≥ 5 GB `/tmp` for OSV / offline bundles.
+
+Before upgrading a single-account installation, stop writes and back up with the old configuration. Provision the two restricted accounts and rerun migrate. Compose now requires both credential pairs. For an external database with a private CA, export PG_CA_FILE as the absolute path to a readable PEM certificate without a key. release.py adds private-ca.yaml automatically. Add -f deploy/private-ca.yaml to manual Compose calls. Test verify-full with valid and invalid trust and DNS names.

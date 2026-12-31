@@ -44,7 +44,7 @@ def check_tls(directory, hostname):
     raise SystemExit("TLS 握手未完成")
 
 
-INPUTS = ("compose.yaml", "postgres.yaml", "split.yaml", "roles.sh", "backup.sh", "release.py", "verify.py")
+INPUTS = ("compose.yaml", "postgres.yaml", "split.yaml", "private-ca.yaml", "roles.sh", "backup.sh", "release.py", "verify.py")
 
 
 def manifest(version, env):
@@ -139,6 +139,13 @@ def validate(env, bundled):
         require(env["PGHOST"] != "db" and env["PGSSLMODE"] == "verify-full",
                 "外部資料庫主機與 verify-full")
 
+    if env.get("PG_CA_FILE"):
+        ca = Path(env["PG_CA_FILE"])
+        require(not bundled and ca.is_absolute() and ca.resolve() == ca and ca.is_file(), "PG_CA_FILE")
+        try:
+            ssl.create_default_context(cafile=str(ca))
+        except (ValueError, OSError):
+            raise SystemExit("資料庫 CA 無效") from None
     paths = []
     for field in ["TLS_DIR", "BACKUP_DIR"] + (["PGDATA_DIR"] if bundled else []):
         path = Path(env.get(field, ""))
@@ -188,6 +195,8 @@ def main():
                "-f", "compose.yaml"]
     if bundled:
         command.extend(["-f", "postgres.yaml"])
+    if env.get("PG_CA_FILE"):
+        command.extend(["-f", "private-ca.yaml"])
     if args.split:
         command.extend(["-f", "split.yaml"])
     # Compose diagnostics can include interpolated values.

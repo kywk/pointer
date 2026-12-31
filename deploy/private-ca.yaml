@@ -1,0 +1,16 @@
+x-trust: &trust
+  environment:
+    PGSSLROOTCERT: /pointer-ca.crt
+    PGSSLMODE: verify-full
+  volumes:
+    - ${PG_CA_FILE:?set PG_CA_FILE}:/pointer-ca.crt:ro
+services:
+  api: *trust
+  worker: *trust
+  backup: *trust
+  restore: *trust
+  migrate:
+    environment:
+      FLYWAY_URL: jdbc:postgresql://${PGHOST}:${PGPORT}/${PGDATABASE}?sslmode=verify-full&sslrootcert=/pointer-ca.crt
+    volumes:
+      - ${PG_CA_FILE:?set PG_CA_FILE}:/pointer-ca.crt:ro

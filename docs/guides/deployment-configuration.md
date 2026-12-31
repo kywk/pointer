@@ -107,3 +107,5 @@ python3 -B deploy/release.py check "${options[@]}" &&
 - **參考硬體**：8 vCPU、32 GiB RAM、SSD（同機部署應用與 PostgreSQL，約 1,000 服務／500 萬元件／50 萬漏洞）。
 - **外部 PostgreSQL 建議**：`shared_buffers=8GB`、`effective_cache_size=20GB`、`work_mem=16MB`、`random_page_cost=1.1`（應用程式連線已自動 `SET jit=off`，`pgxpool` 預設 `MaxConns >= 32`）。
 - **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、`V15`～`V31` 索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。
+
+舊版單帳部署先以舊設定停寫及備份，再依上表分帳、更新密鑰並重跑 migrate。缺少應用或備份帳密會使 Compose 拒絕解析。外部庫使用私有 CA 時，將 PG_CA_FILE 設為受管 PEM 公開憑證的絕對路徑，僅限憑證且容器可讀。release.py 自動加上 private-ca.yaml，手動 Compose 須另加 -f deploy/private-ca.yaml。核對 DNS 名稱和 verify-full，逐一測試錯誤 CA 被拒絕。

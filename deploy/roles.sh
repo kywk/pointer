@@ -20,7 +20,15 @@ SQL
   echo "database role $2 ready"
 }
 
-[ -n "${APP_PGUSER:-}${BACKUP_PGUSER:-}" ] || { echo "APP_PGUSER and BACKUP_PGUSER are not set, one account does everything"; exit 0; }
+for field in "${PGUSER:-}" "${PGPASSWORD:-}" "${APP_PGUSER:-}" "${APP_PGPASSWORD:-}" "${BACKUP_PGUSER:-}" "${BACKUP_PGPASSWORD:-}"; do
+  [ -n "$field" ] || { echo "three database accounts required" >&2; exit 1; }
+done
+distinct() {
+  [ "$1" != "$2" ] && [ "$1" != "$3" ] && [ "$2" != "$3" ]
+}
+distinct "$PGUSER" "$APP_PGUSER" "$BACKUP_PGUSER" &&
+  distinct "$PGPASSWORD" "$APP_PGPASSWORD" "$BACKUP_PGPASSWORD" ||
+  { echo "database accounts must be independent" >&2; exit 1; }
 # A new database accepts connections only after its first start.
 tries=60
 until pg_isready -q; do

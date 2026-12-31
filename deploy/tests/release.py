@@ -43,6 +43,10 @@ with TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
         if database == "external":
             env.update(PGHOST="postgres.invalid", PGSSLMODE="verify-full")
             check(database, invalid={"PGSSLMODE": "disable"})
+            check(database, invalid={"PG_CA_FILE": str(root / "tls/site.key")})
+            env["PG_CA_FILE"] = str(root / "tls/site.crt")
+            check(database, split)
+            del env["PG_CA_FILE"]
         else:
             env.update(PGHOST="db", PGSSLMODE="disable")
         check(database, split)
@@ -56,6 +60,12 @@ with TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
     key.chmod(0o644)
     check("bundled", invalid={})
     key.chmod(0o600)
+
+    for missing in ("APP_PGUSER", "APP_PGPASSWORD", "BACKUP_PGUSER", "BACKUP_PGPASSWORD"):
+        result = subprocess.run(["docker", "compose", "--env-file", os.devnull, "-f",
+                                 str(script.with_name("compose.yaml")), "config", "--quiet"],
+                                env={**env, missing: ""}, capture_output=True)
+        assert result.returncode and missing.encode() in result.stderr
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):

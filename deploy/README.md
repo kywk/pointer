@@ -30,6 +30,8 @@ bash -n deploy/check.sh && sh -n deploy/backup.sh && sh -n deploy/roles.sh &&
 project=pointer
 options=(--project "$project" --database external)
 files=(-f deploy/compose.yaml)
+# 外部庫使用私有 CA 時匯出 PG_CA_FILE，並啟用下一行
+# files+=(-f deploy/private-ca.yaml)
 # 內建庫將上方 external 換成 bundled，並啟用下一行
 # files+=(-f deploy/postgres.yaml)
 # 分離 Worker 時再啟用下兩行
@@ -55,7 +57,7 @@ docker build --build-arg VERSION="$VERSION" -t "pointer-web:$VERSION" apps/web
 python3 -B deploy/release.py manifest
 ```
 
-保存輸出 JSON、Git 版次、平台、掃描與驗收紀錄。JSON 的 `sha256` 涵蓋兩個標籤與本機映像 ID、三份 Compose、部署及備份分帳腳本、整個 db/migrations 目錄。請保持該目錄乾淨，僅放受版控的遷移檔。核准紀錄另列主機、專案、資料庫、Worker 拓撲與受管設定版次。摘要不含環境設定，也無法證明核准者身分。限制 Docker 管理權，從核對到啟動期間禁止並行發布、重新標記或修改檔案。
+保存輸出 JSON、Git 版次、平台、掃描與驗收紀錄。JSON 的 `sha256` 涵蓋兩個標籤與本機映像 ID、四份 Compose、部署及備份分帳腳本、整個 db/migrations 目錄。請保持該目錄乾淨，僅放受版控的遷移檔。核准紀錄另列主機、專案、資料庫、Worker 拓撲與受管設定版次。摘要不含環境設定，也無法證明核准者身分。限制 Docker 管理權，從核對到啟動期間禁止並行發布、重新標記或修改檔案。
 
 ### 離線交付 / Offline transport
 
@@ -100,7 +102,7 @@ python3 -B deploy/release.py apply "${options[@]}" --approved-version "${APPROVE
 | 風險 | 驗收條件 |
 | --- | --- |
 | **負載與派送延遲**　[T15](../docs/tracking/devlog/tasks.md#t15) 主機受干擾，列表與首頁 P95 分別為 3.177、4.613 秒，千服務首次派送耗時 70.1 秒。 | 依[參考負載](../docs/requirements/release.md#可重現的參考負載)，確認主機閒置率達 80% 後，以獨立壓測端模擬 50 人並行 30 分鐘。記錄錯誤並核對命中集合，列表與首頁 P95 分別 ≤ 2、3 秒，比對 ≤ 5 分鐘，首次實際派送 ≤ 60 秒。另追查千份清冊載入從 353 增至 1,437 秒的原因。 |
-| **映像弱點與帳號越權**　T14 的 36 項高風險、1 項重大尚未裁決。直接使用 Compose 可能沿用擁有者密碼。 | [重掃候選映像](#部署前掃描映像)，逐項修補並複驗或留下風險裁決。依[分帳設定](#分開資料庫帳號)驗證三組帳密各異，保留應用帳號修改稽核紀錄及備份帳號寫入業務資料遭拒的證據。 |
+| **映像弱點與帳號越權**　T14 的 36 項高風險、1 項重大尚未裁決。直接使用 Compose 仍須人工確認密碼互異。 | [重掃候選映像](#部署前掃描映像)，逐項修補並複驗或留下風險裁決。依[分帳設定](#分開資料庫帳號)驗證三組帳密各異，保留應用帳號修改稽核紀錄及備份帳號寫入業務資料遭拒的證據。 |
 | **升級停機與資料復原**　V15 鎖表及[後續重算](#從-v15-升級到-v22)可能超出維護窗，小量還原無法推估正式規模。 | 用正式規模副本量測 WAL、磁碟峰值與停機時間，確認容量及維護窗足夠，核對舊清冊重新匯入結果。由另一人依[還原流程](#從備份還原)將異機備份還原到空庫，核對主金鑰、資料、待送通知及重新登入，實測 RPO ≤ 24 小時、RTO ≤ 4 小時。 |
 | **實機整合**　模擬端點無法證明身分隔離、實際送達及資料外送範圍。 | 兩環境用同批映像從空機部署。連網端逐一驗證來源直連與代理、企業 OIDC、授權收件端及通知內容，對照 AI 停用、OpenAI 相容 API、Corgi 的判定與外送內容。隔離端斷網驗證完整及增量匯入、比對、通知與還原對帳。同版重驗 R03、R04、R09，逐項保存去識別化證據。 |
 
@@ -173,7 +175,7 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 
 先備份並安排維護時段。遷移會自動執行，不需手動轉換資料。
 
-1. 設定 `APP_PGUSER`、`APP_PGPASSWORD`、`BACKUP_PGUSER`、`BACKUP_PGPASSWORD`，再執行 `pointer_compose up -d`。做法見[分開資料庫帳號](#分開資料庫帳號)。沒有設定時仍可運作，但服務會使用資料庫擁有者帳號，遷移日誌會提出警告。
+1. 設定 `APP_PGUSER`、`APP_PGPASSWORD`、`BACKUP_PGUSER`、`BACKUP_PGPASSWORD`，再執行 `pointer_compose up -d`。做法見[分開資料庫帳號](#分開資料庫帳號)。新版 Compose 缺少任一帳密會拒絕啟動。請先用舊版設定停寫、備份，建立兩個獨立帳號並更新受管設定，再以新版執行遷移及權限拒絕測試。
 2. 升級後，背景工作會重新讀取既有的 CVE 與 OSV 公告，並以新規則重新比對所有有效清冊。期間服務頁顯示「清冊比對中」，沒有告警不代表安全。原本因來源互相矛盾而覆核過的項目，若改判為確認命中，須重新覆核，也可能產生新告警。`source.reparse_after` 全部為 null 時，公告已重讀完畢。
 3. 舊版比對失敗的工作會自動重跑，漏建的比對工作也會補上。
 4. **重新匯入既有清冊。** 作業系統套件的來源套件與 epoch 只在匯入時解析，沿用舊清冊可能漏列漏洞。

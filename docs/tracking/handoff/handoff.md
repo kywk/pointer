@@ -2,7 +2,7 @@
 
 ## 優先開工｜資安與部署
 
-M17 受管入口可供隔離測試，尚缺受管主機完整演練。M16 待四拓撲結果、空白異機、Trivy 與分支保護。續 M18 三帳、私有 CA 與外送。
+M18 已收緊三帳及私有 CA，部署前先遷移單帳設定。M16、M18 合成業務驗收進行中。續 M19 監測與復原。空白異機、掃描、受管整合與企業端仍缺。
 
 依[分批計畫](../devlog/security-implementation-plan.md)及[驗收矩陣](../../guides/security-acceptance.md)補驗，見[任務紀錄](../devlog/tasks.md)。僅本機提交，未授權發布、推送、公開議題或標籤。部署 LabMasa 前先讀主機 /nfs/src/AGENTS.md。
 

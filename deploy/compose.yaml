@@ -26,8 +26,8 @@ x-server: &server
     PGHOST: ${PGHOST:-db}
     PGPORT: ${PGPORT:-5432}
     PGDATABASE: ${PGDATABASE:-pointer}
-    PGUSER: ${APP_PGUSER:-${PGUSER:-pointer}}
-    PGPASSWORD: ${APP_PGPASSWORD:-${PGPASSWORD:?set PGPASSWORD}}
+    PGUSER: ${APP_PGUSER:?set APP_PGUSER}
+    PGPASSWORD: ${APP_PGPASSWORD:?set APP_PGPASSWORD}
     PGSSLMODE: ${PGSSLMODE:-disable}
   depends_on:
     migrate:
@@ -41,7 +41,7 @@ x-backup: &backup
   tmpfs: [/var/lib/postgresql/data]
 services:
   # PGUSER owns the database. The service and the backup have accounts of their
-  # own when APP_PGUSER and BACKUP_PGUSER are set.
+  # own. Missing credentials must stop Compose before any service starts.
   migrate:
     image: flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824
     command: migrate
@@ -94,8 +94,8 @@ services:
       PGHOST: ${PGHOST:-db}
       PGPORT: ${PGPORT:-5432}
       PGDATABASE: ${PGDATABASE:-pointer}
-      PGUSER: ${BACKUP_PGUSER:-${PGUSER:-pointer}}
-      PGPASSWORD: ${BACKUP_PGPASSWORD:-${PGPASSWORD}}
+      PGUSER: ${BACKUP_PGUSER:?set BACKUP_PGUSER}
+      PGPASSWORD: ${BACKUP_PGPASSWORD:?set BACKUP_PGPASSWORD}
       PGSSLMODE: ${PGSSLMODE:-disable}
       BACKUP_AT: ${BACKUP_AT:-02:30,14:30}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}

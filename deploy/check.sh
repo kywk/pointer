@@ -32,6 +32,8 @@ else
   export VERSION="$RUN_ID"
 fi
 export TLS_DIR="$w/docker/tls" BACKUP_DIR="$w/docker" PGPASSWORD="$(openssl rand -hex 24)"
+export APP_PGUSER=unit-app APP_PGPASSWORD="$(openssl rand -hex 24)"
+export BACKUP_PGUSER=unit-backup BACKUP_PGPASSWORD="$(openssl rand -hex 24)"
 export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8443
 mkdir "$TLS_DIR"
 rsync -rlt --exclude=.git --exclude=/local/ --exclude=node_modules --exclude=dist --exclude=.env ./ "$w/src/"
@@ -43,9 +45,8 @@ server_tests() {
   docker run -d --name "$db" -e POSTGRES_USER=unit -e POSTGRES_PASSWORD="$PGPASSWORD" -p 127.0.0.1::5432 \
     -v "$w/docker/unit:/var/lib/postgresql/data" postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
   # The tests have only the rights of the service.
-  export APP_PGUSER=unit-app APP_PGPASSWORD="$(openssl rand -hex 24)"
   docker run --rm --network "container:$db" -v "$PWD/deploy/roles.sh:/roles.sh:ro" --tmpfs /var/lib/postgresql/data --entrypoint /bin/sh \
-    -e PGHOST=127.0.0.1 -e PGUSER=unit -e PGDATABASE=unit -e PGPASSWORD -e APP_PGUSER -e APP_PGPASSWORD \
+    -e PGHOST=127.0.0.1 -e PGUSER=unit -e PGDATABASE=unit -e PGPASSWORD -e APP_PGUSER -e APP_PGPASSWORD -e BACKUP_PGUSER -e BACKUP_PGPASSWORD \
     postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 /roles.sh
   docker run --rm --network "container:$db" -e FLYWAY_INIT_SQL="SELECT set_config('pointer.app','$APP_PGUSER',false)" -v "$PWD/db/migrations:/flyway/sql:ro" \
     -e FLYWAY_URL=jdbc:postgresql://127.0.0.1:5432/unit -e FLYWAY_USER=unit -e FLYWAY_PASSWORD="$PGPASSWORD" \

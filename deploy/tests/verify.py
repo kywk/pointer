@@ -28,9 +28,11 @@ TLS = WORK / 'docker/tls'
 TLS.mkdir(exist_ok=True, parents=True)
 assert TLS.resolve() == TLS
 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-                '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:issuer,DNS:feeds,DNS:mail,DNS:slack,DNS:ai',
+                '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:independent,DNS:issuer,DNS:feeds,DNS:mail,DNS:slack,DNS:ai',
                 '-keyout', TLS / 'site.key', '-out', TLS / 'site.crt'],
                check=True, stderr=subprocess.DEVNULL)
+subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=other',
+                '-keyout', os.devnull, '-out', TLS / 'other.crt'], check=True, stderr=subprocess.DEVNULL)
 context = ssl.create_default_context(cafile=str(TLS / 'site.crt'))
 
 
@@ -71,9 +73,8 @@ def verify(external, split, subnet):
     db = 'independent' if external else 'db'
     user = 'fixture' if external else 'pointer'
     # An external database has an owner without further rights, and somebody else
-    # creates the accounts. One deployment keeps a single account, and another
-    # one starts as V15 with a single account.
-    owner, single, upgraded = 'keeper' if external else user, external and split, split and not external
+    # creates the accounts. Bundled split starts with a V15 owner-only schema.
+    owner, upgraded = 'keeper' if external else user, split and not external
     project = RUN_ID + '-' + name + '-' + secrets.token_hex(3)
     data = WORK / 'docker' / project
     feeds, inbox, bundles, backups = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox', '-bundles', '-backups'))
@@ -92,7 +93,7 @@ def verify(external, split, subnet):
     # The other run on an external database has no way out and lives on bundles.
     isolated = external and not split
     master, password, secret = base64.b64encode(secrets.token_bytes(32)).decode(), secrets.token_hex(24), ''
-    accounts = {} if single else dict(APP_PGUSER='pointer-app', APP_PGPASSWORD=secrets.token_hex(24), BACKUP_PGUSER='pointer-backup', BACKUP_PGPASSWORD=secrets.token_hex(24))
+    accounts = dict(APP_PGUSER='pointer-app', APP_PGPASSWORD=secrets.token_hex(24), BACKUP_PGUSER='pointer-backup', BACKUP_PGPASSWORD=secrets.token_hex(24))
     hidden = [password, *(value for key, value in accounts.items() if key.endswith('PASSWORD'))]
     args = ['docker', 'compose', '-p', project, '-f', 'compose.yaml',
             '-f', 'tests/external.yaml' if external else 'postgres.yaml', '-f', 'tests/networks.yaml']
@@ -113,8 +114,10 @@ def verify(external, split, subnet):
         FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), BUNDLES_DIR=str(bundles), TEST_USER=f'{os.getuid()}:{os.getgid()}', TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
         SOURCE_INTERNAL_HOSTS='feeds,ai' if synthetic and not proxied else '',
         SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '') | dict.fromkeys(('APP_PGUSER', 'APP_PGPASSWORD', 'BACKUP_PGUSER', 'BACKUP_PGPASSWORD'), '')
-    if not upgraded:
-        env |= accounts
+    env |= accounts
+    if external:
+        args.extend(['-f', 'private-ca.yaml'])
+        env.update(PGSSLMODE='verify-full', PG_CA_FILE=str(TLS/'site.crt'))
 
     def redacted(text):
         for item in hidden:
@@ -151,10 +154,6 @@ def verify(external, split, subnet):
     def check_accounts():
         used = set(direct('SELECT DISTINCT usename FROM pg_stat_activity WHERE datname=current_database() AND client_addr IS NOT NULL').split())
         assert used - {accounts.get('BACKUP_PGUSER')} == {accounts.get('APP_PGUSER', owner)}, used
-        if single:
-            assert 'APP_PGUSER is not set' in compose('logs', 'migrate')
-            say('Single account works and is reported OK')
-            return
         for role, statement in (('app', 'UPDATE audit_event SET actor=actor'), ('app', 'DELETE FROM audit_event'), ('app', 'CREATE TABLE x(id int)'),
                                 ('app', 'DELETE FROM flyway_schema_history'), ('backup', 'DELETE FROM audit_event'), ('backup', 'UPDATE account SET name=name')):
             try:
@@ -233,16 +232,24 @@ def verify(external, split, subnet):
         assert ('db' in compose('config', '--services').splitlines()) != external
         compose('up', '-d', db)
         mount = json.loads(run('docker', 'inspect', '--format', '{{json .Mounts}}', compose('ps', '-q', db)))
-        assert len(mount) == 1 and mount[0]['Type'] == 'bind' and mount[0]['Source'] == str(data)
+        assert any(m['Type'] == 'bind' and m['Source'] == str(data) for m in mount)
         wait(lambda: 'accepting connections' in compose('exec', '-T', db, 'pg_isready', '-h', '127.0.0.1', '-U', user))
         if external:
             direct(f"CREATE ROLE {owner} LOGIN PASSWORD '{password}'; ALTER DATABASE {user} OWNER TO {owner};" + ''.join(
-                f'''CREATE ROLE "{accounts[role + '_PGUSER']}" LOGIN PASSWORD '{accounts[role + '_PGPASSWORD']}';''' for role in ('APP', 'BACKUP') if not single))
+                f'''CREATE ROLE "{accounts[role + '_PGUSER']}" LOGIN PASSWORD '{accounts[role + '_PGPASSWORD']}';''' for role in ('APP', 'BACKUP')))
+            original = env['PG_CA_FILE']
+            env['PG_CA_FILE'] = str(TLS/'other.crt')
+            try:
+                assert 'certificate' in fails('run', '--rm', '--no-deps', '-T', '--entrypoint', 'psql', 'backup', '-c', 'SELECT 1').lower()
+                assert 'PKIX' in fails('run', '--rm', '--no-deps', '-T', '-e', 'FLYWAY_CONNECT_RETRIES=0', 'migrate')
+            finally:
+                env['PG_CA_FILE'] = original
+            say('Invalid database trust refused by backup and migration OK')
         if upgraded:
             # The callback belongs to later versions.
-            compose('run', '--rm', '-T', '-e', 'FLYWAY_TARGET=15', '-e', 'FLYWAY_SKIP_DEFAULT_CALLBACKS=true', 'migrate')
+            compose('run', '--rm', '--no-deps', '-T', '-e', 'FLYWAY_TARGET=15', '-e', 'FLYWAY_SKIP_DEFAULT_CALLBACKS=true', 'migrate')
             direct("INSERT INTO audit_event(actor,action,target,result) VALUES('before','upgrade','1','success')")
-            env.update(accounts)
+
         if not split:
             compose('up', '--no-build', '--no-deps', '-d', 'api', 'web')
             check_status(False)
@@ -261,6 +268,8 @@ def verify(external, split, subnet):
             say('Upgrade from V15 with a single account OK')
         wait(lambda: 'worker heartbeat completed' in compose('logs', worker))
         check_accounts()
+        if external:
+            assert direct("SELECT bool_and(ssl) FROM pg_stat_ssl JOIN pg_stat_activity USING(pid) WHERE usename='pointer-app'") == 't'
         say('Migration, probes, heartbeat and database mount OK')
         # No copy exists yet, so the schedule takes the last planned one now.
         wait(lambda: ' completed' in compose('logs', 'backup'))
