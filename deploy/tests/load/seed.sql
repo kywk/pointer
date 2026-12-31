@@ -62,6 +62,7 @@ VACUUM ANALYZE vulnerability,document,document_revision,document_vulnerability,a
 SELECT format('SELECT summarize_vulnerabilities(array_agg(id),false) FROM vulnerability WHERE id>%s AND id<=%s',g,g+1000) FROM generate_series(0,(SELECT max(id) FROM vulnerability),1000) g \gexec
 VACUUM ANALYZE vulnerability;
 
+SELECT clock_timestamp() AS inventory_start \gset
 -- One effective inventory per service: the application, 300 system packages
 -- and 4,699 libraries, of which many occur in most services.
 INSERT INTO build(service_id,name,version,image_digest) SELECT id,'build-'||n,'1.'||n%40,'sha256:'||encode(sha256(convert_to('i'||n,'UTF8')),'hex') FROM s ORDER BY n;
@@ -94,6 +95,7 @@ BEGIN
  END LOOP;
 END $$;
 CALL pg_temp.fill();
+SELECT extract(epoch FROM clock_timestamp()-:'inventory_start'::timestamptz) AS inventory_load_seconds;
 INSERT INTO environment(service_id,name,production,state,complete_at) SELECT id,'production',true,'confirmed',now() FROM s;
 INSERT INTO deployment_report(environment_id,source,kind,external_id,complete,observed_at,digest,account_id,evidence)
  SELECT id,'manual','snapshot','load-'||id,true,now(),'x',(SELECT min(id) FROM account),'x' FROM environment;

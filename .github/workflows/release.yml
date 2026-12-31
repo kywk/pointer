@@ -16,6 +16,7 @@ jobs:
           sh -n deploy/backup.sh
           sh -n deploy/roles.sh
           python3 -B deploy/tests/release.py
+          node deploy/tests/load/acceptance.test.mjs
       - run: |
           export TMPDIR="$HOME/workspace/tests/pointer/pr" GOCACHE="$HOME/workspace/tests/pointer/pr/cache"
           cd deploy/trust

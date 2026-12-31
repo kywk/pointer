@@ -1,5 +1,6 @@
 // The reference load: 50 people at once, with new advisories that hit 1, 100
 // and 1,000 services meanwhile. Reports percentiles and checks every hit.
+import { checks as assess } from './acceptance.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -189,6 +190,7 @@ async function browser(until) {
 // Publishes one advisory at the source and follows it to the first delivery.
 async function news(reach, number, root, source) {
   const id = 'CVE-2026-9' + String(number).padStart(5, '0')
+  const published = new Date().toISOString()
   site(feeds).osv('load', [advisory(id, { modified: new Date().toISOString(), score: '9.0', summary: 'Reach ' + reach,
     affected: [{ package: { ecosystem: 'Maven', name: 'org.hit:reach' + reach }, ranges: [{ type: 'ECOSYSTEM', events: [{ introduced: '0' }, { fixed: '1.0.1' }] }] }] })])
   const { jobId } = await root('sources/' + source + '/sync', null, 202, 'POST', { 'Idempotency-Key': random() })
@@ -206,12 +208,15 @@ async function news(reach, number, root, source) {
    sent AS (SELECT h.id,h.service_id,h.opened_at,min(t.started_at) AS first,max(d.finished_at) AS done FROM hit h LEFT JOIN notification_alert x ON x.alert_id=h.id LEFT JOIN delivery d ON d.notification_id=x.notification_id LEFT JOIN delivery_attempt t ON t.delivery_id=d.id GROUP BY 1,2,3)
    SELECT ${reach} AS reach,(SELECT count(*) FROM ${expected} e) AS expected,(SELECT count(DISTINCT service_id) FROM hit) AS services,(SELECT count(*) FROM hit) AS alerts,
     (SELECT count(*) FROM (SELECT service_id FROM ${expected} e EXCEPT SELECT service_id FROM hit) x) AS missing,(SELECT count(*) FROM (SELECT service_id FROM hit EXCEPT SELECT service_id FROM ${expected} e) x) AS wrong,
+    (SELECT min(opened_at) FROM sent) AS first_hit, (SELECT min(first) FROM sent) AS first_attempt,
+    (SELECT max(done) FROM sent) AS last_response,
     (SELECT count(*) FROM sent WHERE first IS NULL) AS unsent,(SELECT at FROM stored) AS stored,(SELECT at FROM compared) AS compared,
     (SELECT round(extract(epoch FROM (SELECT at FROM compared)-(SELECT at FROM stored)),1)) AS matching_seconds,
     (SELECT round(extract(epoch FROM max(first-opened_at)),1) FROM sent) AS first_delivery_seconds,(SELECT round(extract(epoch FROM max(done-opened_at)),1) FROM sent) AS last_delivery_seconds,
     (SELECT count(*) FROM delivery d JOIN notification n ON n.id=d.notification_id WHERE n.vulnerability_id=${vulnerability}) AS deliveries,
     (SELECT count(*) FROM delivery d JOIN notification n ON n.id=d.notification_id WHERE n.vulnerability_id=${vulnerability} AND d.state<>'sent') AS undelivered`)
   await root.job(jobId)
+  result.published = published
   console.log('Advisory', JSON.stringify(result))
   return result
 }
@@ -256,9 +261,6 @@ console.table(result.groups)
 console.table(result.roles)
 const slow = result.names.filter(g => g.p95 > 1000)
 if (slow.length) console.table(slow)
-const p95 = name => result.groups.find(g => g.name === name).p95
-const checks = { 'pool timings recorded': waits.length > 0 && waits.length === requests.length, 'no failed request': !failures.length, 'lists within 2 s': p95('list') <= 2000, 'home within 3 s': p95('home') <= 3000 && p95('browser') <= 3000,
-  'every expected service and no other': arrived.every(a => a.services === a.reach && a.expected === a.reach && !a.missing && !a.wrong),
-  'compared within 5 minutes': arrived.every(a => a.matching_seconds <= 300), 'first delivery within 1 minute': arrived.every(a => !a.unsent && a.first_delivery_seconds <= 60 && !a.undelivered) }
+const checks = assess(result)
 for (const [name, good] of Object.entries(checks)) console.log(good ? 'PASS' : 'FAIL', name)
 process.exit(Object.values(checks).every(Boolean) ? 0 : 1)
