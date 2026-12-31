@@ -1,10 +1,11 @@
 import { labelMap, t } from './i18n'
 export type Coverage = { category: string; state: 'listed' | 'partial' | 'unknown'; count: number; gaps: { code: string; count?: number }[] }
 export type IngestSource = 'manual' | 'husky' | 'ci'
+export type IngestJob = { jobId: number; status: 'accepted' | 'processing' | 'completed' | 'failed'; errorCode?: string }
 export type Sbom = {
   id: number; number: number; specVersion: string; digest: string; state: 'pending' | 'ready' | 'failed'; errorCode: string | null
   effective: boolean; components: number; coverage: Coverage[]; unlistedUnknown: number; createdAt: string
-  createdBy: number | null; ingestTokenId: number | null; jobId: number | null
+  createdBy: number | null; ingestTokenId: number | null; jobId: number | null; jobStatus: IngestJob['status'] | null
   service: { id: number; name: string }
   build: {
     id: number; name: string; version: string; imageDigest: string | null; historical: boolean; rowVersion: number
@@ -30,7 +31,11 @@ export const categories: Record<string, string> = labelMap({
   base_image: 'assets.containerBaseImage', os: 'assets.operatingSystemPackage', runtime: 'assets.runtime', direct: 'assets.directDependency', indirect: 'assets.indirectDependency',
   unlinked: 'assets.dependencyDataIncomplete', subject: 'assets.theApplicationItself',
 })
-export const sbomStates: Record<string, string> = labelMap({ pending: 'assets.processing', ready: 'assets.importComplete2', failed: 'assets.importFailed2' })
+const jobLabels = labelMap({ accepted: 'assets.importAccepted', processing: 'assets.processing', completed: 'assets.importComplete2', failed: 'assets.importFailed2' })
+export function importLabel(sbom: Pick<Sbom, 'state' | 'jobStatus' | 'jobId'>) {
+  const status = sbom.jobStatus ?? ({ pending: 'processing', ready: 'completed', failed: 'failed' } as const)[sbom.state]
+  return sbom.jobId ? t('assets.importJob', { id: sbom.jobId, status: jobLabels[status] }) : jobLabels[status]
+}
 export const coverageStates: Record<string, string> = labelMap({ listed: 'assets.listed', partial: 'assets.partlyListed', unknown: 'assets.unknown' })
 export const ingestSources: Record<string, string> = { get manual() { return t('assets.manualImport') }, husky: 'Husky CI/CD', get ci() { return t('assets.ciCdPush') } }
 export const sourceProviders: Record<string, string> = {

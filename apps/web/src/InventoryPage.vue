@@ -5,7 +5,7 @@ import { useSession } from './session'
 import { usePaged } from './usePaged'
 import { useTask } from './useTask'
 import { reasonOf, time } from './labels'
-import { categories, coverageStates, ingestSources, sbomStates, type Sbom } from './inventory'
+import { categories, coverageStates, ingestSources, importLabel, type Sbom } from './inventory'
 import type { Service } from './exposure'
 import ServiceTrail from './ServiceTrail.vue'
 import ServiceTabs from './ServiceTabs.vue'
@@ -35,7 +35,7 @@ onMounted(() => {
     <article v-for="s in items" :key="s.id" class="record">
       <RouterLink :to="'/sboms/' + s.id"><strong>{{ t('assets.buildVersion', { buildName: s.build.name, version: s.build.version }) }}</strong></RouterLink>
       <div class="row tags">
-        <span class="ds-status" :data-tone="s.state === 'failed' ? 'danger' : undefined">{{ sbomStates[s.state] }}</span>
+        <span class="ds-status" :data-tone="s.state === 'failed' ? 'danger' : undefined">{{ importLabel(s) }}</span>
         <span v-if="s.effective" class="ds-status">{{ t('assets.current') }}</span>
         <span v-if="s.build.historical" class="ds-status">{{ t('assets.historical') }}</span>
         <span v-if="s.build.ingestSource !== 'manual'" class="ds-status">{{ ingestSources[s.build.ingestSource] ?? s.build.ingestSource }}</span>

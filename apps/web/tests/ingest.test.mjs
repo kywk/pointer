@@ -5,9 +5,16 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { load } from './vite.mjs'
 
-const { ingestSources, sourceProviders } = await load('inventory.ts')
+const { ingestSources, sourceProviders, importLabel } = await load('inventory.ts')
 const SbomUpload = (await load('SbomUpload.vue')).default
 const ServiceIngestTokens = (await load('ServiceIngestTokens.vue')).default
+
+test('pending revisions distinguish acceptance from active processing and keep their job ID', () => {
+  const revision = { jobId: 42, state: 'pending' }
+  assert.equal(importLabel({ ...revision, jobStatus: 'accepted' }), '匯入工作 #42 · 已受理')
+  assert.equal(importLabel({ ...revision, jobStatus: 'processing' }), '匯入工作 #42 · 處理中')
+  assert.equal(importLabel({ jobId: null, jobStatus: null, state: 'ready' }), '匯入完成')
+})
 
 test('inventory.ts exports ingestSources and sourceProviders in zh-TW', () => {
   assert.deepEqual(ingestSources, {
@@ -64,4 +71,31 @@ test('ServiceIngestTokens renders create form cleanly', async () => {
   assert.match(html, /有效天數（選填）/)
   assert.match(html, /type="number"[^>]*min="1"[^>]*max="3650"/)
   assert.match(html, /建立推送權杖/)
+})
+
+test('lost POST reuses its key and a polling timeout resumes without another upload', async () => {
+  const { useSession } = await load('session.ts')
+  const { useSbomImport } = await load('useSbomImport.ts')
+  setActivePinia(createPinia())
+  const session = useSession()
+  const keys = [], polls = []
+  session.start = async (_, key) => {
+    keys.push(key)
+    if (keys.length === 1) throw Error('lost response')
+    return { jobId: 42 }
+  }
+  session.finished = async id => {
+    polls.push(id)
+    if (polls.length === 1) throw Error('timeout')
+    return { state: 'succeeded' }
+  }
+  const { submit, pendingJob } = useSbomImport(7)
+  const send = () => submit(() => new FormData(), () => {})
+  await assert.rejects(send, /lost response/)
+  await assert.rejects(send, /timeout/)
+  assert.equal(pendingJob.value, 42)
+  await send()
+  assert.deepEqual(keys, [keys[0], keys[0]])
+  assert.deepEqual(polls, [42, 42])
+  assert.equal(pendingJob.value, undefined)
 })
