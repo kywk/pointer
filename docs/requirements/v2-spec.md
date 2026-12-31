@@ -85,6 +85,20 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
 - 支援上傳 CycloneDX JSON 1.6／1.7 清冊，並於請求欄位或 CycloneDX `metadata` 攜帶**原始碼座標**（`repoUrl`、`commitSha`〔40 或 64 碼十六進位〕、`branch`、`sourceProvider`〔`github|gitlab|gitea|bitbucket|azure_devops|other`〕、`buildId`、`imageDigest`）。
 - 推送成功後自動建立或更新對應建置版本與清冊修訂，立即觸發第一階段版本比對，並依規則接續排程第二階段程式碼使用分析。
 
+### Husky Plugin 範例與修復回填（已決議，待實作）
+
+延伸規格與驗收見 [Husky 整合規格](husky-spec.md)，分批執行見[實作計畫](../tracking/devlog/husky-implementation-plan.md)。本節不計入既有 V2-01～V2-10 完成範圍。
+
+- CI 成功後，優先驗證該次建置的 CycloneDX JSON 1.6／1.7 清冊。缺少時以 cdxgen 產生 1.6，涵蓋 Spring Boot、Vue／Vite、Node.js 與 Go。清冊無效、來源不符或離線依賴不足時明示失敗或不完整。由 Pointer 統一比對 CVE。
+- 後台整合設定集中呈現 Pointer API 網址、服務識別與設定範例。沿用單一服務的 SBOM 推送權杖及限定服務與環境的 CD 憑證，保留各自的管理權限、輪替、撤銷與稽核。
+- CI 回報建置版本、清冊及原始碼座標。CD 成功後另回報實際部署版本、環境、時間與部署證據。僅建置成功、等待核准或部署失敗都不得以目標版本覆蓋線上狀態。
+- 完整部署證據證明所有受影響版本均已退出，且確定性比對確認更新已排除該漏洞時，自動在正式環境告警留下修復紀錄，包含前後服務版本與元件版本、修復提交 SHA、實際部署完成時間、建置與部署證據。轉為「已修復，待驗證」，由人員驗證結案。滾動更新尚有舊版、清冊缺漏或無法判定時不得自動認定修復。
+- 服務由管理者預先建立。每個來源目錄明確綁定 `serviceId` 與個別憑證，同一儲存庫可分別上傳多個服務。外掛更新建置與部署資訊，不自動建立服務或改變歸屬。
+- 保留容器的 `imageDigest`，擴充建置與部署回報的 `artifactType`、`artifactDigest`。JAR／WAR、前端發布壓縮檔、Node.js 發布套件與 Go 執行檔使用實際交付檔案的 SHA-256。Git SHA 獨立保存。產物身分不符時不得用該清冊證明修復。
+- 各服務可自訂環境名稱與正式環境標記。每個環境獨立追蹤版本與漏洞，測試環境更新不能解除正式環境告警。每次修復保留獨立歷程與判定來源。回滾再次命中時恢復追蹤，保留前次修復紀錄。
+- 暫時性連線錯誤最多額外重試三次，沿用相同清冊內容與 `Idempotency-Key` 或原部署識別碼。持續失敗時保留清冊及非機密補送資料。認證失敗或版本衝突直接回報，外掛失敗不阻擋原流程。
+- 交付範圍限 Pointer。在 `integrations/husky/` 提供跨 CI/CD 可用的 CLI 與容器、外掛 manifest、設定範例、清冊產生與驗證、上傳程式、四種開發棧範例及本機端對端驗證。Husky 透過設定開放所需能力，見 [ADR-0013](../adr/0013-husky-sbom-delivery.md) 與[獨立契約核對清單](husky-plugin-contract.md)。Husky 端變更由該專案另行處理。
+
 ### 告警與判定可分享篩選網址參數
 
 - `/alerts` 支援 `q`、`state`（預設未結案 `active`，可選 `all` 或各狀態）、`urgency`、`kind`、`severity`（`critical|high|medium|low|unscored`）、`codeUsage`（單值或逗號分隔：`used,possibly_used`、`not_used,undetermined,pending,unanalyzed` 等）、`mine=1`、`pending=1`、`service`。
