@@ -53,7 +53,8 @@ cd "$ROOT/scan"
 ./examples.sh generate generated
 ```
 
-- cdxgen 11.11.0 掃描 Maven 打包的可執行 JAR，核對 BOOT-INF/lib 間接依賴。單獨的薄 JAR 不足。npm 以各專案鎖檔為界，依 dev 標記 npm:development。Vue 要帶建置依賴，Node 要用 npm ls 比對實際發布樹，不能只交 dist 或混掃其他 workspace。
+- cdxgen 11.11.0 掃描 Maven 打包的可執行 JAR，核對 BOOT-INF/lib 間接依賴。單獨的薄 JAR 不足。離線時若將 spring-boot、spring-boot-autoconfigure 或 spring-boot-jarmode-tools 誤歸為 org.springframework，CLI 會交叉核對封裝內的 Maven starter parent、內嵌 JAR 路徑、類別命名空間、模組名稱及版本。證據一致才校正群組與 PURL，保留原始 bom-ref。證據不足時回報 incomplete_bom。
+- npm 以各專案鎖檔為界，依 dev 標記 npm:development。Vue 要帶建置依賴，Node 要用 npm ls 比對實際發布樹，不能只交 dist 或混掃其他 workspace。
 - Go 以 go.mod、go.sum 與本機快取解析。根模組版本空白時以建置版本補入。此例無 replace，實際發布先對照 go version -m 的替代模組及版本，更新 expected，無法證明時停送。動態載入、作業系統套件及未解析私有依賴仍屬未知。
 - 補產標準輸出的 sbomSha256 經可信 CI 通道交給對應服務上傳步驟的 POINTER_GENERATED_SHA256，勿採信待驗附件。若工具、版本或必要元件缺失，保留失敗原因。工具的 secure mode 不能取代容器或網路隔離。
 

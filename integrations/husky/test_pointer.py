@@ -1,8 +1,10 @@
 import hashlib
+import io
 import json
 import os
 import tempfile
 import unittest
+import zipfile
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -78,24 +80,44 @@ class Integration(unittest.TestCase):
         self.bom.unlink()
         del self.cfg["sbomSha256"]
         self.cfg["jar"] = "orders.jar"
-        (self.bom.parent / "orders.jar").touch()
+        scanned = json.loads(original)
+        boot = scanned["components"][0]
+        nested = f"BOOT-INF/lib/spring-boot-{boot['version']}.jar"
+        boot.update(group="org.springframework", purl=boot["purl"].replace(".boot/", "/") + "?type=jar",
+                    properties=[{"name": "SrcFile", "value": "jar-deps/" + nested}])
+
+        def package(version):
+            library = io.BytesIO()
+            with zipfile.ZipFile(library, "w") as lib:
+                lib.writestr("META-INF/MANIFEST.MF", "Automatic-Module-Name: spring.boot\n"
+                             f"Implementation-Version: {version}\n")
+                lib.writestr("org/springframework/boot/SpringApplication.class", b"")
+            with zipfile.ZipFile(self.bom.parent / "orders.jar", "w") as jar:
+                jar.write("spring/pom.xml", "META-INF/maven/example/orders/pom.xml")
+                jar.writestr(nested, library.getvalue())
 
         def cdxgen(command, **kwargs):
             self.assertNotIn("POINTER_ORDERS_TOKEN", kwargs["env"])
             if "--version" not in command:
-                Path(command[command.index("-o") + 1]).write_bytes(original)
+                Path(command[command.index("-o") + 1]).write_bytes(cli.encode(scanned))
             banner = b"\033[1mCycloneDX Generator " + cli.CDXGEN.encode() + b"\033[0m\nRuntime: Node.js"
             return cli.subprocess.CompletedProcess(command, 0, stdout=banner)
 
-        self.out = self.root / "generated"
         with patch.dict(os.environ, {"PATH": os.environ["PATH"]}, clear=True), \
              patch("pointer.subprocess.run", side_effect=cdxgen):
+            self.out = self.root / "mismatch"
+            package("0.0.0")
+            self.assertEqual(self.run_cli("prepare")["reason"], "incomplete_bom")
+            package(boot["version"])
+            self.out = self.root / "generated"
             result = self.run_cli("prepare")
             self.assertEqual(result["status"], "ready")
             with self.assertRaisesRegex(cli.Failure, "digest_mismatch"):
                 cli.attachments(self.cfg, self.out)
             os.environ["POINTER_GENERATED_SHA256"] = result["sbomSha256"]
-            self.assertEqual(cli.attachments(self.cfg, self.out)[0], original)
+            generated = json.loads(cli.attachments(self.cfg, self.out)[0])
+            self.assertEqual(generated["components"][0]["purl"],
+                             doc["components"][0]["purl"] + "?type=jar")
 
     @patch("pointer.HTTPSConnection")
     @patch("pointer.time.sleep")
