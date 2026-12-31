@@ -138,6 +138,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   await page.setViewportSize({ width: 1280, height: 900 })
+  await page.getByRole('link', { name: '返回原始文件', exact: true }).click()
   await page.getByRole('link', { name: '情資來源', exact: true }).click()
   const row = page.locator('article', { hasText: '合成 OSV' })
   await row.getByText('更新逾期').waitFor()
