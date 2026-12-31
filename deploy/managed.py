@@ -13,6 +13,8 @@ import tempfile
 import uuid
 
 import evidence
+import managed_db
+import managed_runtime
 import offline
 import risk
 from release import read_json, require, DEPLOY
@@ -89,7 +91,7 @@ def preflight(auth):
     run(sys.executable, "-B", DEPLOY/"offline.py", "check", folder, "--platform", platform,
         "--sha256", auth["candidate"], env=TOOLS | {"VERSION": public["VERSION"]}, timeout=180)
     database, mode = host["topology"].split("-")
-    require(mode in ("split", "all"), "拓撲")
+    require(database in ("bundled", "external") and mode in ("split", "all"), "拓撲")
     command = [sys.executable, "-B", DEPLOY/"release.py"]
     options = ["--project", host["project"], "--database", database]
     if mode == "split":
@@ -98,29 +100,22 @@ def preflight(auth):
     return host, env, index, command, options
 
 
-def containers(host, index):
-    db, mode = host["topology"].split("-")
-    server, web, postgres, flyway = offline.refs(index["version"])
-    expected = {"web":web, "api":server, "backup":postgres, "migrate":flyway}
-    if db == "bundled":
-        expected.update(db=postgres, roles=postgres)
-    if mode == "split":
-        expected["worker"] = server
-    ids = run("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project="+host["project"]).split()
-    seen = {}
-    fmt = '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}} {{.State.Status}} {{.State.ExitCode}} {{json .Config.Cmd}}'
-    for cid in ids:
-        name, image, status, code, command = run("docker", "inspect", "--format", fmt, cid).split(" ", 4)
-        require(name in expected and name not in seen and image == index["images"][expected[name]], "容器身分")
-        if name in ("migrate", "roles"):
-            require((status, code) == ("exited", "0"), "遷移或建帳")
-        else:
-            require(status == "running", "執行狀態")
-        if name in ("api", "worker"):
-            require(json.loads(command) == [("api" if mode == "split" else "all") if name == "api" else "worker"], "模式")
-        seen[name] = [cid, image]
-    require(seen.keys() == expected.keys(), "缺少容器")
-    return seen
+def verify_runtime(host, env, index, versions, expected_containers=None):
+    seen = managed_runtime.containers(run, host, env, index)
+    if expected_containers is not None:
+        require(seen == expected_containers, "容器異動")
+    version = index["version"]
+    ca = HOST/"site-ca.pem"
+    cafile = ca if ca.exists() else None
+    probe = [sys.executable, "-B", DEPLOY/"verify.py", "--origin", env["PUBLIC_ORIGIN"], "--approved-version", version]
+    if cafile is not None:
+        probe.extend(["--ca-file", cafile])
+    run(*probe)
+    managed_runtime.web_version(env["PUBLIC_ORIGIN"], version, cafile)
+    worker = "worker" if host["topology"].endswith("-split") else "api"
+    observed = managed_db.runtime_database(run, host, env, versions, version, seen[worker][2])
+    require(managed_runtime.containers(run, host, env, index) == seen, "驗證期間容器異動")
+    return seen, observed
 
 
 def resolve(state):
@@ -164,30 +159,30 @@ def operate(state, action):
     if auth["previous"] or state.get("rollback"):
         require(auth["previous"] == state.get("rollback", state.get("last")), "原操作")
     version = index["version"]
+    versions = managed_db.migration_versions(index)
     if action == "apply":
         receipt = read_json(HOST/"maintenance.json")
-        require(all(receipt[k] is True for k in ("closed", "capacity", "mounts")) and receipt == {"approval": approved, "closed": True, "capacity": True, "mounts": True,
-                            "database": receipt["database"]} and receipt["database"] in ("empty","stopped-backed-up"), "停流備份")
+        if state.get("last") or state.get("rollback"):
+            require(receipt.get("database") == "stopped-backed-up", "既有發布必須停寫備份")
+        instance = managed_db.maintenance(run, host, env, index, versions, approved, receipt)
         require(authorize(state) == auth, "核准異動")
         pending = state["pending"] = dict(id=key, operation=uuid.uuid4().hex, phase="applying",
                                           approval=approved, version=version)
         persist(state, "intent", **pending)
         run(*cmd, "apply", *opts, "--approved-version", version, "--approved-sha256",
             read_json(HOST/"bundle/manifest.json")["sha256"], env=env, timeout=180)
-    seen = containers(host, index)
-    probe = [sys.executable, "-B", DEPLOY/"verify.py", "--origin", env["PUBLIC_ORIGIN"], "--approved-version", version]
-    if (HOST/"site-ca.pem").exists():
-        probe.extend(["--ca-file", HOST/"site-ca.pem"])
-    run(*probe)
-    if action == "apply":
-        pending.update(phase="waiting", containers=seen)
+        seen, observed = verify_runtime(host, env, index, versions)
+        require(instance is None or instance == observed["instance"], "套用期間資料庫異動")
+        pending.update(phase="waiting", containers=seen, runtime=observed)
         persist(state, "waiting", **pending)
         print(pending["operation"])
     else:
-        require(seen == pending["containers"], "容器異動")
+        _, observed = verify_runtime(host, env, index, versions, pending["containers"])
+        require(observed == pending["runtime"], "資料庫或 Worker 異動")
         receipt = read_json(HOST/"business.json")
         require(all(receipt[k] is True for k in ("login", "worker", "sources", "backup", "delivery"))
-                and receipt == dict(operation=pending["operation"], web=version, schema=31,
+                and type(receipt.get("schema")) is int
+                and receipt == dict(operation=pending["operation"], web=version, schema=observed["schema"],
                                     login=True, worker=True, sources=True, backup=True, delivery=True), "業務驗收")
         require(authorize(state) == auth, "核准異動")
         pending["phase"] = "confirmed"

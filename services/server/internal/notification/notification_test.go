@@ -380,6 +380,11 @@ func TestRetries(t *testing.T) {
 	c.deliver()
 	c.wants("SELECT string_agg(DISTINCT state||' '||error,', ') FROM delivery WHERE channel='mail' AND state<>'sent'", "unknown connection_lost")
 
+	// Slack wrote every request, including refusals. SMTP only wrote the
+	// message after RCPT succeeded, even when the final answer was lost.
+	c.wants(`SELECT count(*)::text FROM delivery_attempt
+ WHERE (dispatched_at IS NULL) <> coalesce(error='smtp_550',false)`, "0")
+
 	// A finished alert is not announced late.
 	c.relay.mode = ""
 	c.slackAnswer = `{"ok":false,"error":"ratelimited"}`

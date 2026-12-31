@@ -125,8 +125,12 @@ func (m *mailServer) send(ctx context.Context, p *parcel) (receipt string, err e
 	if err = client.Rcpt(p.target); err != nil {
 		return "", refused(err)
 	}
-	w, err := client.Data()
-	if err != nil {
+	// smtp.Client.Data combines the final write and the reply in Close.
+	// Separate them so a slow or lost reply cannot change the dispatch time.
+	if err = client.Text.PrintfLine("DATA"); err != nil {
+		return "", refused(err)
+	}
+	if _, _, err = client.Text.ReadResponse(354); err != nil {
 		return "", refused(err)
 	}
 	id := fmt.Sprintf("<delivery-%d@%s>", p.id, site.Hostname())
@@ -140,11 +144,16 @@ func (m *mailServer) send(ctx context.Context, p *parcel) (receipt string, err e
 		encoded = encoded[76:]
 	}
 	body.WriteString(encoded + "\r\n")
+	w := client.Text.DotWriter()
 	if _, err = w.Write(body.Bytes()); err != nil {
 		return "", refused(err)
 	}
 	// From here on the relay may keep the message although its answer is lost.
 	if err = w.Close(); err != nil {
+		return "", failure{code: refused(err).code, unknown: true}
+	}
+	p.markDispatched()
+	if _, _, err = client.Text.ReadResponse(250); err != nil {
 		f := refused(err)
 		f.unknown = !strings.HasPrefix(f.code, "smtp_")
 		return "", f
@@ -166,6 +175,11 @@ func refused(err error) failure {
 	return failure{code: "connection_lost"}
 }
 
+func (p *parcel) markDispatched() {
+	now := time.Now()
+	p.dispatched.CompareAndSwap(nil, &now)
+}
+
 var slackCode = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
 func (s *Sender) slack(ctx context.Context, p *parcel) (receipt string, err error) {
@@ -173,8 +187,11 @@ func (s *Sender) slack(ctx context.Context, p *parcel) (receipt string, err erro
 		return "", failure{code: "credential_missing"}
 	}
 	content, _ := json.Marshal(map[string]any{"channel": p.target, "text": "[Pointer] " + p.text.body(), "unfurl_links": false, "unfurl_media": false})
-	handed := false
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) { handed = i.Err == nil }})
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) {
+		if i.Err == nil {
+			p.markDispatched()
+		}
+	}})
 	req, err := http.NewRequestWithContext(ctx, "POST", s.Slack+"/chat.postMessage", bytes.NewReader(content))
 	if err != nil {
 		return "", failure{code: "connect_failed"}
@@ -185,7 +202,7 @@ func (s *Sender) slack(ctx context.Context, p *parcel) (receipt string, err erro
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	res, err := s.HTTP.Do(req)
 	if err != nil {
-		if handed {
+		if p.dispatched.Load() != nil {
 			return "", failure{code: "answer_lost", unknown: true}
 		}
 		return "", failure{code: "connect_failed"}
