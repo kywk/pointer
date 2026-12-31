@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"pointer/server/internal/alerts"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/platform"
 )
@@ -33,10 +34,29 @@ func Import(ctx context.Context, job *platform.Job) (any, error) {
 		if err = store(ctx, tx, revision, d); err != nil {
 			return err
 		}
+		// Serialize switching the live inventory with verification and deployment.
+		if _, err = tx.Exec(ctx, "SELECT FROM service WHERE id=$1 FOR NO KEY UPDATE", service); err != nil {
+			return err
+		}
 		// An older file that finishes late stays in the history only.
-		if _, err = tx.Exec(ctx, `UPDATE build b SET revision_id=r.id FROM sbom_revision r WHERE r.id=$1 AND b.id=r.build_id
+		if tag, err = tx.Exec(ctx, `UPDATE build b SET revision_id=r.id FROM sbom_revision r WHERE r.id=$1 AND b.id=r.build_id
  AND r.number>coalesce((SELECT number FROM sbom_revision WHERE id=b.revision_id),0)`, revision); err != nil {
 			return err
+		}
+		if tag.RowsAffected() != 0 {
+			// Do not leave a previous proof valid if comparison fails or stalls.
+			var pending bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM alert_remediation r
+ JOIN alert a ON a.id=r.alert_id JOIN deployed_version d ON d.environment_id=a.environment_id
+ JOIN build b ON b.service_id=a.service_id AND b.name=d.build_name
+ WHERE a.service_id=$1 AND a.closed_at IS NULL AND r.invalidated_at IS NULL AND b.revision_id=$2)`, service, revision).Scan(&pending); err != nil {
+				return err
+			}
+			if pending {
+				if err = alerts.Reconcile(ctx, tx, alerts.Change{Services: []int64{service}}); err != nil {
+					return err
+				}
+			}
 		}
 		_, err = platform.Enqueue(ctx, tx, platform.NewJob{Kind: "match", ServiceID: &service,
 			Payload: map[string]int64{"revision": revision}})

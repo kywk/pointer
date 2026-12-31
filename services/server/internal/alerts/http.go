@@ -350,6 +350,9 @@ func hold(c *identity.Call, id, version int64) (caller, error) {
 	if err = lock(c, c.Tx, []int64{x.service}); err != nil {
 		return x, err
 	}
+	if _, err = c.Tx.Exec(c, "SELECT id FROM alert WHERE id=$1 FOR NO KEY UPDATE", id); err != nil {
+		return x, err
+	}
 	if x, err = find(c, id); err == nil && x.version != version {
 		err = identity.Conflict
 	}

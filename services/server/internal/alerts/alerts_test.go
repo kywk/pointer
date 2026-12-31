@@ -27,6 +27,7 @@ type company struct {
 	api                                       *testapi.Server
 	owner, developer, viewer, other, security *testapi.Client
 	service, hours                            int64
+	packages                                  []string
 }
 
 func start(t *testing.T) *company {
@@ -38,7 +39,7 @@ func start(t *testing.T) *company {
 	})
 	pay := api.Root.Create("teams", map[string]any{"name": "付款組"})
 	ship := api.Root.Create("teams", map[string]any{"name": "物流組"})
-	c := &company{T: t, api: api, hours: -100, developer: api.Member("developer", pay, "developer"), viewer: api.Member("viewer", pay, "viewer"),
+	c := &company{T: t, api: api, packages: []string{"ledger"}, hours: -100, developer: api.Member("developer", pay, "developer"), viewer: api.Member("viewer", pay, "viewer"),
 		other: api.Member("other", ship, "team_owner"), security: api.Account("security", map[string]any{"roles": []string{"security_admin"}}),
 		// This owner is a security administrator too, and still cannot approve alone.
 		owner: api.Account("owner", map[string]any{"roles": []string{"security_admin"}, "memberships": []any{map[string]any{"teamId": pay, "role": "team_owner"}}})}
@@ -55,14 +56,20 @@ func (c *company) work() {
 	}
 }
 
-// build imports b<version> with one direct dependency, ledger of that version.
+// build imports the configured direct dependencies at the given version.
 // Without a version, the file lists no dependency at all.
 func (c *company) build(name, version string, fields ...string) {
 	c.Helper()
 	parts, edges := "", ""
 	if version != "" {
-		parts = fmt.Sprintf(`{"bom-ref":"ledger","type":"library","group":"org.example","name":"ledger","version":%q,"purl":"pkg:maven/org.example/ledger@%s"}`, version, version)
-		edges = `,"dependencies":[{"ref":"app","dependsOn":["ledger"]},{"ref":"ledger"}]`
+		var components, refs, leaves []string
+		for _, pkg := range c.packages {
+			components = append(components, fmt.Sprintf(`{"bom-ref":%[1]q,"type":"library","group":"org.example","name":%[1]q,"version":%[2]q,"purl":"pkg:maven/org.example/%[1]s@%[2]s"}`, pkg, version))
+			refs = append(refs, fmt.Sprintf("%q", pkg))
+			leaves = append(leaves, fmt.Sprintf(`{"ref":%q}`, pkg))
+		}
+		parts = strings.Join(components, ",")
+		edges = fmt.Sprintf(`,"dependencies":[{"ref":"app","dependsOn":[%s]},%s]`, strings.Join(refs, ","), strings.Join(leaves, ","))
 	}
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -87,12 +94,12 @@ func (c *company) publish(source, below string, base float64) {
   ON CONFLICT (source_id,external_id) DO UPDATE SET kind=excluded.kind RETURNING id),
  r AS (INSERT INTO document_revision(document_id,digest,title,body,url,raw) SELECT id,sha256(gen_random_uuid()::text::bytea),'合成公告','','https://'||$1||'/1','{}' FROM d RETURNING id),
  p AS (INSERT INTO affected_package(revision_id,package_key,name,otherwise,spans)
-  SELECT id,'maven/org.example/ledger','org.example/ledger','unaffected',jsonb_build_array(jsonb_build_object('status','affected','from','0','before',$2::text)) FROM r WHERE $2::text<>''),
+  SELECT id,'maven/org.example/'||pkg,'org.example/'||pkg,'unaffected',jsonb_build_array(jsonb_build_object('status','affected','from','0','before',$2::text)) FROM r,unnest($4::text[]) pkg WHERE $2::text<>''),
  w AS (INSERT INTO score_revision(revision_id,origin,cvss,vector,base) SELECT id,$1,'3.1','synthetic',$3::float8 FROM r WHERE $3>0),
  v AS (INSERT INTO vulnerability(key) VALUES('CVE-2026-0001') ON CONFLICT (key) DO UPDATE SET version=vulnerability.version+1 RETURNING id),
  l AS (INSERT INTO document_vulnerability SELECT d.id,v.id FROM d,v ON CONFLICT DO NOTHING),
  j AS (INSERT INTO job(kind,payload) SELECT 'match',jsonb_build_object('vulnerabilities',jsonb_build_array(id)) FROM v)
- SELECT r.id FROM r`, source, below, base)
+ SELECT r.id FROM r`, source, below, base, c.packages)
 	testdb.Exec(c.T, c.api.DB, "UPDATE document d SET revision_id=(SELECT max(id) FROM document_revision WHERE document_id=d.id)")
 	c.work()
 }
@@ -578,4 +585,163 @@ func TestAlertFiltersAndCanWork(t *testing.T) {
 
 	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=used,possibly_used", nil, 200), "total", "1")
 	c.is(c.viewer.Do("GET", "alerts?state=active&codeUsage=unanalyzed", nil, 200), "total", "0")
+}
+
+// HP06–08 exercise the real import, match, snapshot and verification paths.
+func TestRemediation(t *testing.T) {
+	c := start(t)
+	c.packages = []string{"ledger", "audit"}
+	digest := "sha256:" + strings.Repeat("a", 64)
+	fields := []string{"artifactType", "jar", "artifactDigest", digest, "repoUrl", "https://github.com/acme/payment.git", "branch", "main", "commitSha", strings.Repeat("a", 40)}
+	c.build("b14", "1.4", fields...)
+	c.build("b15", "1.5", fields...)
+	c.publish("vendor", "1.5", 9.8)
+	base := time.Now().UTC().Truncate(time.Second).Add(-24 * time.Hour)
+	snapshot := func(hour, old, newCount int, name string) {
+		t.Helper()
+		at := base.Add(time.Duration(hour) * time.Hour)
+		members := []any{}
+		for build, count := range map[string]int{"b14": old, name: newCount} {
+			if count > 0 {
+				members = append(members, map[string]any{"buildId": build, "count": count, "artifactType": "jar", "artifactDigest": digest, "deployedAt": at.Add(-time.Minute)})
+			}
+		}
+		c.owner.Do("POST", fmt.Sprintf("services/%d/deployments/manual", c.service), map[string]any{"environment": "production", "complete": true, "observedAt": at, "evidence": "rollout", "members": members}, 200, "Idempotency-Key", rand.Text())
+	}
+	state := func(want string) {
+		t.Helper()
+		if got := testapi.Value[string](c.api, "SELECT state||' '||standing FROM alert WHERE id=2"); got != want {
+			t.Fatalf("got %s, want %s", got, want)
+		}
+	}
+	snapshot(1, 2, 8, "b15")
+	state("open affected")
+	snapshot(2, 0, 10, "b15")
+	state("open cleared") // Upgrade default.
+	t.Setenv("AUTO_REMEDIATION", "true")
+	// HP07. Change one fact at a time in a rollback-only transaction.
+	for _, tc := range []struct{ code, change string }{
+		{"no_exclusion", `UPDATE alert_version SET hit_ids='{}' WHERE alert_id=2 AND $1::bigint>0`},
+		{"no_exclusion", `UPDATE alert_version SET hit_ids=ARRAY[hit_ids[1],-1] WHERE alert_id=2 AND $1::bigint>0`},
+		{"unknown_deployment_time", `UPDATE alert_version SET last_seen=NULL WHERE alert_id=2 AND $1::bigint>0`},
+		{"missing_component", `UPDATE component_occurrence SET package_key='maven/org.example/other' WHERE revision_id=$1 AND package_key='maven/org.example/audit'`},
+		{"no_exclusion", `UPDATE assessment SET reason='reviewed' WHERE revision_id=$1`},
+		{"no_exclusion", `UPDATE assessment SET superseded_at=now() WHERE revision_id=$1`},
+		{"unlisted_version", `UPDATE assessment SET verdict='undetermined',reason='unlisted_version' WHERE revision_id=$1`},
+		{"not_compared", `UPDATE sbom_revision SET matched_at=NULL WHERE id=$1`},
+		{"digest_mismatch", `UPDATE build SET artifact_digest='sha256:'||repeat('b',64) WHERE revision_id=$1`},
+		{"incomplete_coordinates", `UPDATE build SET commit_sha=NULL WHERE revision_id=$1`},
+		{"digest_unverified", `UPDATE build SET artifact_type=NULL,artifact_digest=NULL WHERE revision_id=$1`},
+		{"missing_artifact", `UPDATE deployed_version SET artifact_type=NULL,artifact_digest=NULL WHERE build_name=(SELECT name FROM build WHERE revision_id=$1)`},
+		{"unknown_deployment_time", `UPDATE deployed_version SET deployed_at=observed_at-interval '1 hour' WHERE build_name=(SELECT name FROM build WHERE revision_id=$1)`},
+		{"no_instances", `DELETE FROM deployed_version WHERE build_name=(SELECT name FROM build WHERE revision_id=$1)`},
+		{"still_affected", `WITH extra AS (
+ INSERT INTO component_occurrence(revision_id,category,kind,name,version,purl,identity,package_key,match_version,software_id)
+ SELECT $1,category,kind,name,version,purl,identity,package_key,match_version,software_id FROM component_occurrence WHERE version='1.4' AND package_key='maven/org.example/ledger' RETURNING id)
+ INSERT INTO assessment(revision_id,component_id,category,vulnerability_id,verdict,reason,score,digest,basis,rule_version)
+ SELECT $1,extra.id,category,vulnerability_id,verdict,reason,score,digest,basis,rule_version FROM extra,assessment WHERE verdict='confirmed' LIMIT 1`},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			tx, err := c.api.DB.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(t.Context())
+			revision := testapi.Value[int64](c.api, "SELECT revision_id FROM build WHERE name='b15'")
+			if _, err := tx.Exec(t.Context(), tc.change, revision); err != nil {
+				t.Fatal(err)
+			}
+			if err := alerts.Reconcile(t.Context(), tx, alerts.Change{Services: []int64{c.service}}); err != nil {
+				t.Fatal(err)
+			}
+			var vuln int64
+			var status string
+			if err := tx.QueryRow(t.Context(), "SELECT vulnerability_id,state FROM alert WHERE id=2").Scan(&vuln, &status); err != nil {
+				t.Fatal(err)
+			}
+			blocked, err := alerts.LoadBlockers(t.Context(), tx, c.service, vuln, 2, status)
+			if err != nil || status != "open" || len(blocked) != 1 || blocked[0].Code != tc.code {
+				t.Fatalf("state %s, blockers %v, err %v", status, blocked, err)
+			}
+		})
+	}
+	recheck := func() error {
+		return pgx.BeginFunc(t.Context(), c.api.DB, func(tx pgx.Tx) error {
+			return alerts.Reconcile(t.Context(), tx, alerts.Change{Services: []int64{c.service}})
+		})
+	}
+	done := make(chan error, 2)
+	for range 2 {
+		go func() { done <- recheck() }()
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	state("fixed cleared")
+	snapshot(3, 0, 10, "b15")
+	snapshot(0, 10, 0, "b15")
+	state("fixed cleared")
+	c.notices("1 opened immediate, 2 opened immediate")
+	if !testapi.Value[bool](c.api, `SELECT count(*)=1 AND min(effective_at)=$1 AND min(observed_at)=$2
+ AND (SELECT count(*) FROM alert_remediation_detail WHERE (side,component_version) IN (('before','1.4'),('after','1.5')))=4
+ AND (SELECT count(*) FROM alert_activity WHERE action='remediation_recorded')=1 FROM alert_remediation`, base.Add(119*time.Minute), base.Add(2*time.Hour)) {
+		t.Fatal("duplicate or incomplete remediation")
+	}
+	snapshot(4, 10, 0, "b15")
+	state("working affected")
+	if testapi.Value[string](c.api, "SELECT invalid_reason FROM alert_remediation") != "still_affected" {
+		t.Fatal("missing rollback reason")
+	}
+	c.act(c.developer, 2, 200, "fix")
+	snapshot(5, 0, 10, "late")
+	c.blockers(2, "no_inventory[late]")
+	c.act(c.developer, 2, 409, "verify")
+	c.build("late", "1.6", fields...)
+	if testapi.Value[int](c.api, "SELECT count(*) FROM alert_remediation") != 2 {
+		t.Fatal("missing second period")
+	}
+	// A replacement inventory still lists libraries but omits one of the
+	// original packages. Disabling new records must not bypass verification.
+	t.Setenv("AUTO_REMEDIATION", "false")
+	c.packages = []string{"ledger"}
+	c.build("late", "1.6", fields...)
+	c.blockers(2, "missing_component[late]")
+	c.act(c.developer, 2, 409, "verify")
+	if testapi.Value[int](c.api, "SELECT count(*) FROM alert_remediation WHERE invalidated_at IS NOT NULL") != 2 {
+		t.Fatal("stale proof survived inventory replacement")
+	}
+	c.packages = []string{"ledger", "audit"}
+	c.build("late", "1.7", fields...)
+	c.act(c.developer, 2, 200, "verify")
+	snapshot(6, 10, 0, "b15")
+	c.notices("1 opened immediate, 2 opened immediate, 3 opened immediate")
+	c.is(c.viewer.Do("GET", "alerts/3", nil, 200), "predecessor.id", "2")
+}
+
+func TestUnverifiedDeploymentDigest(t *testing.T) {
+	c := start(t)
+	c.build("b14", "1.4")
+	c.build("b15", "1.5")
+	c.publish("vendor", "1.5", 9.8)
+	c.deploy(true, "b14")
+	for _, action := range []string{"acknowledge", "start", "fix"} {
+		c.act(c.developer, 2, 200, action)
+	}
+	secret := rand.Text() + rand.Text()
+	admin := c.api.Account("cdadmin", map[string]any{"roles": []string{"system_admin", "security_admin"}})
+	id := admin.Create("admin/credentials", map[string]any{"name": "cd", "kind": "cd", "serviceId": c.service, "environment": "production", "secret": secret})
+	digest := "sha256:" + strings.Repeat("d", 64)
+	for i, member := range []map[string]any{
+		{"imageDigest": digest},
+		{"artifactType": "image", "artifactDigest": digest, "deployedAt": time.Now().Add(-4 * time.Hour)},
+	} {
+		member["buildId"], member["count"] = "b15", 10
+		c.api.Root.Do("POST", fmt.Sprintf("services/%d/deployments/snapshots", c.service), map[string]any{
+			"snapshotId": rand.Text(), "environment": "production", "complete": true, "observedAt": time.Now().Add(time.Duration(i-3) * time.Hour), "members": []any{member},
+		}, 200, "Authorization", fmt.Sprintf("Bearer %d.%s", id, secret))
+		c.blockers(2, "digest_unverified[b15]")
+		c.act(c.developer, 2, 409, "verify")
+	}
 }
