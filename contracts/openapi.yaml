@@ -1303,6 +1303,7 @@ paths:
       security: [{Session: []}]
       parameters:
         - {$ref: '#/components/parameters/ID'}
+        - {in: query, name: report, schema: {type: integer, format: int64, minimum: 1}, description: 只查指定的部署回報}
         - {in: query, name: environment, schema: {type: integer, format: int64, minimum: 1}}
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
@@ -1366,6 +1367,21 @@ paths:
               schema: {type: string}
             application/pdf:
               schema: {type: string, format: binary}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/alerts/{id}/remediations:
+    get:
+      summary: 告警修復紀錄，依生效時間與 ID 遞減，含已失效紀錄。無服務讀權限回 404
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RemediationPage'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/alerts/{id}/activities:
     get:
@@ -3783,6 +3799,46 @@ components:
         note: {type: string, nullable: true}
         detail: {type: object, additionalProperties: true}
         at: {type: string, format: date-time}
+    RemediationPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Remediation'}}
+        nextCursor: {type: string, nullable: true}
+        total: {type: integer}
+    Remediation:
+      type: object
+      additionalProperties: false
+      required: [id, source, effectiveAt, recordedAt, observedAt, receivedAt, reportId, invalidatedAt, invalidReason, details]
+      properties:
+        id: {type: integer, format: int64}
+        source: {type: string, description: 判定來源，automatic 為自動回填}
+        effectiveAt: {type: string, format: date-time}
+        recordedAt: {type: string, format: date-time}
+        observedAt: {type: string, format: date-time}
+        receivedAt: {type: string, format: date-time}
+        reportId: {type: integer, format: int64, description: 部署回報 ID}
+        invalidatedAt: {type: string, format: date-time, nullable: true}
+        invalidReason: {type: string, nullable: true, description: 失效時的驗證阻擋代碼}
+        details: {type: array, items: {$ref: '#/components/schemas/RemediationDetail'}}
+    RemediationDetail:
+      type: object
+      additionalProperties: false
+      required: [side, buildId, buildName, version, commitSha, assessmentId, artifactType, artifactDigest, revisionId, purl, componentVersion, reason]
+      properties:
+        side: {type: string, enum: [before, after]}
+        buildId: {type: integer, format: int64}
+        buildName: {type: string}
+        version: {type: string}
+        commitSha: {type: string}
+        assessmentId: {type: integer, format: int64}
+        artifactType: {type: string}
+        artifactDigest: {type: string}
+        revisionId: {type: integer, format: int64}
+        purl: {type: string}
+        componentVersion: {type: string}
+        reason: {type: string}
     ActivityPage:
       type: object
       additionalProperties: false

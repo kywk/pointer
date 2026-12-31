@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePaged } from './usePaged'
 import DeploymentArtifact from './DeploymentArtifact.vue'
 import { time } from './labels'
@@ -8,7 +9,8 @@ import { t } from './i18n'
 
 const { serviceId } = defineProps<{ serviceId: number }>()
 const { page, items, busy, error, load, more } = usePaged<Report>('services/' + serviceId + '/deployments/reports', 10)
-onMounted(() => load())
+const route = useRoute()
+watch(() => route.query.report, report => load({ report: typeof report === 'string' ? report : undefined }), { immediate: true })
 defineExpose({ load: () => load() })
 const memberText = (m: Report['members'][number]) => m.buildId + (m.count === null ? '' : ' × ' + m.count)
 </script>
@@ -16,10 +18,11 @@ const memberText = (m: Report['members'][number]) => m.buildId + (m.count === nu
 <template>
   <section class="ds-panel">
     <div class="ds-panel-head"><h2>{{ t('assets.reportHistory') }}</h2><span v-if="page" class="muted">{{ t('assets.entry', { total: page.total }) }}</span></div>
+    <RouterLink v-if="route.query.report" :to="route.path">{{ t('alerts.allDeploymentReports') }}</RouterLink>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="page && !page.total" class="muted">{{ t('assets.noReportsYet') }}</p>
     <article v-for="r in items" :key="r.id" class="record">
-      <strong>{{ r.environment }} · {{ kindText(r) }}</strong>
+      <strong>#{{ r.id }} · {{ r.environment }} · {{ kindText(r) }}</strong>
       <div v-if="!r.members.length">{{ t('assets.noRunningVersions') }}</div>
       <div v-for="m in r.members" :key="m.buildId">
         {{ memberText(m) }}

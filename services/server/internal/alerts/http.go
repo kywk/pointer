@@ -20,6 +20,7 @@ import (
 func Register(m *http.ServeMux, auth *identity.Server) {
 	auth.Route(m, "GET", "alerts", "member", 0, list)
 	auth.Route(m, "GET", "alerts/{id}", "member", 0, detail)
+	auth.Route(m, "GET", "alerts/{id}/remediations", "member", 0, remediations)
 	auth.Route(m, "GET", "alerts/{id}/activities", "member", 0, activities)
 	auth.Route(m, "GET", "alerts/{id}/assignees", "member", 0, assignees)
 	auth.Route(m, "POST", "alerts/{id}/actions", "member", 16<<10, act)
@@ -283,6 +284,25 @@ func activities(c *identity.Call) (any, error) {
 	return c.Newest("SELECT id FROM alert_activity WHERE alert_id=$1", `SELECT jsonb_build_object('id',t.id,'action',t.action,'from',t.from_state,'to',t.to_state,
  'actor',CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id',p.id,'name',p.name) END,'note',t.note,'detail',t.detail,'at',t.created_at)
  FROM alert_activity t LEFT JOIN account p ON p.id=t.account_id WHERE t.id=batch.id`, c.ID())
+}
+
+// Page records before expanding their evidence. A later SBOM revision must
+// never change the component versions shown for a past remediation.
+func remediations(c *identity.Call) (any, error) {
+	if _, err := find(c, c.ID()); err != nil {
+		return nil, err
+	}
+	return c.Ordered(`SELECT id,row_number() OVER (ORDER BY effective_at DESC,id DESC) AS place
+ FROM alert_remediation WHERE alert_id=$1`, `SELECT jsonb_build_object(
+ 'id',r.id,'source',r.source,'effectiveAt',r.effective_at,'recordedAt',r.recorded_at,'observedAt',r.observed_at,
+ 'receivedAt',r.received_at,'reportId',r.report_id,'invalidatedAt',r.invalidated_at,'invalidReason',r.invalid_reason,
+ 'details',(SELECT coalesce(jsonb_agg(jsonb_build_object(
+   'side',d.side,'buildId',d.build_id,'buildName',d.build_name,'version',d.version,'commitSha',d.commit_sha,
+   'assessmentId',d.assessment_id,'artifactType',d.artifact_type,'artifactDigest',d.artifact_digest,
+   'revisionId',d.revision_id,'purl',d.purl,'componentVersion',d.component_version,'reason',d.reason)
+   ORDER BY d.side DESC,d.build_id,d.revision_id,d.purl,d.component_version,d.reason),'[]')
+   FROM alert_remediation_detail d WHERE d.remediation_id=r.id))
+ FROM alert_remediation r WHERE r.id=batch.id`, c.ID())
 }
 
 // assignees lists the accounts that may work on the service of this alert.
