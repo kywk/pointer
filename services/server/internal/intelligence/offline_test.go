@@ -231,7 +231,7 @@ func TestBundleClosesTheGapThatItCovers(t *testing.T) {
 func TestRefusedBundlesChangeNothing(t *testing.T) {
 	w := isolated(t)
 	w.osv("2026-12-20T00:00:00Z", intelligence.OSVRecord("T-1", "2026-12-20T00:00:00Z", intelligence.High, `"CVE-2026-0001"`))
-	w.kev("2026-12-20T00:00:00Z", "CVE-2026-0001")
+	w.kev("2026-12-19T00:00:00Z", "CVE-2026-0001")
 	w.news("1")
 	w.expect(w.must(0), "3/0/0 false")
 	// The signature does not make an unknown source trustworthy.
@@ -258,6 +258,7 @@ func TestRefusedBundlesChangeNothing(t *testing.T) {
 			t.Errorf("%s changed the data", name)
 		}
 	}
+	w.kev("2026-12-22T00:00:00Z", "CVE-2026-0001")
 	w.news("1", "2")
 	second := w.must(1)
 	w.news("1", "2", "3")
@@ -277,6 +278,9 @@ func TestRefusedBundlesChangeNothing(t *testing.T) {
 	refused("newer format", w.edit(second, bundle.Format, "pointer-bundle/2", true), "bundle_unsupported")
 	refused("odd source", w.edit(second, "https://", "http://", true), "bundle_format")
 
+	// OSV reaches the start of the delta, but KEV is a day short.
+	refused("coverage gap", w.edit(second, `"coveredFrom": "2026-12-01`, `"coveredFrom": "2026-12-20`, true),
+		"history_gap", "detail.source", "合成 kev", "detail.coveredTo", "2026-12-19T00:00:00Z")
 	w.expect(second, "1/0/0 false")
 	w.expect(third, "1/0/0 false")
 	refused("same name, other content", w.edit(third, `"version": 3`, `"version": 4`, true), "bundle_conflict")
