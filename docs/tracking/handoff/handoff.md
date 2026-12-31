@@ -1,5 +1,14 @@
 # Pointer 開發交接
 
+## 優先開工｜M16 資安與部署
+
+**下一項為 T33a，尚未實作。** 從根目錄 AGENTS.md 開始，依序讀[規格](../../requirements/security-spec.md)、[機制及兩張流程圖](../../architecture/security-mechanisms.md)、[ADR-0014](../../adr/0014-release-trust.md)、[分工與開工步驟](../devlog/security-implementation-plan.md)、[SR 驗收](../../guides/security-acceptance.md)。目前安排為 M16～M20，從首個未完成任務接續。
+
+- 基線 `bd67b63` 已有 check、manifest、apply 與獨立 verify。Python 3.11+，apply 需版本與核准摘要。僅有四拓撲靜態解析、命令替身及合成 HTTPS 驗證，尚無正式驗章、鎖或實機發布證據。
+- 先跑[隔離驗收入口](../../guides/security-acceptance.md#重跑入口)，再以失敗測試驅動 T33a 的唯讀 compare。驗同版成功、映像或檔案變更、缺件、偽造摘要、無效 JSON 與遮罩。禁止啟動容器或改寫資料。完成後接 T33b、T34，按批提交並更新此節。
+- 每批結果追加至[任務紀錄](../devlog/tasks.md)。未具備企業端、授權、獨立主機或正式規模資料時記未驗證。M6 及 Husky 的待辦保留。不得把本機測試當成上線核准。
+- 使用者決定僅本機提交，不建立公開議題、標籤或推送。未授權部署。若後續獲准部署 LabMasa，須先讀主機 /nfs/src/AGENTS.md。
+
 ## Husky 整合｜M15
 
 M12～M15 已合流，資料庫 V31。使用[整合指南](../../guides/ci-cd-and-agent-integration.md)與[四棧範例](../../../integrations/husky/README.md)。本機四種部署已通過，最後的空陣列修正另經 Go 全套與 Vue 渲染驗證。自動回填預設關閉。正式啟用前依 [HP12](../../guides/husky-acceptance.md#hp12) 在目標環境演練備份與還原，核對部署時間、產物摘要和既有告警。
@@ -13,7 +22,7 @@ M12～M15 已合流，資料庫 V31。使用[整合指南](../../guides/ci-cd-an
 - **第二版（M7～M11｜`T16`～`T24`）已完成**：DogStack 左側欄、統一 CVSS 四級嚴重度、服務層級 CI/CD SBOM 推送、受影響功能面萃取、受控程式碼使用分析、三層聚焦總覽、兩段式 Markdown／PDF 影響報告與 OpenVEX／CycloneDX VEX 匯出均已合併至 `main`，並完成 `V2-01`～`V2-10` 端到端驗收（詳見[第二版實作計畫](../devlog/v2-implementation-plan.md)）。
 - **資料庫遷移**：目前最新為 `V31`（保留 `V19` 空號）。`V29`～`V31` 分別加入部署產物、環境分類與修復歷程。
 - **2026-12-30 全面調校**：相依套件升級、前端載入與清單行為、總覽與搜尋查詢。測量見[任務紀錄](../devlog/tasks.md#polish-20261230)。四種部署的端到端驗收通過，未跑參考負載。
-- **M6 實機發布驗證仍進行中，尚不可正式部署。** 下方為唯一尚未結案的發布續辦事項。
+- **M6 實機發布驗證仍進行中，尚不可正式部署。** 下方 M6 缺口併入 M20 追蹤，正式狀態以[上線驗收表](../../requirements/release.md)為準。
 
 ---
 
