@@ -12,9 +12,11 @@ SITES = {"connected", "isolated"}
 
 
 def check(index, candidate, platform, production=True):
-    require(type(index) is dict and set(index) == {"format", "entries"}
+    require(type(index) is dict and set(index) == ({"format", "entries", "risk"} if production else {"format", "entries"})
             and type(index["format"]) is int and index["format"] == 1
             and type(index["entries"]) is list and re.fullmatch("[0-9a-f]{64}", candidate), "索引")
+    if production:
+        require(re.fullmatch("[0-9a-f]{64}", index["risk"]), "掃描收據")
     now = datetime.now(timezone.utc)
     seen = set()
     for row in index["entries"]:

@@ -57,7 +57,15 @@ with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
         disk = m.offline.read_json(m.STATE/"state.json")
         denied(lambda: m.operate(disk,"apply"))
         assert calls == [1] and disk["pending"]["phase"] == "applying"
-        disk["done"]["a"] = dict(approval="signed")
+        decision = dict(operation=disk["pending"]["operation"], supervisor="test", closed=True,
+                        decision="unchanged-compatible", evidence="a"*64)
+        with patch.object(m, "read_json", return_value=dict(decision, closed=False)):
+            denied(lambda: m.operate(disk, "resolve"))
+        with patch.object(m, "read_json", return_value=decision):
+            m.operate(disk, "resolve")
+        assert disk["pending"] is None and disk["rollback"] == decision["operation"]
+        denied(lambda: m.operate(disk, "apply"))
+        disk["done"]["a"] = dict(approval="signed", phase="confirmed")
         m.operate(disk, "apply")
         auth["approval"] = "other"
         denied(lambda: m.operate(disk, "apply"))

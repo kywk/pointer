@@ -51,3 +51,28 @@ python3 -B deploy/tests/release.py
 - DBA 在既有受限收集器執行 `psql -XqAt -v ON_ERROR_STOP=1 -v version="$VERSION" -f deploy/sample.sql`。僅匯出彙總，加上 scope。外部儲存端另提供 copyHours、readable、locked，主機端提供 freePercent、tlsDays。用同輪採樣，缺值留空或省略。HTTPS 由監測機另測。測試門檻見[機制](../architecture/security-mechanisms.md)。
 - 初版以近一天重大告警至首次 delivery_attempt 的最長時間預警。未派送持續計時。這個時間點尚不能證明管道已實際發出請求。僅站內通知、停用來源及不同 SLA 需評審適用範圍。正式補證先評審最小彙總欄位（適用筆數、實際送出時間、未知筆數），不授予監測者查詢業務表的權限。
 - 主機留存鎖定操作紀錄，受限稽核端以 requestId、主體及目標代號、操作 ID 與 UTC 時間關聯。逐項測未授權查閱、竄改、保存及敏感標記。另依[復原手冊](backup-and-recovery.md)由不同人演練，不以本機副本代表異機保留鎖。
+
+### 受管試行重跑
+
+僅在一次性 Docker 測試機，依本機指南建立 `~/workspace/tests/pointer/<任務>/src`，另建同層 tmp、docker、sit。確認實體路徑、TMPDIR、Docker context、VERSION、OpenSSL 3+，使用預載的同版測試映像。依 [離線交付](../../deploy/README.md#離線交付--offline-transport) 匯出到 sit/bundle，保存 index.json 摘要。從 src 執行以下步驟，GOCACHE、GOPATH 指向任務目錄。
+
+```bash
+(cd deploy/trust && go vet ./... && go test -count=1 ./... && go build -o ../../../sit/release-trust .)
+python3 -B deploy/tests/managed_sit.py "$INDEX_SHA"
+node deploy/tests/load/acceptance.test.mjs
+```
+
+測試以合成金鑰、回環 HTTPS、臨時專案及隨附空庫演練合併、分離模式，替換主機設定路徑與本機 socket。到 waiting 即拆除，不可作為主管開流或正式核准紀錄。外部庫的受管操作與正式簽署仍待獨立演練。
+
+### 正式覆核
+
+1. 建置人員凍結一次 Git、平台、VERSION、封裝與 index 摘要。報告要對應這批映像，任一檔案異動重建索引並重驗。保留掃描結果目錄原狀，交付為受管主機的 risk/。正式 evidence.json 使用 `{"format":1,"risk":"<passed.json 的 SHA256>","entries":[]}`，每站每項填一列，欄位見 [合成範本](../../deploy/tests/risk.py)。sit 僅使用 format、entries。覆核人須按 ref 調閱受限原件並比對 sha256，檢查工具版本、授權範圍與實際結果。受管入口在套用與確認開流時會重算掃描、SBOM、裁決及 KEV 摘要，重查時效。
+2. QA 以獨立壓測端與 8 vCPU、32 GiB、SSD 參考機執行，閒置率確認後才排 50 人 30 分鐘。現有 load.py 在本機啟動用戶端，只能提供同機比較。分列 inventory_load_seconds、千份清冊比對、公告發布、入庫、命中、重評、首次派送及回覆。派送端另核對實際請求時間。試跑縮短、缺樣、混版或未達規模均不得核准 R10。
+3. 發布人員依[發布表](../requirements/release.md)比對兩站同版 R01～11，另查信任清單版本與期限、回復版及主金鑰、維護窗和獨立復原紀錄。任何缺件即暫緩，人工決策與實際開流時間另記。
+
+| 未驗證項目 | 補證主責 |
+|---|---|
+| 空白主機離線載入、四拓撲受管套用、中斷處置、停流與開流、雙站同版 R01、03、04 | 平台維運、QA |
+| 來源、代理、企業 IdP、撤權、實際收件、AI、受控代理、隔離站 R02、05～09 | 整合、身分管理與各端點負責人 |
+| 監測外部值班、鎖定保存、正式規模遷移、復原與負載 R09、10 | 值班主管、DBA、獨立復原人與效能 QA |
+| 分支保護、重掃與風險裁決、金鑰及稽核、維護窗與最後決策 R11 | 儲存庫管理員、資安及發布負責人 |

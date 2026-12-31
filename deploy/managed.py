@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import uuid
 
 import evidence
 import offline
+import risk
 from release import read_json, require, DEPLOY
 
 STATE = Path("/var/lib/pointer-release")
@@ -76,9 +78,13 @@ def preflight(auth):
     require(offline.digest(HOST/"evidence.json") == auth["evidence"], "證據摘要")
     platform = run("docker", "version", "--format", "{{.Server.Os}}/{{.Server.Arch}}")
     require(platform in ("linux/arm64", "linux/amd64"), "平台")
-    evidence.check(read_json(HOST/"evidence.json"), auth["candidate"], platform, host["purpose"] != "sit")
+    frozen = read_json(HOST/"evidence.json")
+    production = host["purpose"] != "sit"
+    evidence.check(frozen, auth["candidate"], platform, production)
     folder = HOST/"bundle"
     index = offline.verify(folder, auth["candidate"], public["VERSION"], platform)
+    if production:
+        risk.recheck(HOST/"risk", auth["candidate"], index, frozen["risk"])
     env = TOOLS | public | {k:os.environ[k] for k in PRIVATE if k in os.environ}
     run(sys.executable, "-B", DEPLOY/"offline.py", "check", folder, "--platform", platform,
         "--sha256", auth["candidate"], env=TOOLS | {"VERSION": public["VERSION"]}, timeout=180)
@@ -117,12 +123,37 @@ def containers(host, index):
     return seen
 
 
+def resolve(state):
+    """Consume a supervisor's protected incident disposition, never rerun apply."""
+    pending = state["pending"]
+    require(pending, "無未決操作")
+    receipt = read_json(HOST/"resolution.json")
+    require(set(receipt) == {"operation", "supervisor", "evidence", "decision", "closed"}
+            and receipt["operation"] == pending["operation"] and receipt["closed"] is True
+            and re.fullmatch("[A-Za-z0-9_-]{1,64}", receipt["supervisor"])
+            and re.fullmatch("[0-9a-f]{64}", receipt["evidence"])
+            and receipt["decision"] in ("unchanged-compatible", "restored-reconciled", "no-write"),
+            "主管處置")
+    pending["phase"] = "resolved"
+    state["done"][pending["id"]] = pending
+    state["pending"] = None
+    if receipt["decision"] == "unchanged-compatible":
+        state["rollback"] = pending["operation"]
+    elif receipt["decision"] == "restored-reconciled":
+        state.pop("rollback", None)
+        state.pop("last", None)
+    persist(state, "resolved", **receipt)
+
+
 def operate(state, action):
+    if action == "resolve":
+        return resolve(state)
     auth = authorize(state)
     key, approved = auth["id"], auth["approval"]
     if key in state["done"]:
         require(state["done"][key]["approval"] == approved, "核准衝突")
         print(json.dumps(state["done"][key]))
+        require(state["done"][key].get("phase") == "confirmed", "已結案但未開流")
         return
     pending = state["pending"]
     if action == "apply":
@@ -130,8 +161,8 @@ def operate(state, action):
     else:
         require(pending and pending["approval"] == approved and pending["phase"] == "waiting", "未待開流")
     host, env, index, cmd, opts = preflight(auth)
-    if auth["previous"]:
-        require(auth["previous"] == state.get("last"), "原操作")
+    if auth["previous"] or state.get("rollback"):
+        require(auth["previous"] == state.get("rollback", state.get("last")), "原操作")
     version = index["version"]
     if action == "apply":
         receipt = read_json(HOST/"maintenance.json")
@@ -160,6 +191,7 @@ def operate(state, action):
                                     login=True, worker=True, sources=True, backup=True, delivery=True), "業務驗收")
         require(authorize(state) == auth, "核准異動")
         pending["phase"] = "confirmed"
+        state.pop("rollback", None)
         state["last"] = pending["operation"]
         state["done"][key] = pending
         state["pending"] = None
@@ -169,7 +201,7 @@ def operate(state, action):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=["apply", "confirm", "status"])
+    p.add_argument("action", choices=["apply", "confirm", "status", "resolve"])
     action = p.parse_args().action
     os.umask(0o077)
     with locked():

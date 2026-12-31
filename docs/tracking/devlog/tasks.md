@@ -529,3 +529,7 @@ Vue 首輪 57/59，舊斷言仍預期「映像摘要」，且測試副本缺少�
 ## M20 T41｜SR15／R03、10
 
 2026-12-31 17:29–17:33 UTC，8f6c273 工作副本、linux/arm64，沿用 M18 測試摘要。隔離 node --check、load/acceptance.test.mjs 通過，拒絕空組、null、錯集合及超時。V31 合成庫以 READ ONLY 執行新增計時與派送 SQL，僅驗語法與輸出欄位。現有 Docker 15 CPU、約 11.8 GiB、用戶端同機，缺 32 GiB 參考主機及獨立壓測端，未進行 50 人 30 分鐘負載或取代 T15 結果（列表 3177 ms、首頁 4613 ms、210 次失敗、派送 70.1 s）。重跑前另查一分鐘閒置 ≥80%。未產生負載資料。
+
+## M20 合驗補證｜T33、T35～36／SR01、04～06
+
+2026-12-31 17:19–17:32 UTC，linux/arm64，隔離 OrbStack。M16-699 預載 manifest 6c629ace8c2736fb69d14aab7d5547bb6ce2fd31c4fc67f1cda87f9d967885e6，四組均通過、驗前驗後一致，0.4 MiB 還原 RPO 21 秒、RTO 14 秒，已清理。8f6c273 部署檔，index 42dbf2a420e62833c930204b5300e592ed501d5c7ab0675e056c0446df5fae8b。tests/managed_sit.py 兩輪以臨時主機設定、合成簽章、本機 socket 實跑內建庫合併及分離至 waiting，核對掛載、實際映像及 HTTPS，再拆除。tests/managed.py 拒絕未停流解除及重播已處置操作。外部庫受管入口、人工開流、正式簽署和異機仍未驗。

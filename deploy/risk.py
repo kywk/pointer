@@ -51,6 +51,38 @@ def trivy(*args):
     return json.loads(result.stdout.decode(), object_pairs_hook=unique)
 
 
+def check_decisions(decisions, candidate):
+    require(set(decisions) == {"format", "candidate", "items"} and type(decisions["format"]) is int
+            and decisions["format"] == 1 and decisions["candidate"] == candidate
+            and isinstance(decisions["items"], list), "裁決索引")
+
+
+def recheck(folder, candidate, index, expected):
+    """Re-evaluate the frozen scanner outputs at apply and at confirmation."""
+    receipt = folder/"passed.json"
+    require(digest(receipt) == expected, "掃描收據摘要")
+    record = read_json(receipt)
+    require(set(record) == set("format candidate reports tool kev decisions at".split())
+            and type(record["format"]) is int and record["format"] == 1
+            and record["candidate"] == candidate, "掃描收據")
+    fresh(record["at"])
+    fresh(record["tool"]["VulnerabilityDB"]["UpdatedAt"])
+    require(record["tool"]["Version"], "掃描版本")
+    for name in ("kev", "decisions"):
+        require(digest(folder/(name+".json")) == record[name], "裁決與快照")
+    kev = read_json(folder/"kev.json", 32<<20)
+    decisions = read_json(folder/"decisions.json")
+    check_decisions(decisions, candidate)
+    require(len(index["images"]) == 4 and len(record["reports"]) == 8, "映像報告數量")
+    for i, identity in enumerate(index["images"].values()):
+        pair = []
+        for fmt in ("json", "cyclonedx"):
+            path = folder/f"{i}.{fmt}"
+            require(digest(path) == record["reports"][path.name], "掃描或 SBOM 摘要")
+            pair.append(read_json(path, 128<<20))
+        review(identity, *pair, kev, decisions["items"])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("bundle", "kev", "decisions", "out"):
@@ -61,12 +93,14 @@ def main():
     version = os.environ["VERSION"]
     index = verify(a.bundle, a.sha256, version, a.platform)
     kev, decisions = read_json(a.kev, 32<<20), read_json(a.decisions)
-    require(set(decisions) == {"format", "candidate", "items"} and decisions["format"] == 1
-            and decisions["candidate"] == a.sha256 and isinstance(decisions["items"], list), "裁決索引")
+    check_decisions(decisions, a.sha256)
     require(identities(refs(version), a.platform) == index["images"], "掃描目標")
     tool = trivy("version", "--format", "json")
+    require(tool["Version"], "掃描版本")
     fresh(tool["VulnerabilityDB"]["UpdatedAt"])
     a.out.mkdir(mode=0o700)
+    for name in ("kev", "decisions"):
+        (a.out/(name+".json")).write_bytes(getattr(a, name).read_bytes())
     reports = {}
     for i, (name, identity) in enumerate(index["images"].items()):
         pair = []

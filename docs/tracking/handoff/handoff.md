@@ -2,7 +2,7 @@
 
 ## 優先開工｜資安與部署
 
-M20 T41 已補負載檢查，R10 仍未通過。續 T42 雙站證據覆核及交接，M18 完整還原驗收進行中。
+M20 續做 T42 同版掃描與雙站證據裁決。受管入口的內建庫兩模式已到待開流，外部庫受管演練仍缺。R10 尚未通過。
 
 依[分批計畫](../devlog/security-implementation-plan.md)及[驗收矩陣](../../guides/security-acceptance.md)補驗，見[任務紀錄](../devlog/tasks.md)。僅本機提交，未授權發布、推送、公開議題或標籤。部署 LabMasa 前先讀主機 /nfs/src/AGENTS.md。
 

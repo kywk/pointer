@@ -1,4 +1,5 @@
-from copy import deepcopy
+import json
+from tempfile import TemporaryDirectory
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
@@ -43,12 +44,40 @@ candidate, platform = "a"*64, "linux/arm64"
 rows = [dict(case=case, candidate=candidate, platform=platform, site=site, tool="test", database="17",
              at=stamp(-1), actor="qa", result="pass", expires=stamp(1), ref="test", sha256="b"*64)
         for site in evidence.SITES for case in evidence.CASES]
-evidence.check(dict(format=1, entries=rows), candidate, platform)
+evidence.check(dict(format=1, risk="c"*64, entries=rows), candidate, platform)
 for bad in ([r for r in rows if r["case"] != "R10"], rows+rows,
             [dict(rows[0], candidate="b"*64), *rows[1:]]):
     try:
-        evidence.check(dict(format=1, entries=bad), candidate, platform)
+        evidence.check(dict(format=1, risk="c"*64, entries=bad), candidate, platform)
     except SystemExit:
         continue
     raise AssertionError("accepted invalid evidence")
 print("Evidence checks OK")
+
+with TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    def save(name, data):
+        file = folder/name
+        file.write_text(json.dumps(data))
+        return risk.digest(file)
+    hashes = {}
+    images = {}
+    for i in range(4):
+        image = "sha256:"+str(i)*64
+        images[str(i)] = image
+        hashes[f"{i}.json"] = save(f"{i}.json", dict(scan, Metadata=dict(ImageID=image)))
+        hashes[f"{i}.cyclonedx"] = save(f"{i}.cyclonedx", sbom)
+    record = dict(format=1, candidate=candidate, reports=hashes, at=stamp(0),
+                  tool=dict(Version="fixture", VulnerabilityDB=dict(UpdatedAt=stamp(-1))),
+                  kev=save("kev.json", kev), decisions=save("decisions.json", dict(
+                      format=1, candidate=candidate, items=[dict(decision, image=i) for i in images.values()])))
+    receipt = save("passed.json", record)
+    risk.recheck(folder, candidate, dict(images=images), receipt)
+    save("2.json", {})
+    try:
+        risk.recheck(folder, candidate, dict(images=images), receipt)
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("changed scan accepted")
+print("Frozen risk checks OK")
