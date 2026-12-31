@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!pointer.py
+!tool/
+tool/*
+!tool/package.json
+!tool/package-lock.json

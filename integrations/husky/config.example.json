@@ -3,6 +3,8 @@
   "api": "https://pointer.example.org/api/v1",
   "serviceId": 1,
   "tokenEnv": "POINTER_ORDERS_TOKEN",
+  "stack": "spring",
+  "jar": "target/orders-1.0.0.jar",
   "source": "spring",
   "sbom": "bom.cdx.json",
   "sbomSha256": "dc7e1ae88a616267a52a2db27ccb6bb39e29167db15c9acef00fe663c3851def",

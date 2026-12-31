@@ -1,0 +1,9 @@
+{
+  "name": "worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "files": ["index.js"],
+  "scripts": {"start": "node index.js"},
+  "dependencies": {"is-odd": "3.0.1"}
+}

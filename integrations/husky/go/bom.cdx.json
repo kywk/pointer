@@ -1,0 +1,45 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "agent",
+      "version": "1.0.0",
+      "bom-ref": "agent"
+    },
+    "properties": [
+      {
+        "name": "pointer:buildId",
+        "value": "agent-42"
+      },
+      {
+        "name": "git:commit",
+        "value": "0123456789abcdef0123456789abcdef01234567"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "github.com/google/uuid",
+      "version": "v1.6.0",
+      "purl": "pkg:golang/github.com/google/uuid@v1.6.0",
+      "scope": "required",
+      "bom-ref": "golang/github.com/google/uuid@v1.6.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "agent",
+      "dependsOn": [
+        "golang/github.com/google/uuid@v1.6.0"
+      ]
+    },
+    {
+      "ref": "golang/github.com/google/uuid@v1.6.0",
+      "dependsOn": []
+    }
+  ]
+}

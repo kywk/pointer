@@ -1,0 +1,59 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "worker",
+      "version": "1.0.0",
+      "bom-ref": "worker"
+    },
+    "properties": [
+      {
+        "name": "pointer:buildId",
+        "value": "worker-42"
+      },
+      {
+        "name": "git:commit",
+        "value": "0123456789abcdef0123456789abcdef01234567"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "is-odd",
+      "version": "3.0.1",
+      "purl": "pkg:npm/is-odd@3.0.1",
+      "scope": "required",
+      "bom-ref": "npm/is-odd@3.0.1"
+    },
+    {
+      "type": "library",
+      "name": "is-number",
+      "version": "6.0.0",
+      "purl": "pkg:npm/is-number@6.0.0",
+      "scope": "required",
+      "bom-ref": "npm/is-number@6.0.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "worker",
+      "dependsOn": [
+        "npm/is-odd@3.0.1"
+      ]
+    },
+    {
+      "ref": "npm/is-odd@3.0.1",
+      "dependsOn": [
+        "npm/is-number@6.0.0"
+      ]
+    },
+    {
+      "ref": "npm/is-number@6.0.0",
+      "dependsOn": []
+    }
+  ]
+}

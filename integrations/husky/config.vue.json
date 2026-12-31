@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "api": "https://pointer.example.org/api/v1",
+  "serviceId": 2,
+  "tokenEnv": "POINTER_STOREFRONT_TOKEN",
+  "source": "vue",
+  "sbom": "bom.cdx.json",
+  "sbomSha256": "98a860fceac0eb2f18c8126522dd18023f43a4c6dd9df82149b84f145945e76c",
+  "expected": [
+    "pkg:npm/vue@3.5.22",
+    "pkg:npm/vite@7.1.12"
+  ],
+  "build": {
+    "buildId": "storefront-42",
+    "version": "1.0.0",
+    "repoUrl": "https://git.example.org/team/storefront.git",
+    "commitSha": "0123456789abcdef0123456789abcdef01234567",
+    "branch": "main",
+    "sourceProvider": "gitlab",
+    "artifactType": "archive",
+    "artifactDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "stack": "vue"
+}

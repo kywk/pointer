@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "api": "https://pointer.example.org/api/v1",
+  "serviceId": 4,
+  "tokenEnv": "POINTER_AGENT_TOKEN",
+  "source": "go",
+  "sbom": "bom.cdx.json",
+  "sbomSha256": "a818a92b488ab28afa2ca7882654387faca445d192c2b4cb6dfe0815b7366199",
+  "expected": [
+    "pkg:golang/github.com/google/uuid@v1.6.0"
+  ],
+  "build": {
+    "buildId": "agent-42",
+    "version": "1.0.0",
+    "repoUrl": "https://git.example.org/team/agent.git",
+    "commitSha": "0123456789abcdef0123456789abcdef01234567",
+    "branch": "main",
+    "sourceProvider": "gitlab",
+    "artifactType": "binary",
+    "artifactDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "stack": "go"
+}

@@ -1,6 +1,7 @@
 """Pointer CI client. Run with Python 3.11+ in isolated mode (-I)."""
 import argparse
 import hashlib
+import io
 import json
 import os
 import random
@@ -9,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
+import zipfile
+from email.parser import BytesHeaderParser
 from email.utils import parsedate_to_datetime
 from http.client import HTTPSConnection, HTTPException
 from pathlib import Path
@@ -162,23 +166,112 @@ def validate_bom(data, cfg):
     return doc["specVersion"]
 
 
+def reconcile_boot(project, data):
+    # Offline cdxgen guesses the framework group from filenames. Boot's Gradle
+    # libraries lack pom.properties, so require the packaged Maven parent too.
+    doc = decode(data)
+    candidates = [item for item in doc.get("components", [])
+                  if item.get("group") == "org.springframework"
+                  and item.get("name") in ("spring-boot", "spring-boot-autoconfigure",
+                                          "spring-boot-jarmode-tools")]
+    if not candidates:
+        return data
+
+    def member(archive, path):
+        check(archive.namelist().count(path) == 1 and archive.getinfo(path).file_size <= LIMIT,
+              "incomplete_bom")
+        return archive.read(path)
+
+    try:
+        with zipfile.ZipFile(project) as jar:
+            poms = [p for p in jar.namelist() if re.fullmatch(r"META-INF/maven/[^/]+/[^/]+/pom.xml", p)]
+            check(len(poms) == 1, "incomplete_bom")
+            parent = ET.fromstring(member(jar, poms[0])).find("{*}parent")
+            check(parent is not None and parent.findtext("{*}artifactId") == "spring-boot-starter-parent",
+                  "incomplete_bom")
+            group = parent.findtext("{*}groupId")
+            version = parent.findtext("{*}version")
+            check(group == "org.springframework.boot" and version, "incomplete_bom")
+            for item in candidates:
+                name = item["name"]
+                path = f"BOOT-INF/lib/{name}-{version}.jar"
+                check(item["version"] == version and any(
+                    prop["name"] == "SrcFile" and prop["value"].endswith("/" + path)
+                    for prop in item.get("properties", [])), "incomplete_bom")
+                with zipfile.ZipFile(io.BytesIO(member(jar, path))) as lib:
+                    headers = BytesHeaderParser().parsebytes(member(lib, "META-INF/MANIFEST.MF"))
+                    namespace = group.replace(".", "/") + "/"
+                    check(any(p.startswith(namespace) and p.endswith(".class") for p in lib.namelist())
+                          and not any(p.endswith("/pom.properties") for p in lib.namelist())
+                          and headers.get_all("Automatic-Module-Name") == [name.replace("-", ".")]
+                          and headers.get_all("Implementation-Version") == [version], "incomplete_bom")
+                base, sep, qualifiers = item["purl"].partition("?")
+                check(base == f"pkg:maven/{item['group']}/{name}@{version}", "incomplete_bom")
+                # bom-ref is an opaque graph identifier, independent of the PURL.
+                item.update(group=group, purl=f"pkg:maven/{group}/{name}@{version}" + sep + qualifiers)
+    except (zipfile.BadZipFile, ET.ParseError, RuntimeError, EOFError):
+        raise Failure("incomplete_bom") from None
+    return encode(doc)
+
+
 def generate(source, out, cfg):
     check(cfg["tokenEnv"] not in os.environ, "credential_present")
     check(not any(path.is_symlink() for path in source.rglob("*")), "unsafe_path")
+    stack = cfg.get("stack", "spring")
+    check(stack in ("spring", "vue", "node", "go"))
+    kind, project, options = "js", ".", []
+    if stack == "spring":
+        kind = "jar"
+        project = str(under(source, cfg["jar"]).absolute())
+        check(Path(project).is_file() and project.endswith(".jar"), "missing_jar")
+        options = ["--project-version", cfg["build"]["version"]]
+    elif stack == "go":
+        kind = "go"
+        check(all((source / name).is_file() for name in ("go.mod", "go.sum")), "missing_modules")
+    else:
+        check((source / "package-lock.json").is_file(), "missing_lock")
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         env = {"PATH": os.environ["PATH"], "HOME": tmp, "TMPDIR": tmp,
-               "CDXGEN_IN_SECURE_MODE": "true", "FETCH_LICENSE": "false"}
+               "CDXGEN_SECURE_MODE": "true", "FETCH_LICENSE": "false",
+               "JAVA_TOOL_OPTIONS": f"-Djava.io.tmpdir={tmp} -XX:-UsePerfData"}
+        if stack == "go":
+            env.update(GOPROXY="off", GOTOOLCHAIN="local", GOTELEMETRY="off",
+                       GOMODCACHE=os.environ.get("GOMODCACHE", tmp + "/modules"))
 
         def invoke(*args):
             return subprocess.run(["cdxgen", *args], cwd=source, env=env, timeout=120,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, check=True).stdout.strip()
         try:
-            check(invoke("--version") == CDXGEN.encode(), "generator_version")
+            banner = re.sub(rb"\x1b\[[0-9;]*m", b"", invoke("--version"))
+            check(banner.split(b"\n", 1)[0] == b"CycloneDX Generator " + CDXGEN.encode(),
+                  "generator_version")
             target = Path(tmp) / BOM
             invoke("--spec-version", "1.6", "--no-install-deps", "--fail-on-error",
-                   "-t", "java", "-o", str(target), ".")
-            return read(under(Path(tmp), BOM))
+                   "-t", kind, *options, "-o", str(target), project)
+            data = read(under(Path(tmp), BOM))
+            if stack == "spring":
+                return reconcile_boot(project, data)
+            if stack in ("vue", "node"):
+                # "optional" alone does not distinguish build tools from runtime dependencies.
+                packages = decode(read(source / "package-lock.json"))["packages"]
+                dev = {(slot.split("node_modules/")[-1], pkg["version"])
+                       for slot, pkg in packages.items() if pkg.get("dev") and "version" in pkg}
+                doc = decode(data)
+                for item in doc["components"]:
+                    name = "/".join(filter(None, (item.get("group"), item["name"])))
+                    if (name, item["version"]) in dev:
+                        item.setdefault("properties", []).append(
+                            {"name": "npm:development", "value": "true"})
+                return encode(doc)
+            if stack == "go":
+                # Local Go modules lack a version. Keep cdxgen's graph identifiers intact.
+                doc = decode(data)
+                root = doc["metadata"]["component"]
+                if root.get("version") == "":
+                    root["version"] = cfg["build"]["version"]
+                    return encode(doc)
+            return data
         except (OSError, subprocess.SubprocessError):
             raise Failure("generation_failed") from None
 
