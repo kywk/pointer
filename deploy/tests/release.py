@@ -113,6 +113,7 @@ if [ "$1" = image ]; then echo "$IMAGE_ID"; fi
     output = subprocess.check_output(command[:4], env=build_env)
     record = json.loads(output)
     assert len(record["images"]) == 2 and "db/migrations/afterMigrate.sql" in record["files"]
+    assert "deploy/postgres-bootstrap.sh" in record["files"]
     assert b"fixture-" not in output and env["MASTER_KEY"].encode() not in output
     command[3] = "apply"
     command += ["--approved-version", env["VERSION"], "--approved-sha256", record["sha256"]]

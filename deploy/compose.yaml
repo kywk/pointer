@@ -50,8 +50,9 @@ services:
       FLYWAY_USER: ${PGUSER:-pointer}
       FLYWAY_PASSWORD: ${PGPASSWORD}
       FLYWAY_CONNECT_RETRIES: 10
-      # For afterMigrate.sql, which grants the rights of both accounts.
-      FLYWAY_INIT_SQL: SELECT set_config('pointer.app','${APP_PGUSER:-}',false),set_config('pointer.backup','${BACKUP_PGUSER:-}',false)
+      # Send the role names on every connection for afterMigrate.sql, including
+      # when private-ca.yaml replaces the URL. The JDBC property name is lowercase.
+      FLYWAY_JDBC_PROPERTIES_options: -c pointer.app=${APP_PGUSER:?set APP_PGUSER} -c pointer.backup=${BACKUP_PGUSER:?set BACKUP_PGUSER}
     volumes:
       - ../db/migrations:/flyway/sql:ro
   api:
