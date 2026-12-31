@@ -45,7 +45,9 @@ func TestInventoryRoutes(t *testing.T) {
 	work := func() { platform.Drain(t.Context(), db, platform.Lane{"sbom.import": Import}) }
 
 	first := fileForm(sample("1.6", "1.4"), "buildId", "b14", "version", "1.4", "historical", "true")
-	reader.Do("POST", path, first, 403, "Idempotency-Key", "reader-attempt")
+	denied := first
+	denied.During = func() { t.Fatal("read body before service authorization") }
+	reader.Do("POST", path, denied, 403, "Idempotency-Key", "reader-attempt")
 	other.Do("POST", path, first, 404, "Idempotency-Key", "other-attempt")
 	owner.Do("POST", path, first, 422)
 	accepted := owner.Do("POST", path, first, 202, "Idempotency-Key", "first-import")
@@ -133,6 +135,21 @@ func TestInventoryRoutes(t *testing.T) {
 	build = "builds/" + testapi.Get(reader.Do("GET", "sboms/"+live, nil, 200), "build.id") + "/retirement"
 	owner.Do("PUT", build, body, 200)
 	expect(reader.Do("GET", current, nil, 200), "total", "0")
+
+	// Even a replay needs current service permission after the body arrives.
+	first.During = func() {
+		if n := db.Stat().AcquiredConns(); n != 0 {
+			t.Fatalf("upload holds %d connections while reading", n)
+		}
+		testdb.Exec(t, db, "UPDATE membership SET role='viewer' WHERE account_id=(SELECT id FROM account WHERE name='owner')")
+	}
+	owner.Do("POST", path, first, 403, "Idempotency-Key", "first-import")
+	testdb.Exec(t, db, "UPDATE membership SET role='team_owner' WHERE account_id=(SELECT id FROM account WHERE name='owner')")
+	first.During = func() { testdb.Exec(t, db, "UPDATE account SET enabled=false WHERE name='owner'") }
+	owner.Do("POST", path, first, 401, "Idempotency-Key", "disabled-owner")
+	if testdb.Value[int](t, db, "SELECT count(*) FROM idempotency WHERE key='disabled-owner'") != 0 {
+		t.Fatal("disabled owner reserved an idempotency key")
+	}
 }
 
 func TestRepoURLAndCoordinateValidation(t *testing.T) {

@@ -209,6 +209,23 @@ func revokeIngestToken(c *Call) (any, error) {
 // service in the path and checks the required scope. On denial it returns a
 // non-nil Problem as denied after recording a rate-limited audit event.
 func (c *Call) AuthorizeIngest(scope string) (tokenID int64, denied any, err error) {
+	tokenID, denied, err = c.checkIngest(scope)
+	if err != nil || denied != nil {
+		return 0, denied, err
+	}
+	_, err = c.Tx.Exec(c, "UPDATE ingest_token SET last_used_at=now() WHERE id=$1", tokenID)
+	return tokenID, nil, err
+}
+
+// CheckIngest checks upload access without recording a successful use. A
+// malformed body must not advance last_used_at.
+func (c *Call) CheckIngest(scope string) (any, error) {
+	_, denied, err := c.checkIngest(scope)
+	c.actor = ""
+	return denied, err
+}
+
+func (c *Call) checkIngest(scope string) (tokenID int64, denied any, err error) {
 	tokenID, err = c.authorizeIngest(c.ID(), scope)
 	if errors.Is(err, Forbidden) || errors.Is(err, unauthorized) || errors.Is(err, disabled) {
 		if c.actor == "" {
@@ -254,6 +271,5 @@ func (c *Call) authorizeIngest(service int64, scope string) (int64, error) {
 	if err = c.ActiveService(service); err != nil {
 		return 0, err
 	}
-	_, err = c.Tx.Exec(c, "UPDATE ingest_token SET last_used_at=now() WHERE id=$1", id)
-	return id, err
+	return id, nil
 }
