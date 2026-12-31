@@ -10,6 +10,8 @@ This guide covers Pointer's deployment topologies, complete environment variable
 
 ## 1. Supported Deployment Topologies
 
+Use the [managed entry](../../deploy/trust/README.md) for production and rollback. Manual commands below are limited to isolated diagnostics.
+
 All four topologies share [deploy/compose.yaml](../../deploy/compose.yaml) with optional overlay files:
 
 | Topology | Database | Worker | Compose Overlays | `deploy/release.py` Flags |

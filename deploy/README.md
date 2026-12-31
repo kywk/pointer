@@ -72,6 +72,12 @@ python3 -B deploy/offline.py check "$BUNDLE" --sha256 "$INDEX_SHA" --platform li
 python3 -B deploy/release.py compare --manifest "$BUNDLE/manifest.json"
 ```
 
+### 受管入口 / Managed entry
+
+正式及回復流程限用[受管主機入口](trust/README.md)。以下手動操作用於隔離診斷，展示受管程序內部使用的命令。直接 apply 不驗章、不持有主機鎖，禁止用於正式發布。試行與補證見[驗收矩陣](../docs/guides/security-acceptance.md)。
+
+Use the managed entry for production and rollback. The manual commands below are for isolated diagnostics only. Direct apply performs neither signature verification nor host locking.
+
 ### 核准後操作
 
 1. 部署端先載入驗收過的兩個映像與 Compose 固定摘要的相依映像。用同版程式執行 `python3 -B deploy/release.py manifest` 比對核准 JSON，於停機前完成預檢。保留上一版映像、核准紀錄、設定、主金鑰與遷移檔。

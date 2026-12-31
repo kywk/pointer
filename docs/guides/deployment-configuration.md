@@ -10,6 +10,8 @@
 
 ## 1. 四種支援的部署拓撲
 
+正式發布與回復只能使用[受管主機入口](../../deploy/trust/README.md)，下列手動命令限隔離診斷。
+
 所有拓撲皆共用 [deploy/compose.yaml](../../deploy/compose.yaml)，依資料庫與 Worker 拆分方式疊加設定檔：
 
 | 拓撲 | 資料庫 | Worker | Compose 檔案組合 | `deploy/release.py` 參數 |
