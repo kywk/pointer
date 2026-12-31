@@ -2,7 +2,7 @@
 
 ## 優先開工｜資安與部署
 
-T33 已有唯讀 compare 和封裝工具。續 T34 掃描、合併檢查及預載模式，待合驗。
+M16 預載四拓撲合驗中，空白異機、Trivy 與分支保護待驗。續 M17 主機入口，正式暫緩。
 
 依[分批計畫](../devlog/security-implementation-plan.md)及[驗收矩陣](../../guides/security-acceptance.md)補驗，見[任務紀錄](../devlog/tasks.md)。僅本機提交，未授權發布、推送、公開議題或標籤。部署 LabMasa 前先讀主機 /nfs/src/AGENTS.md。
 

@@ -152,3 +152,4 @@ if [ "$1" = image ]; then echo "$IMAGE_ID"; fi
     check("bundled", invalid={})
     print("Release checks OK")
 subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("offline.py"))], check=True)
+subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("risk.py"))], check=True)

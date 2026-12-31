@@ -23,7 +23,14 @@ unset GOROOT
 export TMPDIR="$w/tmp" npm_config_cache="$w/cache/npm" XDG_CACHE_HOME="$w/cache"
 export GOTELEMETRY=off GOENV=off
 export GOCACHE="$w/cache/build" GOPATH="$w/cache/go" GOMODCACHE="$w/cache/go/pkg/mod" GOTOOLCHAIN=auto
-export VERSION="pointer-$(basename "$w" | tr '.' '-' | tr '[:upper:]' '[:lower:]')"
+export RUN_ID="pointer-$(basename "$w" | tr '.' '-' | tr '[:upper:]' '[:lower:]')"
+if [[ -n "${PRELOADED_MANIFEST:-}" ]]; then
+  : "${VERSION:?set preloaded version}"
+  test -f "$PRELOADED_MANIFEST"
+  PRELOADED_MANIFEST=$(realpath "$PRELOADED_MANIFEST")
+else
+  export VERSION="$RUN_ID"
+fi
 export TLS_DIR="$w/docker/tls" BACKUP_DIR="$w/docker" PGPASSWORD="$(openssl rand -hex 24)"
 export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8443
 mkdir "$TLS_DIR"
@@ -31,7 +38,7 @@ rsync -rlt --exclude=.git --exclude=/local/ --exclude=node_modules --exclude=dis
 cd "$w/src"
 
 server_tests() {
-  local db="$VERSION-unit"
+  local db="$RUN_ID-unit"
   mkdir "$w/docker/unit"
   docker run -d --name "$db" -e POSTGRES_USER=unit -e POSTGRES_PASSWORD="$PGPASSWORD" -p 127.0.0.1::5432 \
     -v "$w/docker/unit:/var/lib/postgresql/data" postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
@@ -55,7 +62,13 @@ contract() {
 images() { docker compose -p "$VERSION" -f deploy/compose.yaml build api web; }
 
 # These parts do not depend on each other. Each keeps its own log.
-parts=(server_tests contract images)
+parts=(server_tests contract)
+if [[ -n "${PRELOADED_MANIFEST:-}" ]]; then
+  cp "$PRELOADED_MANIFEST" "$w/evidence/manifest.json"
+  python3 -B deploy/release.py compare --manifest "$w/evidence/manifest.json"
+else
+  parts+=(images)
+fi
 pids=()
 for part in "${parts[@]}"; do
   (set -e; "$part") > "$w/evidence/$part.log" 2>&1 &
@@ -76,10 +89,14 @@ if [ "${LOAD:-}" = 1 ]; then
     python3 -Bu deploy/tests/load/load.py "$step" 2>&1 | tee "$w/evidence/load-$step.log"
   done
 fi
-docker image rm "pointer-server:$VERSION" "pointer-web:$VERSION"
+if [[ -n "${PRELOADED_MANIFEST:-}" ]]; then
+  python3 -B deploy/release.py compare --manifest "$w/evidence/manifest.json"
+else
+  docker image rm "pointer-server:$VERSION" "pointer-web:$VERSION"
+fi
 cd "$w"
-test -z "$(docker ps -aq --filter "name=$VERSION")"
-test -z "$(docker network ls -q --filter "name=$VERSION")"
+test -z "$(docker ps -aq --filter "name=$RUN_ID")"
+test -z "$(docker network ls -q --filter "name=$RUN_ID")"
 mounts=$(docker ps -a --no-trunc --format '{{.Mounts}}')
 if grep -Fq "$w/" <<< "$mounts"; then exit 1; fi
 python3 -B - <<'PY'

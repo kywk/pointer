@@ -21,7 +21,8 @@ assert DEPLOY.parent.name == 'src' and WORK.parent.parent == Path.home() / 'work
 assert Path(os.environ['TMPDIR']).resolve() == WORK / 'tmp'
 os.chdir(DEPLOY)
 os.umask(0o077)
-VERSION = 'pointer-' + WORK.name.lower().replace('.', '-')
+RUN_ID = 'pointer-' + WORK.name.lower().replace('.', '-')
+VERSION = os.environ.get('VERSION', RUN_ID)
 MIGRATIONS = sorted(int(path.name[1:].split('__')[0]) for path in (DEPLOY.parent / 'db/migrations').glob('V*.sql'))
 TLS = WORK / 'docker/tls'
 TLS.mkdir(exist_ok=True, parents=True)
@@ -73,7 +74,7 @@ def verify(external, split, subnet):
     # creates the accounts. One deployment keeps a single account, and another
     # one starts as V15 with a single account.
     owner, single, upgraded = 'keeper' if external else user, external and split, split and not external
-    project = VERSION + '-' + name + '-' + secrets.token_hex(3)
+    project = RUN_ID + '-' + name + '-' + secrets.token_hex(3)
     data = WORK / 'docker' / project
     feeds, inbox, bundles, backups = (WORK / 'docker' / (project + suffix) for suffix in ('-feeds', '-inbox', '-bundles', '-backups'))
     for folder in (data, feeds, inbox, bundles, backups):

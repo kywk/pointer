@@ -565,3 +565,15 @@ go test ./internal/intelligence -run '^TestIdentities$' -bench '^BenchmarkIdenti
 驗收用的 `tests/load/limits.yaml` 只在負載 API 開啟 `POINTER_LOAD_TIMING=1`。一般部署預設關閉。回應標頭 `Server-Timing` 的 `pool` 以毫秒表示取得 PostgreSQL 連線的時間，包含建立新連線的成本。查看 `load.json` 中的 `pool`、`slowestAcquisitions` 及 `slowestRequests`，再依 `at`（Unix 毫秒）對照資料庫活動。上游耗時包含取得連線、授權和回應處理，無法直接當作 SQL 執行時間。
 
 要重播排隊情境，可在已執行 `load.py up` 的隔離驗收副本、相同 VERSION 與環境下，於 `down` 前單獨執行 `python3 -B deploy/tests/load/load.py queue`。三輪各發出 40 個耗時與 10 個簡單請求，分組相隔 350 毫秒，簡單請求依序後送、先送、後送。結果寫入 `evidence/queue.json`，不列入 30 分鐘負載百分位數。一般 `LOAD=1` 流程完成後會自動清理，不會執行這個額外情境。
+
+### 同版驗收及裁決 / Preloaded acceptance and review
+
+以隔離副本、乾淨環境及受管 Trivy 快取執行。七天為試行快照上限。KEV 用完整 CISA JSON。裁決檔範本為 `{"format":1,"candidate":"<index SHA256>","items":[]}`，每項欄位見 [tests/risk.py](tests/risk.py)。高、重大、未知及 KEV 需逐項提出有證據的不適用或有期限的核准例外。修復須換候選重掃。另封存 passed.json、原始報告與裁決，將其摘要納入兩站 R11。PR 檢查由管理員設為必要條件。
+
+Use the approved local scanner and fresh databases. Review each finding and bind the report hashes to R11. Freeze both sites' evidence using the row template in tests/risk.py. Missing or expired evidence blocks production. Set VERSION before running. Preloaded mode keeps both images.
+
+```bash
+PRELOADED_MANIFEST="$BUNDLE/manifest.json" bash deploy/check.sh M16
+python3 -B deploy/risk.py "$BUNDLE" kev.json decisions.json results --sha256 "$INDEX_SHA" --platform linux/arm64
+python3 -B deploy/evidence.py evidence.json "$INDEX_SHA" linux/arm64
+```
