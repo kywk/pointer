@@ -3,5 +3,10 @@
   "origin": "https://pointer.invalid",
   "version": "replace-me",
   "primary": "/opt/pager/primary",
-  "fallback": "/opt/pager/independent"
+  "fallback": "/opt/pager/independent",
+  "heartbeat": "/opt/pager/publish-heartbeat",
+  "diskSample": "/var/lib/pointer-monitor/inbox/disk.json",
+  "vaultCopySample": "/var/lib/pointer-monitor/inbox/vault-copy.json",
+  "vaultLockSample": "/var/lib/pointer-monitor/inbox/vault-lock.json",
+  "vaultRetentionDays": 30
 }
