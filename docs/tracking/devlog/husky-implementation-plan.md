@@ -1,6 +1,6 @@
 # Husky 整合分批實作計畫
 
-起點為 M11／T24、schema V28。所有下列項目待實作。先讀[需求與 HP 驗收案例](../../requirements/husky-spec.md)、[機制與圖](../../architecture/husky-mechanisms.md)、[Husky 能力清單](../../requirements/husky-plugin-contract.md)。狀態和下一步只在[交接](../handoff/handoff.md)維護，證據追加至[任務紀錄](tasks.md)。
+起點為 M11／T24、schema V28。各批測試入口見 [HP01～12 重跑索引](../../guides/husky-acceptance.md)。先讀[需求與 HP 驗收案例](../../requirements/husky-spec.md)、[機制與圖](../../architecture/husky-mechanisms.md)、[Husky 能力清單](../../requirements/husky-plugin-contract.md)。狀態和下一步只在[交接](../handoff/handoff.md)維護，證據追加至[任務紀錄](tasks.md)。
 
 ## 批次、責任與交付門檻
 

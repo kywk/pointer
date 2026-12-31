@@ -85,7 +85,7 @@ Pointer 作為企業**資安情資收集與威脅影響分析中樞**，在產�
 - 支援上傳 CycloneDX JSON 1.6／1.7 清冊，並於請求欄位或 CycloneDX `metadata` 攜帶**原始碼座標**（`repoUrl`、`commitSha`〔40 或 64 碼十六進位〕、`branch`、`sourceProvider`〔`github|gitlab|gitea|bitbucket|azure_devops|other`〕、`buildId`、`imageDigest`）。
 - 推送成功後自動建立或更新對應建置版本與清冊修訂，立即觸發第一階段版本比對，並依規則接續排程第二階段程式碼使用分析。
 
-### Husky Plugin 範例與修復回填（已決議，待實作）
+### Husky Plugin 範例與修復回填（M12～M15）
 
 延伸規格與驗收見 [Husky 整合規格](husky-spec.md)，分批執行見[實作計畫](../tracking/devlog/husky-implementation-plan.md)。本節不計入既有 V2-01～V2-10 完成範圍。
 

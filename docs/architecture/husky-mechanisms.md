@@ -1,6 +1,6 @@
 # Husky 清冊與部署整合機制
 
-下列為[規格](../requirements/husky-spec.md)的目標設計。現行 HTTP 以 [OpenAPI](../../contracts/openapi.yaml) 為準。新增欄位與路徑須在各批實作時同步 Go、Vue、OpenAPI 與測試。
+下列為[規格](../requirements/husky-spec.md)在 V31 的實作。現行 HTTP 以 [OpenAPI](../../contracts/openapi.yaml) 為準。新增欄位與路徑須在各批實作時同步 Go、Vue、OpenAPI 與測試。
 
 ## 一、資料流與權限邊界
 
@@ -56,7 +56,7 @@ sequenceDiagram
 
 ## 三、HTTP 與資料所有權
 
-下表相對於 `/api/v1/services/{id}`。新介面為實作提案。
+下表相對於 `/api/v1/services/{id}`。完整請求與回應以 [OpenAPI](../../contracts/openapi.yaml) 為準。
 
 | 介面 | 行為與相容策略 |
 |---|---|
@@ -67,7 +67,7 @@ sequenceDiagram
 | GET `/api/v1/alerts/{id}/remediations`（新增，完整路徑） | 沿用告警讀權限，按發生時間及 ID 分頁，回傳修復前後證據、紀錄來源與後續失效原因。無權不得洩漏筆數 |
 
 - **inventory** 保存建置與清冊修訂，建立工作和權杖 ID 的關聯。權杖只存既有驗證資料。相同服務及建置的既有座標、版本或摘要互斥回 409。新修訂不可改寫舊證據。
-- **deployment** 對建置、事件、快照成員及現況投影使用同一驗證規則。通用類型建議 `image/jar/war/archive/package/binary`，摘要為 `sha256:` 加 64 位小寫十六進位。舊 imageDigest 視為 image，雙寫須一致，非映像不得填假 imageDigest。保留歷史未知值，回報缺少必要識別時拒絕。盤點原 NOT NULL、唯一鍵、觸發器與查詢後再遷移。
+- **deployment** 對建置、事件、快照成員及現況投影使用同一驗證規則。支援類型為 `image/jar/war/archive/package/binary`，摘要為 `sha256:` 加 64 位小寫十六進位。舊 imageDigest 視為 image，雙寫須一致，非映像不得填假 imageDigest。保留歷史未知值，回報缺少必要識別時拒絕。V29 將既有映像摘要映射為 image，舊請求保留原有重送摘要。
 - **環境分類** 在既有 environment 加入明確覆寫值與版本。未覆寫時沿用 PRODUCTION_ENVIRONMENTS。回報與重建都使用同一解析函式，避免 refresh 蓋回預設。改分類記錄前後值及操作者並重評，降級不得當作修復，既有案件轉人工檢視。
 - **alerts** 追加修復主檔與明細。主檔關聯告警、服務、環境、漏洞、部署證據、來源、修復生效時間與記錄時間。明細保留修復前後的建置、版本、SHA、清冊修訂、元件 PURL 與版本、判定依據。多個有效版本分列，禁止只取最新一筆。歷程保存必要快照，避免後續清冊修訂改寫舊結論。
 
@@ -84,6 +84,8 @@ flowchart TD
     F -->|是| G["追加修復紀錄並標為待驗證"]
     G --> H["人員驗證時再次檢查證據"]
 ```
+
+自動寫入由 API 與 worker 的 `AUTO_REMEDIATION=true` 啟用，預設關閉。舊映像若只有 imageDigest 且無實際部署時間，保留既有人工流程，無法自動回填。已有修復歷程的案件持續套用完整證據檢查。
 
 1. 只處理已確認命中的正式環境告警。鎖定告警後重讀目前有效快照、後續事件、所有正數成員及其清冊修訂。比對完成、公告修訂、補件與部署更新都可觸發。過期工作不能覆蓋較新事實。
 2. 每個替代產物都須與建置相符，具備完整座標、版本與實際部署時間。對每個原命中元件按生態系與套件身分核對所有版本，須由確定性規則明確排除。零執行個體、套件消失、無命中列、公告未涵蓋、單靠 AI 結論或時間不明均留待人工檢視。
