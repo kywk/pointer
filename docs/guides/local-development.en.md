@@ -2,9 +2,11 @@
 
 **English** | [繁體中文](local-development.md)
 
+Run each block from the repository root in a fresh shell. Configure the [separate load generator](../../deploy/tests/load/README.md) before using the example SSH alias `load-reader`.
+
 ## 1. Prerequisites
 
-- **Go**: 1.27.5 or later. An older Go (1.21+) downloads the version that `go.mod` names
+- **Go**: 1.27.5 or later. With automatic toolchain selection enabled, Go 1.21+ can download the version in `go.mod`
 - **Node.js**: 22.24+ or 24 (production build image uses Node 24.24.0)
 - **Browser**: Google Chrome or Chromium (for multi-viewport UI regression)
 - **Containers & CLI** (for full E2E): Docker Compose 5+, Python 3.11+, OpenSSL, rsync
@@ -19,22 +21,23 @@
 WORK="$HOME/workspace/tests/pointer/dev-go"
 mkdir -p "$WORK"/{tmp,gocache}
 export TMPDIR="$WORK/tmp" GOCACHE="$WORK/gocache"
-cd services/server
-go vet ./... && go test -count=1 ./...
+(cd services/server && go vet ./... && go test -count=1 ./...)
 ```
 
-- When `TEST_TEMPLATE` is unset, PostgreSQL-backed integration tests skip automatically while all pure unit tests (`matching`, `alerts`, `reachability`, `report`, `overview`, `mirror`, `coordinate`, `bundle`, `platform`, etc.) run in under 2 seconds.
-- To run full PostgreSQL integration tests, run `bash deploy/check.sh <run-id>` or point `TEST_TEMPLATE` to a template database migrated to `V28`.
+- When `TEST_TEMPLATE` is unset, PostgreSQL-backed integration tests skip automatically while all pure unit tests (`matching`, `alerts`, `reachability`, `report`, `overview`, `mirror`, `coordinate`, `bundle`, `platform`, etc.) run without a database.
+- To run full PostgreSQL integration tests, run `bash deploy/check.sh T03` or point `TEST_TEMPLATE` to a template database migrated to the [server schema](../../services/server/internal/platform/http.go) (currently V32).
 
 ---
 
 ## 3. Frontend Vue/TS Build, Unit Tests & 8-Viewport UI Regression
 
 ```bash
-WORK="$HOME/workspace/tests/pointer/dev-web"
+mkdir -p "$HOME/workspace/tests/pointer"
+WORK=$(mktemp -d "$HOME/workspace/tests/pointer/dev-web.XXXXXX") || exit 1
 mkdir -p "$WORK"/{work,home,tmp,npm-cache,screens}
-rsync -a --delete --exclude='.git' --exclude='/local/' --exclude='node_modules' --exclude='dist' ./ "$WORK/work/"
+rsync -a --exclude='.git' --exclude='/local/' --exclude='node_modules' --exclude='dist' ./ "$WORK/work/"
 
+(
 export HOME="$WORK/home"
 export TMPDIR="$WORK/tmp"
 export npm_config_cache="$WORK/npm-cache"
@@ -45,13 +48,14 @@ npm ci --prefix "$WORK/work/apps/web"
 npm test --prefix "$WORK/work/apps/web"
 npm run build --prefix "$WORK/work/apps/web"
 npm ci --prefix "$WORK/work/deploy/tests"
-(cd "$WORK/work" && node deploy/tests/ui-alignment.mjs)
+cd "$WORK/work" && node deploy/tests/ui-alignment.mjs
+)
 ```
 
 - `npm test` runs all frontend unit and component tests (`apps/web/tests/*.test.mjs`, including `i18n.test.mjs`).
 - Always leave out `local/` when copying. It holds keys and host settings.
 - `npm run build` runs `vue-tsc --noEmit` followed by `vite build`.
-- `ui-alignment.mjs` validates 8 viewports (1920×1080 down to 320×568), sidebar collapse/drawer, keyboard focus, and WCAG 2.2 AA invariants.
+- `ui-alignment.mjs` validates 8 viewports (1920×1080 down to 320×568), sidebar collapse/drawer, keyboard focus, and selected contrast and accessibility checks.
 
 ---
 
@@ -59,13 +63,14 @@ npm ci --prefix "$WORK/work/deploy/tests"
 
 ```bash
 # Container-free static release check
+mkdir -p "$HOME/workspace/tests/pointer/dev-release" &&
 bash -n deploy/check.sh && sh -n deploy/backup.sh && sh -n deploy/roles.sh &&
   TMPDIR="$HOME/workspace/tests/pointer/dev-release" python3 -B deploy/tests/release.py
 
 # Full 4-topology + OpenAPI + v2 E2E verification
-bash deploy/check.sh <run-id>
+bash deploy/check.sh T03
 # Add LOAD=1 for 50-user reference load test (~70 min on idle host)
-LOAD=1 bash deploy/check.sh <run-id>
+LOAD=1 LOAD_SSH=load-reader bash deploy/check.sh M6-load
 ```
 
 Before finishing, run `git diff --check` and remove temporary directories created under `~/workspace/tests/pointer/`.

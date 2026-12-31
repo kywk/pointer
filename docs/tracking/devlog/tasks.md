@@ -562,3 +562,35 @@ Vue 首輪 57/59，舊斷言仍預期「映像摘要」，且測試副本缺少�
 **一般部署。** PRELOADED_MANIFEST 搭配 check.sh M24-fullqa，4/4 拓撲通過。直連、代理、離線判定一致。含 Chrome、權限、合成通知、AI 隔離、V2-10 未涵蓋版本明示未知，以及還原後的通知對帳。隨附庫 0.4 MiB 合成備份，RPO 21 秒、RTO 13 秒。
 
 **決策。** 暫緩發布。正式負載、實際收件與企業環境、異機保存鎖、正式規模還原、螢幕閱讀器實測、同版雙站原件與 R11 裁決仍缺。未變更 release.md 資格。詳見[交接](../handoff/handoff.md)。
+
+## 2027-01-01 公告去重與服務趨勢
+
+基準 `3906853` 與工作區比較。Apple M5 Pro、darwin/arm64、Go 1.27.5、Node 22.24.0、Chrome。以下都是合成資料的局部量測，不能代替 R10、正式環境 P95 或發布證據。
+
+| 單次操作 | 基準中位數 | 修改後中位數 |
+| --- | ---: | ---: |
+| 4 份獨立公告去重 | 1,100 ns | 414 ns |
+| 64 份獨立公告去重 | 132,560 ns | 8,951 ns |
+| 256 份獨立公告去重 | 2,087,212 ns | 35,305 ns |
+| 八週圖表連續選取 200 次 | 39.0 ms | 3.9 ms |
+
+- 在兩版隔離副本套用相同 [benchmark](../../../services/server/internal/matching/judge_test.go)，於 `services/server` 跑 `go test ./internal/matching -bench WithoutRelays -benchtime=200ms -count=3`。每份各有獨立網址及一個引用。256 份的配置次數從 98,704 降至 266。另用固定種子產生 10,000 組含重複引用、自引、缺網址、條件判定及不同分數的輸入，新舊 judge 完整回傳值一致。
+- 在同一個 Vite 正式建置內分別掛載兩版 AlertTrendChart 與 ChartFrame。依序循環八欄，每次派發一次對應指標事件（舊版 pointerenter、新版 pointermove）並等待 Vue nextTick。暖身一輪後取五輪中位數。此數字不含網路、實體滑鼠事件頻率與每幀繪製。
+- Go vet、非資料庫測試、前端 61 項測試、型別檢查、建置和離線發布檢查通過。未設定 TEST_TEMPLATE，未重跑四拓撲、參考負載或實機整合。
+- Chrome 八組視窗皆通過。驗證服務趨勢 503 後重試、滑鼠與方向鍵切換、End 返回最新週，以及可見日期不換行或重疊。檢視桌面、390px 與 320px 截圖，修正窄版日期斷行。螢幕閱讀器仍待人工實測。
+
+## 2027-01-01 Husky Plugin 與 Pointer 接收端
+
+Husky `baf8ac1` 僅靜態核對。Pointer 以 `3906853` 的 inventory、deployment 實作為基準，兩版共用相同測試與其他模組。Apple M5 Pro、Go 1.27.5、Python 3.13.15、PostgreSQL 17.12、Flyway 13.15.0、V32。測試映像依 [check.sh](../../../deploy/check.sh) 的 server_tests 固定摘要。
+
+- [Plugin](../../../integrations/husky/README.md) 的 Spring、Vue、Node、Go 固定清冊重跑 prepare，三種附件逐位元組一致。6 項 CLI 測試通過，含假接收端、重送及附件驗證。Go vet 及全套非資料庫測試通過。另以分帳樣板庫跑 inventory、deployment、identity、matching 四個模組，全部通過。
+- [函式量測](../../guides/husky-acceptance.md#接收端效能)三次中位數。10,000 元件 multipart 受理前處理 9.12 → 7.64 ms，配置量 25.03 → 15.00 MB。1,000 個建置的完整快照判定 1.472 → 0.212 ms。初測使用 3,000 筆，HTTP 路由依契約回 422，故基準改用上限 1,000 筆。
+
+| HTTP 路由（服務內相對路徑） | 基準 ms | 修改後 ms |
+| --- | ---: | ---: |
+| POST sboms/ingest，10,000 個元件 | 22.72 | 23.01 |
+| GET sboms/ingest/jobs/{jobId} | 1.36 | 1.38 |
+| POST deployments/events，單一建置 | 8.04 | 7.94 |
+| POST deployments/snapshots，1,000 個建置 | 53.26 | 49.64 |
+
+使用 testapi 的 Go HTTP handler 與真實隔離資料庫，每版三輪，依序舊新、新舊、舊新。每輪新資料庫，暖身一次後各取 11 次循序請求中位數，表列三輪中位數的中位數。每次均建立新建置及部署識別，驗證 202／200／200／200。包含測試端 JSON 編碼、授權與交易，不含 TLS、外部網路、背景匯入和比對。各輪範圍重疊，無法確認穩定的端到端加速。未執行 Husky Runner、實際補產、四拓撲及正式參考負載，不更新發布資格。

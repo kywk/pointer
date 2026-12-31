@@ -2,7 +2,7 @@
 
 企業內網的漏洞情資與影響分析系統：Vue 3 前端、Go 模組化單體、PostgreSQL。本檔為主規範，與細則衝突時以本檔為準。
 
-> **共用設計以 [DogStack](https://github.com/kywk/DogStack) 為準。** 任何介面、版型或樣式工作開始前，必須先讀 DogStack 的 [DESIGN.md](https://github.com/kywk/DogStack/blob/main/DESIGN.md)（本機位於 `~/workspace/DogStack`）。嚴格共用層與本檔衝突時，以 DogStack 為準。本專案的 `apps/web/src/dogstack.css` 由 DogStack 同步，禁止直接修改；共用元件的異動先改 DogStack，再同步回來。主色由本專案的 `--color-brand-*` 覆寫。
+介面工作先讀 [DogStack DESIGN.md](https://github.com/kywk/DogStack/blob/main/DESIGN.md)（本機 `~/workspace/DogStack/DESIGN.md`），再讀 [Pointer DESIGN.md](DESIGN.md)。嚴格共用層以 DogStack 為準。`dogstack.css`、`theme.js` 只從上游同步，產品主色用 `--color-brand-*`。
 
 ## 不變量
 
@@ -18,8 +18,9 @@
 | 工作 | 先讀 |
 | --- | --- |
 | 改行為或重建產品 | [第一版規格](docs/requirements/spec.md) → [第二版規格](docs/requirements/v2-spec.md)，用語見 [GLOSSARY.md](GLOSSARY.md) |
-| 改畫面 | DogStack 的 DESIGN.md → [DESIGN.md](DESIGN.md)。側欄異動有跨專案聯動規則 |
+| 改畫面 | 見上方設計規則與[跨專案聯動](DESIGN.md#驗收與聯動)。共用邏輯見[模組地圖](.agent-rules/project-structure.md) |
 | 改後端或資料模型 | [模組地圖](.agent-rules/project-structure.md)、[技術選型](.agent-rules/tech-stack.md)、[機制](docs/architecture/mechanisms.md)、[第二版機制](docs/architecture/v2-mechanisms.md) |
 | 驗證與結案 | [verification.md](.agent-rules/verification.md)、[tracking.md](.agent-rules/tracking.md) |
 | 部署、設定、復原 | [docs/guides/](docs/guides/README.md)、[deploy/README.md](deploy/README.md) |
+| CI/CD 或發布安全 | [Husky 契約與驗收](docs/requirements/husky-spec.md)、[安全規格](docs/requirements/security-spec.md)、[發布條件](docs/requirements/release.md) |
 | 接手未完工作 | [handoff.md](docs/tracking/handoff/handoff.md) |
