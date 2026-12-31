@@ -21,6 +21,6 @@ const { project, service, page } = defineProps<{ project?: Named; service?: Name
 ol { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .55rem; margin: 0; padding: 0; list-style: none; }
 li { overflow-wrap: anywhere; }
 a { display: inline-block; min-height: 24px; line-height: 24px; }
-li + li::before { content: "/" / ""; margin-right: .55rem; color: #526780; }
+li + li::before { content: "/" / ""; margin-right: .55rem; color: light-dark(#526780, var(--ds-dark-muted)); }
 [aria-current] { color: inherit; font-weight: 600; text-decoration: none; }
 </style>

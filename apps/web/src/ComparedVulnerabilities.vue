@@ -39,5 +39,5 @@ const side = (s: ComparedVulnerability['from']) => s ? verdicts[s.verdict] + 'ï¼
 .pick select { width: 180px; margin: 0; }
 .title { margin-left: .5rem; }
 .record p { margin: .3rem 0 0; }
-.note { color: #7a4d00; }
+.note { color: light-dark(#7a4d00, var(--ds-warning)); }
 </style>

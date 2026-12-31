@@ -102,7 +102,7 @@ const rows = computed(() => [
   height: 6px;
   margin-top: 7px;
   border-radius: 3px;
-  background: #edf1f6;
+  background: light-dark(#edf1f6, var(--ds-dark-neutral));
   overflow: hidden;
 }
 
@@ -112,22 +112,22 @@ const rows = computed(() => [
 }
 
 .bar-critical {
-  background: #962c1d;
+  background: light-dark(#962c1d, #ef7658);
 }
 
 .bar-high {
-  background: #965800;
+  background: light-dark(#965800, #e0a13c);
 }
 
 .bar-medium {
-  background: #234a76;
+  background: light-dark(#234a76, #6ea8dc);
 }
 
 .bar-low {
-  background: #4a5a6d;
+  background: light-dark(#4a5a6d, #8797a8);
 }
 
 .bar-unscored {
-  background: #58677a;
+  background: light-dark(#58677a, var(--ds-dark-field));
 }
 </style>

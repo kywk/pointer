@@ -108,9 +108,9 @@ const sourceSummary = computed(() => {
 }
 
 .health-banner.critical {
-  color: #7d2014;
-  background: #fce8e6;
-  border-color: #e3a8a0;
+  color: light-dark(#7d2014, var(--ds-danger));
+  background: light-dark(#fce8e6, var(--ds-danger-soft));
+  border-color: light-dark(#e3a8a0, color-mix(in srgb, var(--ds-danger) 45%, transparent));
 }
 
 .health-banner p {

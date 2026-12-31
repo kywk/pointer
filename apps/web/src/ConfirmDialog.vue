@@ -65,12 +65,12 @@ function onBackdropClick(e: MouseEvent) {
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-primary);
-  box-shadow: 0 18px 40px rgba(9, 22, 41, 0.22);
+  box-shadow: 0 18px 40px light-dark(rgba(9, 22, 41, 0.22), #0009);
 }
 .confirm-body { display: grid; gap: 12px; }
 .confirm-body h2 { margin: 0; font-size: 18px; }
 .confirm-body p { margin: 0; color: var(--color-text-secondary); line-height: 1.55; }
 .confirm-actions { justify-content: flex-end; margin-top: 8px; }
-.primary.danger { background: #8d2a1b; border-color: #8d2a1b; color: #ffffff; }
-.primary.danger:hover { background: #742114; border-color: #742114; }
+.primary.danger { background: light-dark(#8d2a1b, var(--ds-danger)); border-color: light-dark(#8d2a1b, var(--ds-danger)); color: var(--ds-on-accent); }
+.primary.danger:hover { background: light-dark(#742114, #ffb79f); border-color: light-dark(#742114, #ffb79f); }
 </style>

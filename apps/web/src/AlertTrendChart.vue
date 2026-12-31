@@ -35,12 +35,12 @@ const short = (value: string) => new Date(value).toLocaleDateString('zh-TW', { m
 
 <style scoped>
 svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-polyline { fill: none; stroke: #257de0; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-polygon { fill: #257de0; opacity: .1; }
-.dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #257de0; box-shadow: 0 0 0 2px white; transform: translate(-50%, -50%); }
+polyline { fill: none; stroke: light-dark(#257de0, #6db0f7); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+polygon { fill: light-dark(#257de0, #6db0f7); opacity: .1; }
+.dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: light-dark(#257de0, #6db0f7); box-shadow: 0 0 0 2px light-dark(white, var(--ds-dark-surface)); transform: translate(-50%, -50%); }
 .columns { position: absolute; inset: 0; display: flex; }
 .columns button { position: relative; flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; border-radius: 0; cursor: pointer; }
 .columns button:hover { filter: none; }
-.columns .chosen::before { content: ''; position: absolute; inset-block: 0; left: 50%; width: 1px; background: #8a9bb0; }
+.columns .chosen::before { content: ''; position: absolute; inset-block: 0; left: 50%; width: 1px; background: light-dark(#8a9bb0, var(--ds-dark-field)); }
 .label { flex: 1 1 0; min-width: 0; text-align: center; }
 </style>

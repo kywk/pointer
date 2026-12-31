@@ -12,6 +12,11 @@ export const en: Record<LocaleKey, string> = {
   'locale.label': 'Language',
   'locale.zhTW': '繁體中文',
   'locale.en': 'English',
+  'theme.label': 'Theme',
+  'theme.system': 'System',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'theme.open': 'Display settings',
 
   'nav.primary': 'Primary navigation',
   'nav.currentPage': 'Current page',

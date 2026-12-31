@@ -1,7 +1,7 @@
 # ADR-0012：多語系（i18n）架構與英／繁中雙語支援
 
 - **狀態**：已採用（2026-12-29）
-- **影響範圍**：`apps/web/src/i18n.ts`、`apps/web/src/locales/`、`apps/web/src/LocaleSwitch.vue`、`apps/web/src/session.ts`、`README.md` 與 `docs/guides/`
+- **影響範圍**：`apps/web/src/i18n.ts`、`apps/web/src/locales/`、`apps/web/src/DisplayPrefs.vue`、`apps/web/src/session.ts`、`README.md` 與 `docs/guides/`
 
 ## 背景
 
@@ -14,7 +14,7 @@ Pointer 最初以台灣繁體中文（`zh-TW`）為單一介面與文件語言�
    - 提供 `t(key, params?)` 支援 `{param}` 插值與 `zh-TW` 自動回退。
 2. **語系偏好與預設值**：
    - 使用者選擇持久化於 `localStorage` 的 `pointer.locale`（值域：`zh-TW`、`en`），切換時同步更新 `document.documentElement.lang`。
-   - 未設定偏好時預設 `zh-TW`（確保既有企業部署與多解析度 UI 回歸零破壞性變更）；於登入頁與側欄「更多功能」選單提供無障礙語系切換器（`<LocaleSwitch>`）。
+   - 未設定偏好時預設 `zh-TW`（確保既有企業部署與多解析度 UI 回歸零破壞性變更）；於登入頁與側欄「更多功能」選單提供無障礙語系切換器（`<DisplayPrefs>，與主題同一選單`）。
 3. **日期格式與後端協商**：
    - `labels.ts` 的 `time()` 與 `day()` 依作用中語系透過 `Intl.DateTimeFormat` 格式化日期時間。
    - `session.ts` 於所有 `/api/v1/` 請求與報告下載附帶 `Accept-Language: <locale>` 標頭；後端維持以機器可讀 `code` 回傳錯誤，保留日後逐步擴充後端多語系錯誤訊息與報告範本的擴充點。

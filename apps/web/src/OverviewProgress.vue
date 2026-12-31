@@ -4,9 +4,12 @@ import { states } from './alert'
 import type { Overview } from './reading'
 
 const { progress } = defineProps<{ progress: NonNullable<Overview['progress']> }>()
-const colors = ['#d54b50', '#e99b37', 'var(--accent)', '#2ba798', '#6950ad', '#326894']
+const colors = [
+  'light-dark(#d54b50, #f2705c)', 'light-dark(#e99b37, #e9b04a)', 'light-dark(#a84246, #c3a2f0)',
+  'light-dark(#2ba798, #3fbdad)', 'light-dark(#6950ad, #8793f0)', 'light-dark(#326894, #6ea8dc)',
+]
 const counts = computed(() => Object.keys(states).map((key, index) => ({
-  key, name: states[key], count: progress.states[key] ?? 0, color: colors[index] ?? '#58677a',
+  key, name: states[key], count: progress.states[key] ?? 0, color: colors[index] ?? 'light-dark(#58677a, var(--ds-dark-field))',
 })).filter(item => item.count > 0))
 const total = computed(() => counts.value.reduce((sum, item) => sum + item.count, 0))
 const ring = computed(() => {
@@ -45,7 +48,7 @@ const ring = computed(() => {
 <style scoped>
 .summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; margin: 20px 0; }
 .ring { width: 144px; height: 144px; border-radius: 50%; padding: 16px; }
-.ring div { display: grid; place-content: center; text-align: center; height: 100%; background: white; border-radius: 50%; }
+.ring div { display: grid; place-content: center; text-align: center; height: 100%; background: light-dark(white, var(--ds-dark-surface)); border-radius: 50%; }
 .ring strong { font-size: 24px; }
 dl { flex: 1 0 132px; margin: 0; }
 dl div { display: flex; justify-content: space-between; padding-block: 6px; }

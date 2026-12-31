@@ -58,7 +58,7 @@ onUnmounted(() => {
   border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--color-surface);
-  box-shadow: 0 8px 24px #0f1f3326;
+  box-shadow: 0 8px 24px light-dark(#0f1f3326, #0009);
 }
 .panel.start { right: auto; left: 0; }
 .panel :deep(.export + .export) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--rule); }

@@ -11,7 +11,7 @@ const { locale, setLocale, toggleLocale, t, normalizeLocale, LOCALE_STORAGE_KEY 
 const { severityTier } = await load('severity.ts')
 const { time, day } = await load('labels.ts')
 const { useSession } = await load('session.ts')
-const LocaleSwitch = (await load('LocaleSwitch.vue')).default
+const DisplayPrefs = (await load('DisplayPrefs.vue')).default
 
 test('en and zh-TW catalogs have identical key sets and non-empty strings', () => {
   const zhKeys = Object.keys(zhTW).sort()
@@ -72,11 +72,13 @@ test('session.api sends Accept-Language header matching active locale', async ()
   }
 })
 
-test('LocaleSwitch renders accessible zh-TW and EN toggle buttons', async () => {
+test('DisplayPrefs keeps theme and language in one accessible group each', async () => {
   setLocale('zh-TW')
-  const html = await renderToString(createSSRApp(LocaleSwitch))
-  assert.match(html, /role="group"/)
-  assert.match(html, /繁中/)
-  assert.match(html, /EN/)
-  assert.match(html, /aria-pressed="true"/)
+  const html = await renderToString(createSSRApp(DisplayPrefs))
+  assert.equal(html.match(/role="group"/g).length, 2)
+  assert.ok(html.indexOf('主題') < html.indexOf('語言'))
+  for (const name of ['系統', '淺色', '深色', '繁體中文', 'English']) assert.match(html, new RegExp('>' + name + '</button>'))
+  assert.equal(html.match(/aria-pressed="true"/g).length, 2)
+  assert.match(html, /aria-pressed="true"[^>]*>系統</)
+  assert.match(html, /aria-pressed="true"[^>]*>繁體中文</)
 })

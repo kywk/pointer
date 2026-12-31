@@ -190,13 +190,13 @@ async function copyToken() {
 .secret-panel {
   margin-top: 1rem;
   padding: 12px 16px;
-  border: 1px solid #ecd59b;
+  border: 1px solid light-dark(#ecd59b, color-mix(in srgb, var(--ds-warning) 45%, transparent));
   border-radius: var(--radius-sm);
-  background: #fff8e6;
+  background: light-dark(#fff8e6, var(--ds-warning-soft));
   max-width: 100%;
   min-width: 0;
 }
-.secret-warning { margin: .4rem 0 .6rem; color: #6b4300; font-weight: 600; }
+.secret-warning { margin: .4rem 0 .6rem; color: light-dark(#6b4300, var(--ds-warning)); font-weight: 600; }
 .token-box {
   display: flex;
   flex-wrap: wrap;

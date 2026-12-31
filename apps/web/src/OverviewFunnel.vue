@@ -128,7 +128,7 @@ const stages = computed(() => {
   height: 6px;
   margin: 8px 0 6px;
   border-radius: 3px;
-  background: #edf1f6;
+  background: light-dark(#edf1f6, var(--ds-dark-neutral));
   overflow: hidden;
 }
 
@@ -138,19 +138,19 @@ const stages = computed(() => {
 }
 
 .tone-public {
-  background: #a9b5c3;
+  background: light-dark(#a9b5c3, var(--ds-dark-field));
 }
 
 .tone-version {
-  background: #7b8a9b;
+  background: light-dark(#7b8a9b, var(--ds-dark-muted));
 }
 
 .tone-used {
-  background: #8d2a1b;
+  background: light-dark(#8d2a1b, #ef7658);
 }
 
 .tone-muted {
-  background: #a9b5c3;
+  background: light-dark(#a9b5c3, var(--ds-dark-field));
 }
 
 .stage-detail {

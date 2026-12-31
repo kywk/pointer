@@ -1,12 +1,16 @@
 :root {
-  --color-brand-primary: #a84246;
-  --color-brand-hover: #8d3339;
-  --color-brand-subtle: #f8f0f0;
-  --color-surface: #fff;
-  --color-background: #f5f7fa;
-  --color-text-primary: #1c293b;
-  --color-text-secondary: #58677a;
-  --color-border: #dfe5ec;
+  --color-brand-primary: light-dark(#a84246, #f09ca0);
+  --color-brand-hover: light-dark(#8d3339, color-mix(in srgb, #f09ca0 70%, #fff));
+  --color-brand-subtle: light-dark(#f8f0f0, color-mix(in srgb, #f09ca0 16%, var(--ds-dark-surface)));
+  --color-surface: light-dark(#fff, var(--ds-dark-surface));
+  --color-background: light-dark(#f5f7fa, var(--ds-dark-ground));
+  --color-text-primary: light-dark(#1c293b, var(--ds-dark-text));
+  --color-text-secondary: light-dark(#58677a, var(--ds-dark-muted));
+  --color-border: light-dark(#dfe5ec, var(--ds-dark-line));
+  /* The brand is a pink in the dark, so danger leans to orange. It never stands without words. */
+  --ds-danger: light-dark(#922c42, #ff9d7c);
+  --ds-danger-soft: light-dark(#fce7ec, #46271d);
+  --ds-art-ground: light-dark(#f8f0f0, var(--ds-dark-art));
   --sidebar-width: 248px;
   --sidebar-collapsed-width: 68px;
   --header-height: 64px;
@@ -19,7 +23,7 @@
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
   --accent: var(--color-brand-primary);
   --rule: var(--color-border);
-  --ink: color-mix(in srgb, var(--accent) 34%, #091629);
+  --ink: light-dark(color-mix(in srgb, #a84246 34%, #091629), #211519);
   --content: 1360px;
   --gutter: clamp(16px, 3vw, 24px);
   font: var(--font-size-body)/1.55 var(--font-sans);
@@ -58,14 +62,14 @@ label:has(> input:is([type=checkbox], [type=radio])) { font-weight: 400; }
 fieldset { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 input, select, textarea, button, .quiet { font: inherit; padding: 6px 12px; border-radius: var(--radius-sm); }
-input, select, textarea { font-weight: 400; border: 1px solid #8491a2; color: inherit; background-color: var(--color-surface); max-width: 100%; min-width: 0; }
+input, select, textarea { font-weight: 400; border: 1px solid light-dark(#8491a2, var(--ds-dark-field)); color: inherit; background-color: var(--color-surface); max-width: 100%; min-width: 0; }
 label input:not([type=checkbox]), label textarea { display: block; width: 100%; margin-top: 6px; }
 label select { display: flex; width: 100%; margin-top: 6px; }
 input[type=checkbox] { accent-color: var(--accent); }
 /* Plain by default. One action per screen may take the brand colour. */
-button, .quiet { min-height: 36px; cursor: pointer; color: var(--color-text-primary); background: var(--color-surface); border: 1px solid #c9d2dc; font-weight: 600; text-decoration: none; }
-:is(button, .quiet):hover { background: #f1f4f8; }
-.primary { color: white; background: var(--accent); border-color: var(--accent); }
+button, .quiet { min-height: 36px; cursor: pointer; color: var(--color-text-primary); background: var(--color-surface); border: 1px solid light-dark(#c9d2dc, var(--ds-dark-field)); font-weight: 600; text-decoration: none; }
+:is(button, .quiet):hover { background: light-dark(#f1f4f8, var(--ds-dark-hover)); }
+.primary { color: var(--ds-on-accent); background: var(--accent); border-color: var(--accent); }
 .primary:hover { background: var(--color-brand-hover); border-color: var(--color-brand-hover); }
 :is(button, .quiet):active:not(:disabled) { filter: brightness(.94); }
 button:disabled { cursor: wait; opacity: .65; }
@@ -75,12 +79,12 @@ fieldset.plain { gap: 1.1rem; }
 .record, td, th { border-top: 1px solid var(--rule); text-align: left; padding: 9px 12px; overflow-wrap: anywhere; }
 .record:first-of-type { margin-top: 1rem; }
 table { width: 100%; border-collapse: collapse; margin-top: 1rem; min-width: 38rem; }
-th { background: #f6f9fc; }
+th { background: light-dark(#f6f9fc, var(--ds-dark-lane)); }
 td .quiet { margin: 2px; font-size: 13px; }
 small, .muted { color: var(--color-text-secondary); font-size: 13px; }
-[role=alert] { color: #962c1d; border-radius: var(--radius-sm); background: #fff3ec; padding: .75rem; }
-[role=status].warning { color: #6b4300; background: #fff5db; border: 1px solid #ecd59b; border-radius: var(--radius-sm); padding: .75rem; }
-:focus-visible { outline: 3px solid #245fba; outline-offset: 2px; }
+[role=alert] { color: light-dark(#962c1d, var(--ds-danger)); border-radius: var(--radius-sm); background: light-dark(#fff3ec, var(--ds-danger-soft)); padding: .75rem; }
+[role=status].warning { color: light-dark(#6b4300, var(--ds-warning)); background: light-dark(#fff5db, var(--ds-warning-soft)); border: 1px solid light-dark(#ecd59b, color-mix(in srgb, var(--ds-warning) 45%, transparent)); border-radius: var(--radius-sm); padding: .75rem; }
+:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
 /* Every condition keeps its visible name above the control. */
 .ds-toolbar.filters { align-items: end; gap: 12px; max-width: none; margin-bottom: 16px; }
 .filters label:not(.check) { display: grid; flex: 1 1 172px; gap: 4px; max-width: 240px; color: var(--color-text-secondary); font-size: 12px; }
@@ -100,7 +104,7 @@ input:not([type=checkbox], [type=radio]), select, textarea { min-height: 36px; }
 input:is([type=checkbox], [type=radio]) { width: 16px; height: 16px; vertical-align: middle; }
 button, .quiet { transition: background-color 180ms; }
 .record { padding: 12px 6px; margin-inline: -6px; transition: background-color 140ms ease; }
-.record:hover { background: #f8fafc; }
+.record:hover { background: light-dark(#f8fafc, color-mix(in srgb, var(--ds-dark-hover) 60%, var(--ds-dark-surface))); }
 /* Links in lists, headers and rows are recognised by place and weight. Links in sentences keep their underline. */
 :is(.row, .ds-head, .ds-panel-head, td, dd) > a:not(.quiet), .record a:has(> strong), .record > a { text-decoration: none; }
 :is(.row, .ds-head, .ds-panel-head) > a:not(.quiet) { font-weight: 600; }
@@ -113,7 +117,7 @@ button, .quiet { transition: background-color 180ms; }
 :is(.row, .tags) > a:not(.quiet) { display: inline-flex; align-items: center; }
 tbody tr:hover { background: var(--color-background); }
 dialog { width: min(95%, 36rem); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: var(--gutter); }
-dialog::backdrop { background: #09162966; }
+dialog::backdrop { background: light-dark(#09162966, #0009); }
 html:has(.topbar) { scroll-padding-top: calc(var(--header-height) + 16px); }
 body:has(.rail-drawer[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
@@ -124,11 +128,11 @@ body:has(.rail-drawer[open]) { overflow: hidden; }
 }
 /* The urgency carries the only filled colour of a list row. A score is read as a figure. */
 .score { font-family: var(--font-mono); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tier-critical { color: #962c1d; }
-.tier-high { color: #8a5200; }
-.tier-medium { color: #234a76; }
-.tier-low { color: #4a5a6d; }
-.tier-unscored { color: #58677a; }
+.tier-critical { color: light-dark(#962c1d, var(--ds-danger)); }
+.tier-high { color: light-dark(#8a5200, var(--ds-warning)); }
+.tier-medium { color: light-dark(#234a76, var(--ds-info)); }
+.tier-low { color: light-dark(#4a5a6d, var(--ds-dark-muted)); }
+.tier-unscored { color: light-dark(#58677a, var(--ds-dark-muted)); }
 /* Paper has no tabs: every part of a report is printed under its own title. */
 @media print {
   .rail-host, .topbar, .pages, .ds-tabs, .export-menu, footer { display: none !important; }

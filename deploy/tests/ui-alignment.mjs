@@ -1,6 +1,7 @@
 // Standalone UI regression against apps/web/dist. No server or real accounts.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { lowContrast } from './contrast.mjs'
 import { checkSidebarToggle } from './sidebar-toggle.mjs'
 import { chromium } from 'playwright-core'
 
@@ -637,6 +638,39 @@ async function exercise(browser, width, height) {
   const name = page.getByLabel('帳號', { exact: true })
   assert.equal(await name.evaluate(el => el.offsetHeight), 48)
   await check('login')
+
+  // Theme and language share one menu. It stays open, applies at once and keeps what was typed.
+  const ground = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  const [light, dark] = ['rgb(245, 247, 250)', 'rgb(17, 22, 27)']
+  assert.equal(await ground(), light)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  assert.equal(await ground(), dark, 'follows the system')
+  await name.fill('尚未送出')
+  await button('顯示設定').click()
+  await button('淺色').click()
+  assert.equal(await ground(), light)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await button('深色').click()
+  assert.equal(await button('深色').getAttribute('aria-pressed'), 'true')
+  assert.equal(await ground(), dark)
+  await button('English').click()
+  await button('Dark').waitFor()
+  await button('繁體中文').click()
+  assert.equal(await name.inputValue(), '尚未送出')
+  assert.deepEqual(await page.evaluate(lowContrast), [])
+  await check('login-dark')
+  await page.keyboard.press('Escape')
+  await button('深色').waitFor({ state: 'hidden' })
+  await page.reload()
+  await link('使用企業帳號登入').waitFor()
+  assert.equal(await ground(), dark, 'keeps the choice')
+  await page.emulateMedia({ media: 'print' })
+  assert.equal(await ground(), light, 'prints on white')
+  await page.emulateMedia({ media: null })
+  await button('顯示設定').click()
+  await button('系統').click()
+  assert.equal(await ground(), light)
+  await page.keyboard.press('Escape')
   for (const user of ['invalid', 'demo']) {
     await name.fill(user)
     await page.getByLabel('密碼').fill('fixture')
@@ -661,6 +695,29 @@ async function exercise(browser, width, height) {
     assert.ok(leftBox && rightBox && leftBox.y === rightBox.y && leftBox.width > rightBox.width)
   }
   await check('home')
+
+  // The same menu after sign-in, then the main pages in the dark.
+  const pick = async theme => {
+    if (mobile) await primary.click()
+    await menu.click()
+    await button(theme).click()
+    await link('登入安全').waitFor()
+    if (theme === '深色') await check('prefs-dark')
+    await page.keyboard.press('Escape')
+    if (mobile) await page.keyboard.press('Escape')
+  }
+  await pick('深色')
+  for (const [path, ready] of [['/', '待處理告警'], ['/alerts', '共 3 筆告警'], ['/alerts/1', '以修復結案的條件'], ['/alerts/1?tab=code', '建置程式碼使用分析'], ['/services/1', '風險趨勢']]) {
+    await page.goto(origin + path)
+    await page.getByText(ready, { exact: true }).first().waitFor()
+    assert.equal(await ground(), dark)
+    assert.deepEqual(await page.evaluate(lowContrast), [], path + ' in the dark')
+    await check('dark' + path.replace(/\W/g, '-'))
+  }
+  await page.goto(origin)
+  await page.getByText('系統健康', { exact: true }).waitFor()
+  await pick('系統')
+  assert.equal(await ground(), light)
 
   if (mobile) {
     await sidebarNav.waitFor({ state: 'hidden' })

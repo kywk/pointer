@@ -174,7 +174,7 @@ h3 {
 }
 
 .chips li {
-  background: #f1f4f8;
+  background: light-dark(#f1f4f8, var(--ds-dark-hover));
   padding: 2px 8px;
   border-radius: var(--radius-sm);
 }

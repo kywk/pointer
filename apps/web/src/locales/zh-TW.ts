@@ -10,6 +10,11 @@ export const zhTW = {
   'locale.label': '語言',
   'locale.zhTW': '繁體中文',
   'locale.en': 'English',
+  'theme.label': '主題',
+  'theme.system': '系統',
+  'theme.light': '淺色',
+  'theme.dark': '深色',
+  'theme.open': '顯示設定',
 
   'nav.primary': '主要導覽',
   'nav.currentPage': '目前頁面',

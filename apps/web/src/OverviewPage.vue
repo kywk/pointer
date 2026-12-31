@@ -176,7 +176,7 @@ onUnmounted(() => {
 }
 
 .hot {
-  color: #a32c18;
+  color: light-dark(#a32c18, var(--ds-danger));
 }
 
 @media (max-width: 760px) {

@@ -79,6 +79,6 @@ function save() {
 </template>
 
 <style scoped>
-.teams { display: grid; gap: .5rem; max-height: 18rem; overflow-y: auto; margin: 0; border: 1px solid #a6b6c8; border-radius: .4rem; min-width: 0; }
+.teams { display: grid; gap: .5rem; max-height: 18rem; overflow-y: auto; margin: 0; border: 1px solid light-dark(#a6b6c8, var(--ds-dark-field)); border-radius: .4rem; min-width: 0; }
 .teams p { margin: 0; }
 </style>

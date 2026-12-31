@@ -51,5 +51,5 @@ watch(() => route.query, () => load({ ...form, vulnerability: read('vulnerabilit
 </template>
 
 <style scoped>
-.excerpt { margin: .35rem 0; color: #41556d; }
+.excerpt { margin: .35rem 0; color: light-dark(#41556d, var(--ds-dark-muted)); }
 </style>

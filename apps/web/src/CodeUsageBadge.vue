@@ -43,8 +43,8 @@ const suffix = computed(() => {
 .usage-conf { font-variant-numeric: tabular-nums; }
 .usage-note { font-weight: 400; }
 .compact { font-weight: 600; }
-.compact.tone-danger { color: #962c1d; }
-.compact.tone-warn { color: #8a5200; }
-.compact.tone-safe { color: #166d42; }
+.compact.tone-danger { color: light-dark(#962c1d, var(--ds-danger)); }
+.compact.tone-warn { color: light-dark(#8a5200, var(--ds-warning)); }
+.compact.tone-safe { color: light-dark(#166d42, var(--ds-success)); }
 .compact.tone-neutral { color: var(--color-text-secondary); }
 </style>

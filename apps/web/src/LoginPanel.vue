@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import UiIcon from './UiIcon.vue'
-import LocaleSwitch from './LocaleSwitch.vue'
+import DisplayPrefs from './DisplayPrefs.vue'
 import { locale, t } from './i18n'
 import { Refusal, useSession } from './session'
 import { useTask } from './useTask'
@@ -83,16 +83,15 @@ function login() {
 
 <template>
   <div class="login">
-    <div class="poster">
+    <button class="ds-prefs-button" type="button" popovertarget="display-prefs"><UiIcon name="administration" :size="16" />{{ t('theme.open') }}</button>
+    <div id="display-prefs" class="ds-prefs" popover><DisplayPrefs /></div>
+    <div class="poster ds-art">
       <img src="/brand/login-art.webp" alt="" width="670" height="430" fetchpriority="high" decoding="async" />
       <strong>{{ t('app.name') }}</strong>
       <span>{{ t('app.tagline') }}</span>
     </div>
     <div class="panel">
-      <div class="panel-head">
-        <h1>{{ challenge ? t('login.mfaTitle') : t('login.title') }}</h1>
-        <LocaleSwitch />
-      </div>
+      <h1>{{ challenge ? t('login.mfaTitle') : t('login.title') }}</h1>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-else-if="session.notice" role="status">{{ session.notice }}</p>
       <form v-if="options || !error" @submit.prevent="login">
@@ -122,15 +121,14 @@ function login() {
 .login { display: grid; grid-template-columns: 55% 45%; min-height: calc(100svh - 56px); }
 .poster {
   display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px;
-  background: var(--color-brand-subtle); color: var(--ink); font-size: 18px;
+  color: light-dark(var(--ink), #11161b); font-size: 18px;
 }
-.poster img { width: 100%; max-width: 670px; height: min(50svh, 430px); object-fit: contain; mix-blend-mode: multiply; }
+.poster img { width: 100%; max-width: 670px; height: min(50svh, 430px); object-fit: contain; }
 .poster strong { font: 700 54px/1.1 var(--font-sans); letter-spacing: -0.03em; }
 .panel { width: min(400px, 100% - 48px); margin: auto; padding-block: 32px; }
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
-h1 { margin: 0; font-size: 28px; }
+h1 { margin: 0 0 24px; font-size: 28px; }
 form { gap: 20px; }
-.login input, .login select, .login button, .login .quiet { min-height: 48px; font-size: 16px; }
+.login input, .login select, .panel button, .login .quiet { min-height: 48px; font-size: 16px; }
 .demo-picker select { width: 100%; }
 .field { display: block; position: relative; }
 .field svg { position: absolute; left: 14px; top: 14px; color: var(--color-text-secondary); }

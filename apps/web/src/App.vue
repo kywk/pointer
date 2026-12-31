@@ -63,7 +63,7 @@ function signOut() {
 .boot { display: grid; place-items: center; color: var(--color-text-secondary); }
 .boot p { animation: appear 200ms 500ms both; }
 @keyframes appear { from { opacity: 0; } }
-.skip { position: absolute; top: -10rem; left: .5rem; z-index: 10; padding: .6rem .95rem; background: white; border-radius: .4rem; }
+.skip { position: absolute; top: -10rem; left: .5rem; z-index: 10; padding: .6rem .95rem; background: light-dark(white, var(--ds-dark-surface)); border-radius: .4rem; }
 .skip:focus { top: .5rem; }
 .announcer { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

@@ -94,6 +94,6 @@ async function reviewed() {
 
 <style scoped>
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; }
-dt { color: #475569; }
+dt { color: light-dark(#475569, var(--ds-dark-muted)); }
 dd { margin: 0; overflow-wrap: anywhere; }
 </style>

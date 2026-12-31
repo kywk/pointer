@@ -48,5 +48,5 @@ const note = computed(() => stateText(environment))
 <style scoped>
 .warning p { margin: 0; }
 .record p { margin: .4rem 0 0; }
-.gap { color: #7a4d00; }
+.gap { color: light-dark(#7a4d00, var(--ds-warning)); }
 </style>

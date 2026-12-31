@@ -28,8 +28,8 @@ onUnmounted(() => {
   margin-left: .25rem;
   padding: .1rem .45rem;
   border-radius: 1rem;
-  background: #b3311d;
-  color: white;
+  background: light-dark(#b3311d, #ff9d7c);
+  color: var(--ds-on-accent);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.25;

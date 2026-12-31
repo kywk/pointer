@@ -268,7 +268,7 @@ function showFeature(tab) {
   frame.title = 'Pointer · ' + tab.textContent;
   // A language change can precede the demo's message listener.
   frame.addEventListener('load', () => syncPreview(frame));
-  frame.src = './demo/?preview&lang=' + currentLocale + '#' + tab.dataset.route;
+  frame.src = './demo/?preview&theme=light&lang=' + currentLocale + '#' + tab.dataset.route;
   panel.replaceChildren(frame);
 }
 

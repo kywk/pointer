@@ -18,13 +18,13 @@ withDefaults(defineProps<{ rows?: number; compact?: boolean; label?: string }>()
 
 <style scoped>
 .skeleton-wrap { display: grid; gap: 12px; padding: 8px 0; }
-.skeleton-row { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid #eef2f6; }
+.skeleton-row { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid light-dark(#eef2f6, var(--ds-dark-line)); }
 .skeleton-row:last-child { border-bottom: 0; }
 .skeleton-row.compact { padding: 6px 0; border-bottom: 0; }
 .skeleton-line {
   height: 14px;
   border-radius: 6px;
-  background: #edf1f6;
+  background: light-dark(#edf1f6, var(--ds-dark-neutral));
 }
 .skeleton-line.secondary { height: 11px; opacity: 0.75; }
 .sr-only {

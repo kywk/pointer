@@ -55,5 +55,5 @@ onMounted(() => {
 <style scoped>
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
 .coverage { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: 12px; }
-.partial, .unknown { color: #7a4d00; }
+.partial, .unknown { color: light-dark(#7a4d00, var(--ds-warning)); }
 </style>

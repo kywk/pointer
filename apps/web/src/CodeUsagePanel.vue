@@ -337,7 +337,7 @@ async function submitConfirm() {
   margin: 4px 0 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  background: #f6f9fc;
+  background: light-dark(#f6f9fc, var(--ds-dark-lane));
   border: 1px solid var(--rule);
   overflow-x: auto;
   font-size: 13px;

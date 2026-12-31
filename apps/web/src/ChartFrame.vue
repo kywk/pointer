@@ -29,10 +29,10 @@ figcaption { font-weight: 600; }
 .reading { min-height: 3.2rem; margin-top: .5rem; font-size: 13px; }
 .chart { display: grid; grid-template-columns: 2.4rem 1fr; gap: .3rem .5rem; margin-top: .6rem; }
 .axis, .plot { position: relative; height: 11rem; }
-.axis span { position: absolute; right: 0; transform: translateY(50%); color: #526780; font-size: 12px; font-variant-numeric: tabular-nums; }
-.line { position: absolute; inset-inline: 0; height: 1px; background: #e4e9ef; }
-.line.base { background: #b3c0cf; }
-.labels { grid-column: 2; display: flex; color: #526780; font-size: 12px; }
+.axis span { position: absolute; right: 0; transform: translateY(50%); color: light-dark(#526780, var(--ds-dark-muted)); font-size: 12px; font-variant-numeric: tabular-nums; }
+.line { position: absolute; inset-inline: 0; height: 1px; background: light-dark(#e4e9ef, var(--ds-dark-line)); }
+.line.base { background: light-dark(#b3c0cf, var(--ds-dark-field)); }
+.labels { grid-column: 2; display: flex; color: light-dark(#526780, var(--ds-dark-muted)); font-size: 12px; }
 details { margin-top: .6rem; }
 summary { cursor: pointer; color: var(--accent); font-size: 13px; }
 </style>

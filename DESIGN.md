@@ -1,5 +1,5 @@
 ---
-design-version: 2.3.0
+design-version: 2.4.0
 navigation-pattern: sidebar
 ---
 
@@ -17,12 +17,22 @@ navigation-pattern: sidebar
 
 | 變數 | 值 |
 | --- | --- |
-| `--color-brand-primary` / `--color-brand-hover` / `--color-brand-subtle` | #A84246 / #8D3339 / #F8F0F0 |
-| `--ink` | 34% 品牌主色與 66% #091629 混合（左側深色導覽欄） |
+| `--color-brand-primary` / `--color-brand-hover` / `--color-brand-subtle` | 淺色 #A84246 / #8D3339 / #F8F0F0。深色 #F09CA0 / 同色混白 30% / 同色 16% 混面板色 |
+| `--ink`（左側導覽欄） | 淺色為 34% 品牌主色與 66% #091629 混合。深色 #211519，比面板暗 |
 | `--header-height` / `--sidebar-width` / `--sidebar-collapsed-width` | 64 / 248 / 68 px |
 | `--content` / `--gutter` | 1360 px / `clamp(16px, 3vw, 24px)` |
 
 漏洞編號、CVSS 數值、Commit SHA、檔案路徑與行號使用等寬字（`tabular-nums`）。圖示一律用 [UiIcon.vue](apps/web/src/UiIcon.vue)。
+
+### 深色主題
+
+顏色在原處寫成 `light-dark(淺色, 深色)`，底色、文字與邊框引用 `--ds-dark-*`。[theme.js](apps/web/public/theme.js) 由 DogStack 同步，在 `index.html` 與 `demo.html` 的 `<head>` 載入，nginx 以 `no-cache` 供應。程式一律經 [theme.ts](apps/web/src/theme.ts) 讀寫。
+
+- **危險色**：深色主色是粉紅，危險改用偏橘的 `#FF9D7C`（底 `#46271D`），並一律帶文字。
+- **嚴重度**：文字依序用 danger、warning、info、muted。分布條用 `#EF7658`、`#E0A13C`、`#6EA8DC`、`#8797A8`。
+- **圖表**：處理進度環圖另有一組深色色盤。建置風險圖的藍階在深色反轉，越嚴重越亮。
+- **登入插畫**：深色底用共用的 `--ds-dark-art`，文字維持深色。
+- **例外**：列印與匯出報告、官網及其內嵌預覽（`?theme=light`）維持淺色。
 
 ### 產品元件
 
@@ -31,6 +41,7 @@ navigation-pattern: sidebar
 | [SiteNavigation.vue](apps/web/src/SiteNavigation.vue) `.pages` | 主區子頁，`ds-tabs` 連結。貼在頂列下的白底列內，因此覆寫下外距與底線。進入單筆紀錄時收起 |
 | [DetailTabs.vue](apps/web/src/DetailTabs.vue) | 單筆紀錄依任務分頁。畫面只留這一排，主區子頁收起，由頂列路徑返回清單。提醒、已知遭利用、查詢失敗與版本範圍不明一律放在頁籤上方。選取寫入 `?tab=`，首頁籤不帶參數。各頁籤保持掛載，未送出的輸入不遺失，列印時全部展開並顯示標題 |
 | [ServiceTabs.vue](apps/web/src/ServiceTabs.vue) | 服務的概況、軟體清冊、比較清冊、部署狀態與推送權杖（`?view=tokens`，限可部署者），規則同上 |
+| [DisplayPrefs.vue](apps/web/src/DisplayPrefs.vue) | 主題與語言兩列，只放在「更多功能」與登入頁右上角的「顯示設定」 |
 | [ExportMenu.vue](apps/web/src/ExportMenu.vue) | 頁首唯一的匯出入口。進度與錯誤留在選單內，Esc 關閉後焦點回到按鈕 |
 
 - **主按鈕**：預設按鈕為白底細框，`.primary` 才是實心主色，每個畫面至多一個。搜尋、篩選、重試與匯出不用主色。
@@ -43,7 +54,7 @@ navigation-pattern: sidebar
 - 已登入頁框改採 **DogStack 左側導覽欄（`navigation-pattern: sidebar`）**：
   - **左側深色欄（`--ink`）**：左上角 38 × 38 犬標與 `Pointer` 文字點擊回總覽。依權限由 [navigation.ts](apps/web/src/navigation.ts) 呈現 6 大主區（總覽、威脅情報、軟體資產、告警與處理、通知中心、系統管理），帶 20/22 px 線性圖示；選中項目採實底高亮與內框線，**禁止使用彩色左側細條**。
   - **收合與斷點**：`≥1280px` 預設展開（`248px`）、`961–1279px` 預設收合（`68px`，手動切換記憶於 `localStorage` 的 `pointer.sidebar`）、`≤960px` 改為左進模態抽屜（不覆寫桌面偏好）。側欄展開／收合過渡 180 ms，尊重 `prefers-reduced-motion`。
-  - **收合提示與左下選單**：收合狀態下，滑鼠移入與鍵盤聚焦均顯示完整項目名稱；點擊含子頁的主區可展開子頁清單或於該區頂部以單行頁籤切換。左下角「更多功能」向上開啟（收合時向右上開啟），提供登入安全、通知捷徑與登出。
+  - **收合提示與左下選單**：收合狀態下，滑鼠移入與鍵盤聚焦均顯示完整項目名稱；點擊含子頁的主區可展開子頁清單或於該區頂部以單行頁籤切換。左下角「更多功能」向上開啟（收合時向右上開啟），提供登入安全、通知捷徑、主題與語言、登出。
   - **頂列（`64px` 白底）**：最左為側欄切換鈕，接著顯示目前頁名／麵包屑（於子頁或詳情頁時父區名稱可點擊返回該區首頁）；右側保留未讀通知捷徑（超過 99 顯示 `99+`）與必要操作鈕。Esc 先關彈出選單再關抽屜，關閉後焦點回到原觸發鈕。路由切換透過 `aria-live="polite"` 宣告新頁名，跳到主內容連結將焦點移至 `main#content[tabindex="-1"]`。
 
 ### 產品側欄共用規則 / Product sidebar
@@ -60,11 +71,11 @@ navigation-pattern: sidebar
 | 分類 | 條件與數值 | 呈現 |
 | --- | --- | --- |
 | 立即處理（急迫性） | 嚴重（CVSS ≥ 9.0）或列入 KEV（含無分數） | `ds-status` danger，為清單列主要的填色標記 |
-| 嚴重（Critical） | `CVSS 9.0 – 10.0` | 文字 `#962C1D` |
-| 重（High） | `CVSS 7.0 – 8.9` | 文字 `#8A5200` |
-| 中（Medium） | `CVSS 4.0 – 6.9` | 文字 `#234A76` |
-| 輕（Low） | `CVSS 0.1 – 3.9` | 文字 `#4A5A6D` |
-| 未評分 | 尚無有效 CVSS 分數 | 文字 `#58677A`（標示「CVSS 未評分」） |
+| 嚴重（Critical） | `CVSS 9.0 – 10.0` | 文字 `#962C1D`／深色 danger |
+| 重（High） | `CVSS 7.0 – 8.9` | 文字 `#8A5200`／深色 warning |
+| 中（Medium） | `CVSS 4.0 – 6.9` | 文字 `#234A76`／深色 info |
+| 輕（Low） | `CVSS 0.1 – 3.9` | 文字 `#4A5A6D`／深色 muted |
+| 未評分 | 尚無有效 CVSS 分數 | 文字 `#58677A`／深色 muted（標示「CVSS 未評分」） |
 
 第二階段**程式碼使用判定**與階段一「版本命中」並陳。詳情用 `ds-status`，清單用同語意的文字色：
 - **確認使用**：danger，優先排序。
@@ -183,4 +194,4 @@ git diff --check
 
 獨立回歸攔截 API 並使用合成帳號，逐一檢查 1920×1080、1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
-**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.3.0`。
+**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.4.0`。

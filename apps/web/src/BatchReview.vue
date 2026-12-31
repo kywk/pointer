@@ -35,5 +35,5 @@ function save() {
 </template>
 
 <style scoped>
-.batch { margin-block: 1rem; padding: 1rem; background: #f6f9fc; border-radius: .4rem; }
+.batch { margin-block: 1rem; padding: 1rem; background: light-dark(#f6f9fc, var(--ds-dark-lane)); border-radius: .4rem; }
 </style>

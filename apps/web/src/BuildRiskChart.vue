@@ -48,16 +48,16 @@ const share = (n: number) => n / ticks.value.at(-1)! * 100 + '%'
 .columns { position: absolute; inset: 0; display: flex; }
 .columns button { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px; border: 0; background: none; border-radius: 0; cursor: pointer; }
 .columns button:hover { filter: none; }
-.columns .chosen { background: #1458af12; }
+.columns .chosen { background: light-dark(#1458af12, #7db4f51f); }
 .stack { display: flex; flex-direction: column-reverse; gap: 2px; width: min(100%, 1.5rem); border-radius: 4px 4px 0 0; overflow: hidden; }
 .stack i { flex-basis: 0; min-height: 2px; }
-.critical { background: #0e3d7e; }
-.high { background: #1b64be; }
-.medium { background: #338ced; }
-.low { background: #84b9f3; }
-.unscored { background: #a3aebb; }
+.critical { background: light-dark(#0e3d7e, #d3e6fb); }
+.high { background: light-dark(#1b64be, #8fc0f2); }
+.medium { background: light-dark(#338ced, #5398dd); }
+.low { background: light-dark(#84b9f3, #3f74ad); }
+.unscored { background: light-dark(#a3aebb, var(--ds-dark-field)); }
 .label { flex: 1 1 0; min-width: 0; text-align: center; }
 .label span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.label b { font-weight: 600; color: #234a76; }
+.label b { font-weight: 600; color: light-dark(#234a76, var(--ds-info)); }
 @media (forced-colors: active) { i { forced-color-adjust: none; } }
 </style>

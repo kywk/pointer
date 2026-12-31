@@ -92,7 +92,7 @@ function notes(s: ComparedSbom) {
 
 <style scoped>
 h3 { font-size: 15px; margin: 1rem 0 .3rem; }
-.note { margin: .3rem 0 0; color: #7a4d00; }
+.note { margin: .3rem 0 0; color: light-dark(#7a4d00, var(--ds-warning)); }
 dl { margin: 1.2rem 0 0; }
 .filters label { flex-basis: 18rem; }
 </style>

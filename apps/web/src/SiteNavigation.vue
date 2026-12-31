@@ -11,7 +11,7 @@ import {
 } from './navigation'
 import { useSession } from './session'
 import UiIcon from './UiIcon.vue'
-import LocaleSwitch from './LocaleSwitch.vue'
+import DisplayPrefs from './DisplayPrefs.vue'
 import { t, type LocaleKey } from './i18n'
 
 const sectionLabel = (id: string, fallback: string) => t(('section.' + id) as LocaleKey) || fallback
@@ -269,9 +269,8 @@ onUnmounted(() => {
             <small>{{ t('nav.personal') }}</small>
             <RouterLink to="/security" @click="onAccountLink"><UiIcon name="lock" />{{ t('nav.security') }}</RouterLink>
             <RouterLink to="/notifications" @click="onAccountLink"><UiIcon name="notifications" />{{ t('nav.notifications') }}</RouterLink>
-            <div class="utility-locale">
-              <small>{{ t('locale.label') }}</small>
-              <LocaleSwitch />
+            <div class="utility-prefs">
+              <DisplayPrefs />
             </div>
             <button type="button" @click="onSignOut"><UiIcon name="logout" />{{ t('nav.signOut') }}</button>
           </div>
@@ -376,7 +375,7 @@ onUnmounted(() => {
   overflow: visible;
 }
 .rail-drawer::backdrop {
-  background: #09162966;
+  background: light-dark(#09162966, #0009);
 }
 .rail-drawer[open] {
   transition: translate 180ms ease;
@@ -391,6 +390,7 @@ onUnmounted(() => {
   height: 100%;
   padding: 0 var(--rail-inset) var(--utility-bottom);
   background: var(--ink);
+  box-shadow: inset -1px 0 light-dark(transparent, var(--ds-dark-line));
   color: #ffffff;
   font-size: 15px;
   overflow: visible;
@@ -403,7 +403,7 @@ onUnmounted(() => {
 .rail #personal :focus-visible,
 .rail-drawer #personal :focus-visible,
 .topbar :focus-visible {
-  outline: 3px solid #245fba;
+  outline: 3px solid var(--ds-focus);
   outline-offset: 2px;
 }
 .rail-brand {
@@ -442,16 +442,10 @@ onUnmounted(() => {
   display: block;
   flex-shrink: 0;
 }
-.utility-locale {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
+.utility-prefs {
+  margin-top: 4px;
+  padding-top: 4px;
   border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
-  margin: 4px 0;
 }
 .compact .brand {
   padding-inline: 0;
@@ -560,7 +554,7 @@ onUnmounted(() => {
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-primary);
-  box-shadow: 0 10px 32px #16243826;
+  box-shadow: 0 10px 32px light-dark(#16243826, #0009);
 }
 .compact .utility-panel {
   left: calc(100% + var(--rail-inset) + 8px);
@@ -612,13 +606,13 @@ onUnmounted(() => {
   padding: 6px 12px;
   border-radius: var(--radius-sm);
   background: var(--color-text-primary);
-  color: #ffffff;
+  color: light-dark(#ffffff, var(--ds-dark-ground));
   font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 4px 12px #09162933;
+  box-shadow: 0 4px 12px light-dark(#09162933, #0009);
 }
 .shell-body {
   min-width: 0;

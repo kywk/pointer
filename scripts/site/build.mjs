@@ -69,6 +69,7 @@ const requiredFiles = [
   'assets/brand/mark.svg',
   'assets/brand/login-art.webp',
   'demo/index.html',
+  'demo/theme.js',
   'demo/brand/favicon.svg',
   'demo/brand/mark.svg',
   'demo/brand/login-art.webp',
