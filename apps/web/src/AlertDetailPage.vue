@@ -6,6 +6,7 @@ import { useTask } from './useTask'
 import { time } from './labels'
 import { kinds, standings, states, type AlertDetail } from './alert'
 import AlertActions from './AlertActions.vue'
+import AlertRemediations from './AlertRemediations.vue'
 import AlertHistory from './AlertHistory.vue'
 import AlertVersions from './AlertVersions.vue'
 import CodeUsageBadge from './CodeUsageBadge.vue'
@@ -114,6 +115,7 @@ function changed() {
       <template #work>
         <AlertActions :alert="item" @changed="changed" />
         <RiskAcceptance :alert="item" @changed="changed" />
+        <AlertRemediations v-if="item.kind === 'production'" :key="item.version" :alert-id="item.id" :service-id="item.service.id" />
         <AlertHistory ref="history" :alert-id="item.id" />
       </template>
     </DetailTabs>

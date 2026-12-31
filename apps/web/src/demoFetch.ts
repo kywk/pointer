@@ -1096,6 +1096,9 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse(found)
   }
 
+  if (/^alerts\/\d+\/remediations$/.test(path)) {
+    return jsonResponse(pageOf([]))
+  }
   if (/^alerts\/\d+\/activities$/.test(path)) {
     const id = Number(path.split('/')[1])
     return jsonResponse(pageOf(ACTIVITIES[id] ?? ACTIVITIES[1]!))

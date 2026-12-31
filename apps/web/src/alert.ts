@@ -29,6 +29,15 @@ export type AlertDetail = Omit<AlertItem, 'versions'> & {
     codeUsage: CodeUsageAssessment | null
   })[]
 }
+export type Remediation = {
+  id: number; source: string; effectiveAt: string; observedAt: string; recordedAt: string
+  receivedAt: string; reportId: number; invalidatedAt: string | null; invalidReason: string | null
+  details: {
+    side: 'before' | 'after'; buildId: number; buildName: string; version: string; commitSha: string
+    assessmentId: number; artifactType: string; artifactDigest: string
+    revisionId: number; purl: string; componentVersion: string; reason: string
+  }[]
+}
 export type Activity = {
   id: number; action: string; from: string | null; to: string | null; actor: Named | null; note: string | null; at: string
   detail: Record<string, unknown>
@@ -46,6 +55,8 @@ export const buttons: Record<string, string> = labelMap({
 })
 const blockers: Record<string, string> = labelMap({
   environment_demoted: 'alerts.environmentDemoted',
+  no_instances: 'alerts.noInstances', incomplete_coordinates: 'alerts.incompleteCoordinates', missing_artifact: 'alerts.missingArtifact',
+  unknown_deployment_time: 'alerts.unknownDeploymentTime', missing_component: 'alerts.missingComponent', no_exclusion: 'alerts.noExclusion',
   still_affected: 'alerts.affectedVersionsRemain', no_snapshot: 'alerts.thereIsNoCompleteSnapshot', deployment_conflict: 'alerts.deploymentEvidenceConflictsAndMust',
   no_inventory: 'alerts.theRunningVersionHasNo', digest_mismatch: 'alerts.theRunningImageDiffersFrom', suspected: 'alerts.theRunningVersionIsStill',
   unlisted_version: 'alerts.theRunningVersionIsOutside',
@@ -57,6 +68,7 @@ export const blockerText = (b: AlertDetail['blockers'][number], kind: string) =>
 
 const actions: Record<string, string> = labelMap({
   environment_demoted: 'alerts.environmentDemoted',
+  remediation_recorded: 'alerts.remediationRecorded', remediation_invalidated: 'alerts.remediationInvalidated',
   opened: 'alerts.confirmedMatchFound', evidence: 'alerts.affectedScopeChanged', affected_again: 'alerts.affectedVersionsFoundAgainMoved', scope_changed: 'alerts.versionsOutsideTheApprovedScope',
   rescored: 'alerts.scoreUpdated', raised: 'alerts.riskRaised', promoted: 'alerts.theBuildReachedProductionAnd', expired: 'alerts.riskAcceptanceExpired', assign: 'alerts.ownerAssigned', released: 'alerts.teamOrCollaborationChangedAnd', note: 'alerts.note',
   code_usage_downgraded: 'alerts.aPersonConfirmedTheCode',

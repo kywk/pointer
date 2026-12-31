@@ -391,11 +391,11 @@ func reports(c *identity.Call) (any, error) {
 	if err := visible(c); err != nil {
 		return nil, err
 	}
-	return c.Newest(`SELECT r.id FROM deployment_report r JOIN environment e ON e.id=r.environment_id WHERE e.service_id=$1 AND ($2='' OR e.id::text=$2)`,
+	return c.Newest(`SELECT r.id FROM deployment_report r JOIN environment e ON e.id=r.environment_id WHERE e.service_id=$1 AND ($2='' OR e.id::text=$2) AND ($3='' OR r.id::text=$3)`,
 		`SELECT jsonb_build_object('id',r.id,'environment',e.name,'source',r.source,'kind',r.kind,'action',r.action,'complete',r.complete,
  'externalId',CASE WHEN r.source='cd' THEN r.external_id END,'observedAt',r.observed_at,'receivedAt',r.received_at,
  'credentialId',r.credential_id,'accountId',r.account_id,'evidence',r.evidence,
  'members',(SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',m.build_name,'imageDigest',m.image_digest,'artifactType',m.artifact_type,'artifactDigest',m.artifact_digest,'deployedAt',m.deployed_at,'count',m.instances) ORDER BY m.build_name),'[]')
   FROM deployment_member m WHERE m.report_id=r.id))
- FROM deployment_report r JOIN environment e ON e.id=r.environment_id WHERE r.id=batch.id`, c.ID(), c.Req.URL.Query().Get("environment"))
+ FROM deployment_report r JOIN environment e ON e.id=r.environment_id WHERE r.id=batch.id`, c.ID(), c.Req.URL.Query().Get("environment"), c.Req.URL.Query().Get("report"))
 }
