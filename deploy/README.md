@@ -57,6 +57,19 @@ python3 -B deploy/release.py manifest
 
 保存輸出 JSON、Git 版次、平台、掃描與驗收紀錄。JSON 的 `sha256` 涵蓋兩個標籤與本機映像 ID、三份 Compose、部署及備份分帳腳本、整個 db/migrations 目錄。請保持該目錄乾淨，僅放受版控的遷移檔。核准紀錄另列主機、專案、資料庫、Worker 拓撲與受管設定版次。摘要不含環境設定，也無法證明核准者身分。限制 Docker 管理權，從核對到啟動期間禁止並行發布、重新標記或修改檔案。
 
+### 離線交付 / Offline transport
+
+在隔離建置副本執行以下指令。目標端獨立預置相同版次的工具、部署檔和遷移，透過受管管道取得 index.json 摘要。空白 Docker 主機使用 load，預載後用 check。只接受能保留原始摘要引用的 Docker 儲存後端，無法解析時停止，改由受管映像鏡像庫依原摘要預載再 check。不可用標籤代替。封裝不含核准，SBOM 及裁決另行綁定。
+
+Use a clean checkout, unique VERSION and empty destination. Transfer the directory read-only. Provision the same revision independently on the host and obtain the index digest separately. Use load only on a clean engine. If digest references are lost, provision by digest through a trusted mirror and run check. Content comparison grants no approval.
+
+```bash
+python3 -B deploy/offline.py export "$BUNDLE" --revision "$(git rev-parse HEAD)" --platform linux/arm64
+python3 -B deploy/offline.py load "$BUNDLE" --sha256 "$INDEX_SHA" --platform linux/arm64
+python3 -B deploy/offline.py check "$BUNDLE" --sha256 "$INDEX_SHA" --platform linux/arm64
+python3 -B deploy/release.py compare --manifest "$BUNDLE/manifest.json"
+```
+
 ### 核准後操作
 
 1. 部署端先載入驗收過的兩個映像與 Compose 固定摘要的相依映像。用同版程式執行 `python3 -B deploy/release.py manifest` 比對核准 JSON，於停機前完成預檢。保留上一版映像、核准紀錄、設定、主金鑰與遷移檔。

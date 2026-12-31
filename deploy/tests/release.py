@@ -118,7 +118,28 @@ if [ "$1" = image ]; then echo "$IMAGE_ID"; fi
     copied = command.copy()
     copied[2] = str(root / "deploy/release.py")
     assert json.loads(subprocess.check_output(copied[:3] + ["manifest"], env=build_env)) == record
-    (root / "db/migrations/afterMigrate.sql").write_text("-- changed")
+    saved = root / "saved.json"
+    def compare(data, ok=False, identity=env["IMAGE_ID"]):
+        saved.write_bytes(data)
+        before = calls.read_text()
+        result = subprocess.run(copied[:3] + ["compare", "--manifest", str(saved)],
+                                env={**build_env, "IMAGE_ID": identity}, capture_output=True)
+        assert (result.returncode == 0) == ok
+        assert b"fixture-" not in result.stdout + result.stderr
+        assert all(line.startswith("image inspect ") for line in calls.read_text()[len(before):].splitlines())
+        assert saved.read_bytes() == data
+
+    compare(output, True)
+    compare(output, identity="sha256:" + "b"*64)
+    for bad in (b"fixture-", b"[]", b"{" + b'"images":{},' + output[1:],
+                json.dumps(dict(record, sha256="0"*64)).encode(),
+                json.dumps(dict(record, extra="fixture-")).encode()):
+        compare(bad)
+    migration = root / "db/migrations/afterMigrate.sql"
+    migration.unlink()
+    compare(output)
+    migration.write_text("-- changed")
+    compare(output)
     assert subprocess.run(copied, env=env, capture_output=True).returncode != 0
     assert " up " not in calls.read_text()
     subprocess.run(command, env=env, check=True, capture_output=True)
@@ -130,3 +151,4 @@ if [ "$1" = image ]; then echo "$IMAGE_ID"; fi
     (root / "tls/site.key").unlink()
     check("bundled", invalid={})
     print("Release checks OK")
+subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("offline.py"))], check=True)

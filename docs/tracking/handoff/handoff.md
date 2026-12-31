@@ -1,13 +1,10 @@
 # Pointer 開發交接
 
-## 優先開工｜M16 資安與部署
+## 優先開工｜資安與部署
 
-**下一項為 T33a，尚未實作。** 從根目錄 AGENTS.md 開始，依序讀[規格](../../requirements/security-spec.md)、[機制及兩張流程圖](../../architecture/security-mechanisms.md)、[ADR-0014](../../adr/0014-release-trust.md)、[分工與開工步驟](../devlog/security-implementation-plan.md)、[SR 驗收](../../guides/security-acceptance.md)。目前安排為 M16～M20，從首個未完成任務接續。
+T33 已有唯讀 compare 和封裝工具。續 T34 掃描、合併檢查及預載模式，待合驗。
 
-- 基線 `bd67b63` 已有 check、manifest、apply 與獨立 verify。Python 3.11+，apply 需版本與核准摘要。僅有四拓撲靜態解析、命令替身及合成 HTTPS 驗證，尚無正式驗章、鎖或實機發布證據。
-- 先跑[隔離驗收入口](../../guides/security-acceptance.md#重跑入口)，再以失敗測試驅動 T33a 的唯讀 compare。驗同版成功、映像或檔案變更、缺件、偽造摘要、無效 JSON 與遮罩。禁止啟動容器或改寫資料。完成後接 T33b、T34，按批提交並更新此節。
-- 每批結果追加至[任務紀錄](../devlog/tasks.md)。未具備企業端、授權、獨立主機或正式規模資料時記未驗證。M6 及 Husky 的待辦保留。不得把本機測試當成上線核准。
-- 使用者決定僅本機提交，不建立公開議題、標籤或推送。未授權部署。若後續獲准部署 LabMasa，須先讀主機 /nfs/src/AGENTS.md。
+依[分批計畫](../devlog/security-implementation-plan.md)及[驗收矩陣](../../guides/security-acceptance.md)補驗，見[任務紀錄](../devlog/tasks.md)。僅本機提交，未授權發布、推送、公開議題或標籤。部署 LabMasa 前先讀主機 /nfs/src/AGENTS.md。
 
 ## Husky 整合｜M15
 

@@ -505,3 +505,7 @@ Vue 首輪 57/59，舊斷言仍預期「映像摘要」，且測試副本缺少�
 **完整部署回歸**　`4c86361` 執行 `bash deploy/check.sh M15-hp1231` 回傳 0。四種部署、Go 與 PostgreSQL、OpenAPI、V15 → V31 升級、V2-01～V2-10 均通過。直連、代理與離線包的判定一致。合成還原演練 RPO 21 秒、RTO 14 秒。映像摘要及逐項結果見 `~/workspace/tests/pointer/M15-hp1231/20261231.Mnleq9/evidence/matrix.txt`。部署腳本語法與 release.py 另於 M14 通過。最後的空陣列修正 `6d92a35` 另跑 go vet、含 TEST_TEMPLATE 的完整 go test（21 個套件）和上述 Vue 渲染，未再重跑四種部署。
 
 **限制與收尾**　以上為本機功能驗收，未跑 M6 參考負載或企業實機驗證。未修改 Husky。專用容器、網路、測試映像、快取、備份及憑證已清理。保留 hp1231 下各項去識別證據、畫面與 M12-hp1231 至 M15-hp1231 各批驗收紀錄，依各目錄 KEEP.md 追溯。
+
+## M16 T33｜SR01／R01、11
+
+2026-12-31 17:16–17:19 UTC，d421861 工作副本、Darwin arm64。隔離 release.py 基線通過，compare 正例先失敗，實作後四拓撲解析、HTTPS、唯讀替身與 tests/offline.py 均通過，拒絕偽造、缺件、連結及異動。合成摘要不作候選。暫存自清，測試映像供後批。待同版 Git 封裝及空白引擎驗收。

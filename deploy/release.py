@@ -44,6 +44,9 @@ def check_tls(directory, hostname):
     raise SystemExit("TLS 握手未完成")
 
 
+INPUTS = ("compose.yaml", "postgres.yaml", "split.yaml", "roles.sh", "backup.sh", "release.py", "verify.py")
+
+
 def manifest(version, env):
     images = {}
     for service in ("server", "web"):
@@ -51,13 +54,12 @@ def manifest(version, env):
         result = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag],
                                 capture_output=True, env=env)
         identity = result.stdout.strip()
-        require(result.returncode == 0 and re.fullmatch(rb"sha256:[0-9a-f]{64}", identity), tag)
+        require(result.returncode == 0 and re.fullmatch(rb"sha256:[0-9a-f]{64}", identity), service)
         images[tag] = identity.decode("ascii")
     migrations = DEPLOY.parent / "db/migrations"
-    require(not migrations.is_symlink() and (migrations / "afterMigrate.sql").is_file()
+    require(migrations.resolve() == migrations and (migrations / "afterMigrate.sql").is_file()
             and any(migrations.glob("V*__*.sql")), "db/migrations")
-    paths = [DEPLOY / name for name in ("compose.yaml", "postgres.yaml", "split.yaml",
-                                        "roles.sh", "backup.sh", "release.py", "verify.py")]
+    paths = [DEPLOY / name for name in INPUTS]
     files = {}
     for path in paths + sorted(migrations.iterdir()):
         require(path.is_file() and not path.is_symlink(), "部署檔案與遷移目錄")
@@ -65,6 +67,36 @@ def manifest(version, env):
     record = {"images": images, "files": files}
     digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
     return dict(record, sha256=digest)
+
+
+def unique(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), "JSON 重複鍵")
+    return obj
+
+
+def read_json(path, limit=1024*1024):
+    try:
+        require(path.is_file() and not path.is_symlink(), "JSON 檔案")
+        with path.open("rb") as stream:
+            raw = stream.read(limit + 1)
+        require(len(raw) <= limit, "JSON 大小")
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    except (OSError, ValueError, RecursionError):
+        raise SystemExit("無法讀取 JSON") from None
+
+
+def compare(reference, actual):
+    require(type(reference) is dict and reference.keys() == actual.keys(), "manifest 欄位")
+    content = {key: reference[key] for key in ("images", "files")}
+    digest = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    require(digest == reference["sha256"], "manifest 摘要")
+    for key, items in content.items():
+        require(type(items) is dict and items.keys() == actual[key].keys(), key)
+        for name, value in items.items():
+            label = name if key == "images" or re.fullmatch(
+                r"deploy/[a-z.]+|db/migrations/(afterMigrate|V[0-9]+__[a-z0-9_]+)\.sql", name) else key
+            require(value == actual[key][name], label)
 
 
 def validate(env, bundled):
@@ -125,7 +157,8 @@ def validate(env, bundled):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["check", "manifest", "apply"])
+    parser.add_argument("action", choices=["check", "manifest", "compare", "apply"])
+    parser.add_argument("--manifest", type=Path)
     parser.add_argument("--project")
     parser.add_argument("--database", choices=["external", "bundled"])
     parser.add_argument("--split", action="store_true")
@@ -136,9 +169,14 @@ def main():
     version = env.get("VERSION", "")
     require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", version)
             and version != "latest", "VERSION")
-    if args.action == "manifest":
+    if args.action in ("manifest", "compare"):
         try:
-            print(json.dumps(manifest(version, env), sort_keys=True, indent=2))
+            if args.action == "compare":
+                require(args.manifest, "--manifest")
+                compare(read_json(args.manifest), manifest(version, env))
+                print("內容相符")
+            else:
+                print(json.dumps(manifest(version, env), sort_keys=True, indent=2))
         except OSError:
             raise SystemExit("無法讀取發布檔案或執行 Docker") from None
         return
