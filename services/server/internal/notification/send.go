@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -102,6 +103,7 @@ type parcel struct {
 	tries, number             int
 	mail                      *mailServer
 	text                      text
+	dispatched                atomic.Pointer[time.Time] // HTTP trace callbacks can race with cancellation.
 }
 
 // Next tries one due delivery and reports whether there was one.
@@ -221,7 +223,7 @@ func (s *Sender) finish(ctx context.Context, tx pgx.Tx, p *parcel, receipt strin
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE delivery_attempt SET finished_at=now(),result=$3,error=$4 WHERE delivery_id=$1 AND number=$2", p.id, p.number, result, code); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE delivery_attempt SET finished_at=now(),result=$3,error=$4,dispatched_at=$5 WHERE delivery_id=$1 AND number=$2", p.id, p.number, result, code, p.dispatched.Load()); err != nil {
 		return err
 	}
 	if slices.Contains([]string{"failed", "unknown"}, state) {

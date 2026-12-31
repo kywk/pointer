@@ -173,7 +173,7 @@ func Fault(w http.ResponseWriter, err error) {
 }
 
 // schema is the newest migration that this build relies on.
-const schema = "31"
+const schema = "32"
 
 func Ready(ctx context.Context, db *pgxpool.Pool) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
