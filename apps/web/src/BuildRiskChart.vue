@@ -29,7 +29,7 @@ const share = (n: number) => n / ticks.value.at(-1)! * 100 + '%'
     </template>
     <template #plot>
       <div class="columns">
-        <button v-for="b in builds" :key="b.id" type="button" :class="{ chosen: b === shown }" :aria-label="t('assets.buildtextFigures', { buildText: buildText(b), figures: figures(b) })" @pointerenter="chosen = b.id" @focus="chosen = b.id" @click="chosen = b.id">
+        <button v-for="b in builds" :key="b.id" type="button" :class="{ chosen: b === shown }" :aria-pressed="b === shown" :aria-label="t('assets.buildtextFigures', { buildText: buildText(b), figures: figures(b) })" @pointermove="chosen = b.id" @focus="chosen = b.id" @click="chosen = b.id">
           <span class="stack" :style="{ height: share(total(b)) }"><template v-for="l in levels" :key="l.key"><i v-if="b[l.key]" :class="l.key" :style="{ flexGrow: b[l.key] }" /></template></span>
         </button>
       </div>

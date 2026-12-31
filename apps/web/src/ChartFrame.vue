@@ -4,6 +4,16 @@ import { t } from './i18n'
 // holds every value. Hover, focus and touch choose a column.
 const { title, ticks } = defineProps<{ title: string; ticks: number[] }>()
 defineSlots<{ legend?(): unknown; reading(): unknown; plot(): unknown; labels(): unknown; table(): unknown }>()
+
+function move(event: KeyboardEvent) {
+  if (!(event.target instanceof HTMLButtonElement) || event.altKey || event.ctrlKey || event.metaKey) return
+  const buttons = Array.from((event.currentTarget as HTMLElement).querySelectorAll('button'))
+  const index = buttons.indexOf(event.target)
+  const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1 }[event.key]
+  if (next === undefined) return
+  event.preventDefault()
+  buttons[(next + buttons.length) % buttons.length]?.focus()
+}
 </script>
 
 <template>
@@ -13,7 +23,7 @@ defineSlots<{ legend?(): unknown; reading(): unknown; plot(): unknown; labels():
     <div class="reading"><slot name="reading" /></div>
     <div class="chart">
       <div class="axis" aria-hidden="true"><span v-for="t in ticks" :key="t" :style="{ bottom: t / ticks.at(-1)! * 100 + '%' }">{{ t }}</span></div>
-      <div class="plot">
+      <div class="plot" @keydown="move">
         <i v-for="t in ticks" :key="t" class="line" :class="{ base: !t }" :style="{ bottom: t / ticks.at(-1)! * 100 + '%' }" />
         <slot name="plot" />
       </div>
@@ -33,7 +43,7 @@ figcaption { font-weight: 600; }
 .axis span { position: absolute; right: 0; transform: translateY(50%); color: light-dark(#526780, var(--ds-dark-muted)); font-size: 12px; font-variant-numeric: tabular-nums; }
 .line { position: absolute; inset-inline: 0; height: 1px; background: light-dark(#e4e9ef, var(--ds-dark-line)); }
 .line.base { background: light-dark(#b3c0cf, var(--ds-dark-field)); }
-.labels { grid-column: 2; display: flex; color: light-dark(#526780, var(--ds-dark-muted)); font-size: 12px; }
+.labels { container-type: inline-size; grid-column: 2; display: flex; color: light-dark(#526780, var(--ds-dark-muted)); font-size: 12px; }
 details { margin-top: .6rem; }
 summary { cursor: pointer; color: var(--accent); font-size: 13px; }
 </style>

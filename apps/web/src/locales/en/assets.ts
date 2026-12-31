@@ -325,6 +325,7 @@ export const assets: Record<keyof typeof source, string> = {
   'assets.serviceSections': 'Service sections',
   'assets.overview': 'Overview',
   'assets.breadcrumb': 'Breadcrumb',
+  'assets.noWeeklyData': 'Weekly alert data is unavailable. The open count is unknown.',
   'assets.riskTrend': 'Risk trend',
   'assets.noSbomHasBeenMatched': 'No SBOM has been matched yet. The risk has not been assessed, so there is no trend to show.',
   'assets.allBuildsAreAssessedWith': 'All builds are assessed with current intel, so newly published vulnerabilities also appear in older builds. Shows up to the latest 12 builds.',

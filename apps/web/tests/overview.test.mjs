@@ -64,13 +64,13 @@ test('codeUsage helpers expose labels, tones, failure reasons, and filter option
   assert.match(failureReasonText('missing_coordinates'), /缺少原始碼座標/)
   assert.match(failureReasonText('agent_timeout'), /逾時/)
 
-  assert.equal(codeUsageIndividualOptions.length, 6)
-  assert.equal(codeUsageFunnelGroupOptions.length, 2)
+  const individual = ['used', 'possibly_used', 'not_used', 'undetermined', 'pending', 'unanalyzed']
+  assert.deepEqual(codeUsageIndividualOptions.map(o => o.value), individual)
   assert.deepEqual(
     codeUsageFunnelGroupOptions.map(o => o.value),
     ['used,possibly_used', 'not_used,undetermined,pending,unanalyzed'],
   )
-  assert.equal(codeUsageFilterOptions.length, 8)
+  assert.deepEqual(codeUsageFilterOptions.map(o => o.value), [...individual, ...codeUsageFunnelGroupOptions.map(o => o.value)])
 })
 
 test('CodeUsageBadge renders verdicts, confidence, and review suffix cleanly', async () => {
@@ -295,4 +295,18 @@ test('alert activity text and navigation include Stage-2 code analysis admin pag
   const integrationHtml = await renderWithRouter(IntegrationPage)
   assert.match(integrationHtml, /整合憑證/)
   assert.match(integrationHtml, /新增憑證/)
+})
+
+test('weekly trend selects the latest period and exposes every count in text and a table', async () => {
+  const chart = (await load('AlertTrendChart.vue')).default
+  const weeks = [
+    { from: '2026-01-01T00:00', to: '2026-01-07T00:00', unfinished: 4, opened: 3, closed: 1 },
+    { from: '2026-01-08T00:00', to: '2026-01-14T00:00', unfinished: 0, opened: 0, closed: 4 },
+  ]
+  const html = await renderToString(createSSRApp(chart, { weeks }))
+  assert.equal(html.match(/aria-pressed="true"/g)?.length, 1)
+  assert.match(html, /<strong[^>]*>未結 0<\/strong>/)
+  assert.match(html, /aria-label="[^"]*未結 4，新增 3，結案 1"/)
+  assert.match(html, /<tbody[^>]*>.*1\/7.*1\/14.*<\/tbody>/)
+  assert.doesNotMatch(html, /NaN|Infinity/)
 })

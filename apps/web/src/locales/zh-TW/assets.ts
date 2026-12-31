@@ -323,6 +323,7 @@ export const assets = {
   'assets.serviceSections': '服務內容',
   'assets.overview': '概況',
   'assets.breadcrumb': '所在位置',
+  'assets.noWeeklyData': '缺少每週告警資料，無法判定未結數量。',
   'assets.riskTrend': '風險趨勢',
   'assets.noSbomHasBeenMatched': '尚無完成比對的清冊，風險尚未評估，無法顯示趨勢。',
   'assets.allBuildsAreAssessedWith': '所有建置都以目前的情資判定，因此新公布的漏洞也會出現在舊建置。最多顯示最近 12 個建置。',

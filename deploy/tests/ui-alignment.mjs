@@ -206,6 +206,7 @@ async function exercise(browser, width, height) {
   let roles = ['system_admin']
   let acknowledged = false
   let failSearch = true
+  let failTrend = false
   let currentCodeUsage = structuredClone(baseCodeUsage)
   let codeAnalysisSettings = {
     version: 1,
@@ -367,7 +368,19 @@ async function exercise(browser, width, height) {
       case 'services/1/ingest-tokens':
         return reply(list())
       case 'services/1/trend':
-        return reply({ builds: [], weeks: [] })
+        if (failTrend) {
+          failTrend = false
+          return reply({ message: '暫時無法取得趨勢。' }, 503)
+        }
+        return reply({
+          builds: [{ id: 1, sbomId: 1, name: 'demo', version: '1.0', importedAt: at, historical: false,
+            running: [], critical: 1, high: 0, medium: 0, low: 0, unscored: 0, suspected: 0, kev: 0 }],
+          weeks: Array.from({ length: 8 }, (_, i) => ({
+            from: new Date(Date.UTC(2026, 9, 12 + i * 7)).toISOString(),
+            to: new Date(Date.UTC(2026, 9, 19 + i * 7)).toISOString(),
+            opened: 1, closed: 0, unfinished: i + 1,
+          })),
+        })
       case 'services/1/vex': {
         const format = url.searchParams.get('format') ?? 'openvex'
         exportedFormats.push(`${key}:${format}`)
@@ -1021,10 +1034,39 @@ async function exercise(browser, width, height) {
   await check('remediations')
 
   // ServiceDetailPage VEX export and overflow check across all 8 viewports.
+  failTrend = true
   await page.goto(origin + '/services/1')
   await page.getByRole('heading', { name: '範例訂單服務', level: 1 }).waitFor()
   await page.getByRole('heading', { name: '風險趨勢', level: 2 }).waitFor()
   assert.equal(await link('概況').getAttribute('aria-current'), 'page')
+  const failure = page.getByRole('alert').filter({ hasText: '暫時無法取得趨勢。' })
+  await failure.getByRole('button', { name: '重試查詢' }).click()
+  const weekly = page.locator('figure').filter({ hasText: '期末未結' })
+  const periods = weekly.getByRole('button')
+  await periods.last().waitFor()
+  assert.equal(await periods.count(), 8)
+  assert.equal(await periods.last().getAttribute('aria-pressed'), 'true')
+  await periods.nth(3).hover()
+  assert.equal(await periods.nth(3).getAttribute('aria-pressed'), 'true')
+  await periods.first().focus()
+  await periods.first().press('ArrowRight')
+  assert.equal(await periods.nth(1).getAttribute('aria-pressed'), 'true')
+  assert.match(await weekly.locator('strong').innerText(), /未結 2/)
+  await periods.nth(1).press('End')
+  assert.equal(await periods.last().getAttribute('aria-pressed'), 'true')
+  await check('service-trend')
+  const dates = await weekly.locator('.labels .label > span').evaluateAll(labels => labels
+    .filter(label => getComputedStyle(label).visibility === 'visible')
+    .map(label => {
+      const { left, right, height } = label.getBoundingClientRect()
+      return { left, right, lines: height / parseFloat(getComputedStyle(label).lineHeight) }
+    }))
+  assert.ok(dates.length >= 4)
+  for (const [i, date] of dates.entries()) {
+    assert.ok(date.lines < 1.1 && date.right <= width, 'weekly date stays on one line')
+    if (i) assert.ok(date.left > dates[i - 1].right, 'weekly dates do not overlap')
+  }
+  await page.evaluate(() => window.scrollTo(0, 0))
   await check('service-detail')
   await exports.click()
   await button('匯出 OpenVEX JSON').waitFor()
