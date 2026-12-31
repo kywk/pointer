@@ -1,0 +1,12 @@
+# 主機發布入口 / Managed release
+
+僅供隔離試行。管理者從可信來源獨立安裝本版工具與部署檔至唯讀目錄，核對完整 Git 版次及執行檔摘要。於 trust 目錄執行 `go build -trimpath -o release-trust .`。將驗證器放入 /etc/pointer-release，該目錄、Python 搜尋路徑與執行環境不得由候選控制。限制 Docker socket 及入口權限。使用無外部套件的受管 Python，清除 PYTHON*、代理及 Docker 環境覆寫。主機僅用 /var/run/docker.sock。禁止從 bundle 匯入程式或接受候選提供的公鑰。
+
+Provision trusted binaries, Python modules and matching deployment files independently. Restrict local Docker access. Keep signing keys off-host. Run only from a trusted installation in a clean environment. Examples of exact wire fields and test signatures are in main_test.go. All files below live in /etc/pointer-release unless otherwise specified.
+
+1. 由獨立管道配送 trust.json，format 1、version 遞增、start/expires 為 UTC Z、keys 含 id、purpose、public（32 bytes hex）、fingerprint（公鑰 SHA256）、revoked（未撤銷填空字串）。先加入新鑰、提高 minimum，再切換簽署，最後以新版本填入舊鑰撤銷時間。撤銷後盤點既有發布，禁止降低版本或重設狀態。
+2. host.json 由主機管理員提供，欄位見 main_test.go。clock 為受信校時端最近一次 UTC 校準，五分鐘內有效。topology 為 bundled-all、bundled-split、external-all、external-split。database 為受管庫識別，config 為 public.json 原始摘要，內容只放字串型非機密環境設定，禁止含密碼的 URL。secrets 為密鑰版本代號，受管啟動器只注入該版密鑰。核對主機 ID、環境、資料庫、Docker context、預載映像與掛載。
+3. 將驗過的封裝唯讀放在 bundle，另置 evidence.json。簽署端將 host 目標欄位（去掉 clock、minimum）連同 id、candidate（index.json 摘要）、evidence（證據檔摘要）、signer、start、expires、previous、compatibility 寫入 approval.json。核准用 sit 或 production，兩者須與 environment 一致，後兩欄空字串。rollback 另填原操作 UUID 與 unchanged-compatible。對 ASCII Pointer/release/v1、單一 NUL 及原始 JSON 串接後做 Ed25519 分離簽章，approval.sig 為原始 64 bytes。簽署與覆核另管。
+4. 首次建立權限 0700 的 /var/lib/pointer-release，state.json 初始為 `{"minimum":1,"pending":null,"done":{},"events":[]}`，依信任基線提高 minimum。先單獨執行 `./release-trust approval.json approval.sig trust.json host.json`。依部署手冊先查庫、憑證、權限及容量，停流停寫做最後備份，確認排程已停。由值班主管建立 maintenance.json，範本為 `{"approval":"<approval SHA256>","closed":true,"capacity":true,"mounts":true,"database":"stopped-backed-up"}`，首次空庫填 empty。為 HTTPS 私有信任鏈放置 site-ca.pem。
+5. 從受管安裝執行 `python3 -B deploy/managed.py apply`。若成功，記下操作 ID。實查網頁版號、最新 schema、管理者登入、Worker 進度、來源、備份和通知，填 business.json 如 `{"operation":"<ID>","web":"<VERSION>","schema":31,"login":true,"worker":true,"sources":true,"backup":true,"delivery":true}`。人工決定後執行 confirm 重驗並記錄，僅成功才人工開流，另記實際切流時間。工具不控制負載平衡器。
+6. 失敗保持停流，以 status 查未決操作。比對實際容器、遷移歷史、寫入者、備份與最後意圖。逾時結果未知。禁止直接重試或刪除 state.json。由主管封存紀錄，停用入口並獨占同一 lock，留存處置結論後原子更新 pending，封鎖已耗用核准 ID。無法確認相容時還原至空庫。將遮罩事件送受限稽核庫，接近 64 MiB 前由主管安排受控歸檔，保留核准歷史和信任下限。

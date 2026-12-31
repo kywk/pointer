@@ -16,3 +16,8 @@ jobs:
           sh -n deploy/backup.sh
           sh -n deploy/roles.sh
           python3 -B deploy/tests/release.py
+      - run: |
+          export TMPDIR="$HOME/workspace/tests/pointer/pr" GOCACHE="$HOME/workspace/tests/pointer/pr/cache"
+          cd deploy/trust
+          go vet ./...
+          go test -count=1 ./...

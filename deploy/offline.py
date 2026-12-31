@@ -107,8 +107,8 @@ def main():
     parser.add_argument("--sha256")
     a = parser.parse_args()
     version = os.getenv("VERSION", "")
-    require(not os.getenv("DOCKER_HOST") and docker("context", "inspect", "--format",
-            "{{.Endpoints.docker.Host}}").startswith("unix://"), "本機 Docker")
+    endpoint = os.getenv("DOCKER_HOST") or docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+    require(not os.getenv("DOCKER_CONTEXT") and endpoint.startswith("unix:///"), "本機 Docker")
     if a.action == "export":
         return export(a.folder, version, a.platform, a.revision)
     index = verify(a.folder, a.sha256, version, a.platform)
