@@ -44,7 +44,9 @@ env = os.environ | dict(
     PGHOST='db', PGPORT='5432', PGUSER='pointer', PGDATABASE='pointer', APP_PGUSER='pointer-app', APP_PGPASSWORD=v['app'], BACKUP_PGUSER='pointer-backup', BACKUP_PGPASSWORD=v['copy'], PGSSLMODE='disable', BIND_ADDRESS='127.0.0.1',
     PGDATA_DIR=str(folders['data']), BACKUP_DIR=str(folders['backups']), FEEDS_DIR=str(folders['feeds']), INBOX_DIR=str(folders['inbox']), SESSION_TTL='24h',
     TEST_SUBNET=v['subnet'], SLACK_API_URL='https://slack/api', SOURCE_INTERNAL_HOSTS='feeds,ai', SOURCE_PROXY='')
-sql = [*args, 'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'pointer', '-d', 'pointer', '-qAt']
+# Isolated station only. ALTER SYSTEM and activity sampling use peer over the DB socket.
+sql = [*args, 'exec', '-T', '-u', 'postgres', 'db', 'psql', '-U', 'postgres',
+       '-h', '/var/run/postgresql', '-v', 'ON_ERROR_STOP=1', '-d', 'pointer', '-qAt']
 
 
 def run(*command, **options):
