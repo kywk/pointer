@@ -1,17 +1,19 @@
+import type { Artifact } from './inventory'
 import { labelMap, t } from './i18n'
 export type Environment = {
   id: number; name: string; production: boolean; state: 'partial' | 'confirmed' | 'unconfirmed'
   completeAt: string | null; updatedAt: string; conflicts: { code: string; builds: string[] }[]; versions: DeployedVersion[]
 }
-export type DeployedVersion = {
-  buildId: string; imageDigest: string | null; count: number | null; status: 'running' | 'removal_reported'; observedAt: string
+export type DeploymentMember = Artifact & { buildId: string; count: number | null; deployedAt: string | null }
+export type DeployedVersion = DeploymentMember & {
+  commitSha: string | null; status: 'running' | 'removal_reported'; observedAt: string
   reportId: number; version: string | null; historical: boolean; gap: string | null; sbomId: number | null
   risks: { immediate: number; daily: number; watch: number; suspected: number } | null
 }
 export type Report = {
   id: number; environment: string; source: 'cd' | 'manual'; kind: 'event' | 'snapshot'; action: string | null; complete: boolean
   externalId: string | null; observedAt: string; receivedAt: string; credentialId: number | null; accountId: number | null
-  evidence: string | null; members: { buildId: string; imageDigest: string | null; count: number | null }[]
+  evidence: string | null; members: DeploymentMember[]
 }
 
 const conflicts: Record<string, string> = labelMap({

@@ -1390,8 +1390,8 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
         conflicts: [],
         versions: [
           {
-            buildId: 'build-482',
-            imageDigest: 'sha256:demo482',
+            buildId: 'build-482', deployedAt: hoursAgo(2), commitSha: '9f4c2a1d8e3b7a05',
+            imageDigest: null, artifactType: 'jar', artifactDigest: 'sha256:' + 'a'.repeat(64),
             count: 3,
             status: 'running',
             observedAt: hoursAgo(1),
@@ -1430,7 +1430,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
           id: 1,
           name: 'build-482',
           version: 'v2.8.0',
-          imageDigest: 'sha256:demo482',
+          imageDigest: null, artifactType: 'jar', artifactDigest: 'sha256:' + 'a'.repeat(64),
           historical: false,
           rowVersion: 1,
           retiredAt: null,
@@ -1533,7 +1533,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
         id: 1,
         name: 'build-482',
         version: 'v2.8.0',
-        imageDigest: 'sha256:demo482',
+        imageDigest: null, artifactType: 'jar', artifactDigest: 'sha256:' + 'a'.repeat(64),
         historical: false,
         rowVersion: 1,
         retiredAt: null,

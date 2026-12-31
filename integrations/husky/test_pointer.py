@@ -83,6 +83,36 @@ class Integration(unittest.TestCase):
             os.environ["POINTER_GENERATED_SHA256"] = result["sbomSha256"]
             self.assertEqual(cli.attachments(self.cfg, self.out)[0], original)
 
+    @patch("pointer.HTTPSConnection")
+    @patch("pointer.time.sleep")
+    @patch.dict(os.environ, {"ORDERS_CD": "cd-test"})
+    def test_report(self, sleep, connect):
+        self.cfg.update(environment="prod", cdTokenEnv="ORDERS_CD")
+        build = self.cfg["build"]
+        build.update(artifactType="jar", artifactDigest=build.pop("imageDigest"))
+        self.assertEqual(self.run_cli("prepare")["status"], "ready")
+        member = {k: build[k] for k in ("buildId", "artifactType", "artifactDigest")}
+        member["deployedAt"] = "2026-12-01T00:00:00Z"
+        common = dict(environment="prod", observedAt="2026-12-01T00:01:00Z")
+        path = self.out / "deployment.json"
+        path.write_bytes(cli.encode(dict(common, **member, eventId="e", action="failed")))
+        self.assertEqual(self.run_cli("event")["reason"], "invalid_report")
+        connect.assert_not_called()
+        conn = connect.return_value
+        reply = conn.getresponse.return_value
+        reply.status, reply.length = 200, 0
+        reply.read.side_effect = [b"", b'{"id":4,"state":"partial"}', b'{"id":5,"state":"confirmed"}']
+        for cmd, doc, expected in [
+            ("event", dict(common, **member, eventId="e", action="rollback"), 4),
+            ("snapshot", dict(common, snapshotId="s", complete=True, members=[dict(member, count=2)]), 5),
+        ]:
+            path.write_bytes(cli.encode(doc))
+            self.assertEqual(self.run_cli(cmd)["reportId"], expected)
+            conn.request.assert_called_with("POST", "/api/v1/services/1/deployments/" + cmd + "s",
+                                            path.read_bytes(), {"Authorization": "Bearer cd-test",
+                                                                "Content-Type": "application/json"})
+        self.assertEqual(conn.request.call_args_list[0], conn.request.call_args_list[1])
+
     def test_delivery(self):
         self.assertEqual(self.run_cli("prepare")["status"], "ready")
         server = HTTPServer(("127.0.0.1", 0), Receiver)

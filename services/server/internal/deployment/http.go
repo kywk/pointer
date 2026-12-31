@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"pointer/server/internal/alerts"
+	"pointer/server/internal/artifact"
 	"pointer/server/internal/identity"
 	"pointer/server/internal/reachability"
 )
@@ -50,8 +50,6 @@ type entry struct {
 	evidence                    *string
 }
 
-var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
 // maxMembers bounds one listing. More versions than this never run side by side.
 const maxMembers = 1000
 
@@ -59,8 +57,9 @@ var actions = []string{"deploy", "rollback", "remove"}
 
 func (s *server) event(c *identity.Call) (any, error) {
 	var in struct {
-		EventID, Environment, Action, BuildID, ImageDigest string
-		ObservedAt                                         time.Time
+		EventID, Environment, Action, BuildID, ImageDigest, ArtifactType, ArtifactDigest string
+		DeployedAt                                                                       *time.Time
+		ObservedAt                                                                       time.Time
 	}
 	if err := c.Read(&in); err != nil {
 		return nil, err
@@ -75,7 +74,8 @@ func (s *server) event(c *identity.Call) (any, error) {
 	if !slices.Contains(actions, in.Action) || !identity.ValidName(in.EventID) {
 		return nil, identity.Invalid
 	}
-	return s.store(c, entry{report: report{Source: "cd", Action: in.Action, Observed: in.ObservedAt, Members: []member{{Build: in.BuildID, Image: in.ImageDigest}}},
+	m := member{Build: in.BuildID, Image: in.ImageDigest, ArtifactType: in.ArtifactType, ArtifactDigest: in.ArtifactDigest, DeployedAt: in.DeployedAt}
+	return s.store(c, entry{report: report{Source: "cd", Action: in.Action, Observed: in.ObservedAt, Members: []member{m}},
 		environment: in.Environment, kind: "event", external: in.EventID, credential: &credential})
 }
 
@@ -145,8 +145,21 @@ func (e *entry) validate() error {
 		return identity.Problem{Status: 422, Code: "observed_in_future", Message: "觀測時間晚於目前時間，請檢查主機校時。"}
 	}
 	seen := map[string]bool{}
-	for _, m := range e.Members {
-		if !identity.ValidName(m.Build) || m.Image == "" && e.Source == "cd" || m.Image != "" && !imageDigest.MatchString(m.Image) ||
+	for i := range e.Members {
+		m := &e.Members[i]
+		kind, digest, ok := artifact.Normalize(m.Image, m.ArtifactType, m.ArtifactDigest)
+		if kind == "image" {
+			// Keep the V28 member shape for the stored replay digest.
+			m.Image, m.ArtifactType, m.ArtifactDigest = digest, "", ""
+		}
+		if m.DeployedAt != nil {
+			if m.DeployedAt.IsZero() || m.DeployedAt.After(e.Observed) {
+				return identity.Invalid
+			}
+			at := m.DeployedAt.UTC().Truncate(time.Microsecond)
+			m.DeployedAt = &at
+		}
+		if !ok || !identity.ValidName(m.Build) || digest == "" && e.Source == "cd" ||
 			e.kind == "snapshot" && (m.Instances == nil || *m.Instances < 0 || *m.Instances > 1_000_000) {
 			return identity.Invalid
 		}
@@ -195,10 +208,10 @@ func (s *server) store(c *identity.Call, e entry) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err = c.Tx.CopyFrom(c, pgx.Identifier{"deployment_member"}, []string{"report_id", "build_name", "image_digest", "instances"},
+	if _, err = c.Tx.CopyFrom(c, pgx.Identifier{"deployment_member"}, []string{"report_id", "build_name", "image_digest", "artifact_type", "artifact_digest", "deployed_at", "instances"},
 		pgx.CopyFromSlice(len(e.Members), func(i int) ([]any, error) {
 			m := e.Members[i]
-			return []any{id, m.Build, optional(m.Image), m.Instances}, nil
+			return []any{id, m.Build, optional(m.Image), optional(m.ArtifactType), optional(m.ArtifactDigest), m.DeployedAt, m.Instances}, nil
 		})); err != nil {
 		return nil, err
 	}
@@ -272,7 +285,7 @@ func evidence(c *identity.Call, environment int64, added report) (reports []repo
   UNION SELECT latest_at FROM deployment_fact WHERE environment_id=$1 AND build_name=ANY($2) AND latest_at>=coalesce($5,'-infinity'::timestamptz)
   UNION SELECT min(first_at) FROM deployment_fact WHERE environment_id=$1 AND build_name=ANY($2) AND $5::timestamptz IS NULL GROUP BY build_name)
  SELECT r.id,r.source,coalesce(r.action,''),r.complete,r.observed_at,
-  (SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',m.build_name,'imageDigest',coalesce(m.image_digest,''),'count',m.instances) ORDER BY m.build_name),'[]')
+  (SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',m.build_name,'imageDigest',coalesce(m.image_digest,''),'artifactType',m.artifact_type,'artifactDigest',m.artifact_digest,'deployedAt',m.deployed_at,'count',m.instances) ORDER BY m.build_name),'[]')
    FROM deployment_member m WHERE m.report_id=r.id AND m.build_name=ANY($2))
  FROM moment JOIN deployment_report r ON r.environment_id=$1 AND r.observed_at=moment.at`, environment, builds, base, listed, from)
 	if err != nil {
@@ -310,13 +323,13 @@ func refresh(c *identity.Call, environment int64, production bool, added report)
 	}
 	var active []string
 	if _, err = c.Tx.CopyFrom(c, pgx.Identifier{"deployed_version"},
-		[]string{"environment_id", "build_name", "image_digest", "instances", "status", "observed_at", "report_id"},
+		[]string{"environment_id", "build_name", "image_digest", "artifact_type", "artifact_digest", "deployed_at", "instances", "status", "observed_at", "report_id"},
 		pgx.CopyFromSlice(len(v.Versions), func(i int) ([]any, error) {
 			x := v.Versions[i]
 			if x.Status == running {
 				active = append(active, x.Build)
 			}
-			return []any{environment, x.Build, optional(x.Image), x.Instances, x.Status, x.Observed, x.Report}, nil
+			return []any{environment, x.Build, optional(x.Image), optional(x.ArtifactType), optional(x.ArtifactDigest), x.DeployedAt, x.Instances, x.Status, x.Observed, x.Report}, nil
 		})); err != nil {
 		return err
 	}
@@ -361,10 +374,10 @@ func environments(c *identity.Call) (any, error) {
 	var data json.RawMessage
 	err := c.Row(`SELECT jsonb_build_object('items',coalesce(jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'production',e.production,'state',e.state,
   'completeAt',e.complete_at,'updatedAt',e.updated_at,'conflicts',e.conflicts,'versions',v.items) ORDER BY e.production DESC,e.name),'[]'))
- FROM environment e CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',d.build_name,'imageDigest',d.image_digest,'count',d.instances,
-   'status',d.status,'observedAt',d.observed_at,'reportId',d.report_id,'version',b.version,'historical',coalesce(b.historical,false),
-   'gap',CASE WHEN b.revision_id IS NULL THEN 'no_inventory' WHEN b.image_digest<>d.image_digest THEN 'digest_mismatch'
-     WHEN b.image_digest IS NULL OR d.image_digest IS NULL THEN 'digest_unverified' END,
+ FROM environment e CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',d.build_name,'imageDigest',d.image_digest,'artifactType',d.artifact_type,'artifactDigest',d.artifact_digest,'deployedAt',d.deployed_at,'count',d.instances,
+   'status',d.status,'observedAt',d.observed_at,'reportId',d.report_id,'commitSha',b.commit_sha,'version',b.version,'historical',coalesce(b.historical,false),
+   'gap',CASE WHEN b.revision_id IS NULL THEN 'no_inventory' WHEN (b.artifact_type,b.artifact_digest)<>(d.artifact_type,d.artifact_digest) THEN 'digest_mismatch'
+     WHEN b.artifact_digest IS NULL OR d.artifact_digest IS NULL THEN 'digest_unverified' END,
    'sbomId',b.revision_id,'risks',CASE WHEN b.revision_id IS NOT NULL THEN (SELECT jsonb_build_object('immediate',count(*) FILTER (WHERE a.urgency='immediate'),
      'daily',count(*) FILTER (WHERE a.urgency='daily'),'watch',count(*) FILTER (WHERE a.urgency='watch'),'suspected',count(*) FILTER (WHERE a.verdict='suspected'))
      FROM assessment a WHERE a.revision_id=b.revision_id AND a.superseded_at IS NULL) END) ORDER BY d.build_name),'[]') AS items
@@ -382,7 +395,7 @@ func reports(c *identity.Call) (any, error) {
 		`SELECT jsonb_build_object('id',r.id,'environment',e.name,'source',r.source,'kind',r.kind,'action',r.action,'complete',r.complete,
  'externalId',CASE WHEN r.source='cd' THEN r.external_id END,'observedAt',r.observed_at,'receivedAt',r.received_at,
  'credentialId',r.credential_id,'accountId',r.account_id,'evidence',r.evidence,
- 'members',(SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',m.build_name,'imageDigest',m.image_digest,'count',m.instances) ORDER BY m.build_name),'[]')
+ 'members',(SELECT coalesce(jsonb_agg(jsonb_build_object('buildId',m.build_name,'imageDigest',m.image_digest,'artifactType',m.artifact_type,'artifactDigest',m.artifact_digest,'deployedAt',m.deployed_at,'count',m.instances) ORDER BY m.build_name),'[]')
   FROM deployment_member m WHERE m.report_id=r.id))
  FROM deployment_report r JOIN environment e ON e.id=r.environment_id WHERE r.id=batch.id`, c.ID(), c.Req.URL.Query().Get("environment"))
 }

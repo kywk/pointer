@@ -3119,6 +3119,8 @@ components:
         version: {type: string}
         historical: {type: boolean, default: false, description: 標為歷史補登，不等於已停止運行}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        artifactType: {type: string, enum: [image, jar, war, archive, package, binary], description: 與 artifactDigest 成對提供。僅 image 可同時填入相同的 imageDigest}
+        artifactDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
         retirementEvidence: {type: string, maxLength: 1000, description: 僅限歷史補登。匯入時一併登錄停止運行證據，不會發出預警}
         repoUrl: {type: string, maxLength: 500}
         commitSha: {type: string, pattern: '^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$'}
@@ -3133,6 +3135,8 @@ components:
         version: {type: string}
         buildVersion: {type: string}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        artifactType: {type: string, enum: [image, jar, war, archive, package, binary], description: 與 artifactDigest 成對提供。僅 image 可同時填入相同的 imageDigest}
+        artifactDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
         repoUrl: {type: string, maxLength: 500}
         commitSha: {type: string, pattern: '^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$'}
         branch: {type: string, maxLength: 255}
@@ -3150,6 +3154,8 @@ components:
         version: {type: string}
         buildVersion: {type: string}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        artifactType: {type: string, enum: [image, jar, war, archive, package, binary], description: 與 artifactDigest 成對提供。僅 image 可同時填入相同的 imageDigest}
+        artifactDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
         repoUrl: {type: string, maxLength: 500}
         commitSha: {type: string, pattern: '^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$'}
         branch: {type: string, maxLength: 255}
@@ -3236,12 +3242,14 @@ components:
     Build:
       type: object
       additionalProperties: false
-      required: [id, name, version, imageDigest, historical, rowVersion, retiredAt, retiredBy, retirementEvidence, repoUrl, commitSha, branch, sourceProvider, ingestSource]
+      required: [id, name, version, imageDigest, artifactType, artifactDigest, historical, rowVersion, retiredAt, retiredBy, retirementEvidence, repoUrl, commitSha, branch, sourceProvider, ingestSource]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         name: {type: string}
         version: {type: string}
         imageDigest: {type: string, nullable: true}
+        artifactType: {type: string, nullable: true, enum: [image, jar, war, archive, package, binary, null]}
+        artifactDigest: {type: string, nullable: true, pattern: '^sha256:[0-9a-f]{64}$'}
         historical: {type: boolean}
         rowVersion: {type: integer, format: int64, minimum: 1}
         retiredAt: {type: string, format: date-time, nullable: true}
@@ -3465,7 +3473,10 @@ components:
     DeploymentEvent:
       type: object
       additionalProperties: false
-      required: [eventId, environment, observedAt, action, buildId, imageDigest]
+      anyOf:
+        - required: [imageDigest]
+        - required: [artifactType, artifactDigest]
+      required: [eventId, environment, observedAt, action, buildId]
       properties:
         eventId: {type: string, minLength: 1, maxLength: 160}
         environment: {type: string, minLength: 1, maxLength: 160}
@@ -3473,13 +3484,22 @@ components:
         action: {type: string, enum: [deploy, rollback, remove]}
         buildId: {type: string, minLength: 1, maxLength: 160}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        artifactType: {type: string, enum: [image, jar, war, archive, package, binary], description: 與 artifactDigest 成對提供。僅 image 可同時填入相同的 imageDigest}
+        artifactDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        deployedAt: {type: string, format: date-time, description: 實際部署完成時間，不可晚於 observedAt。未知時省略}
     DeploymentMember:
       type: object
       additionalProperties: false
-      required: [buildId, imageDigest, count]
+      anyOf:
+        - required: [imageDigest]
+        - required: [artifactType, artifactDigest]
+      required: [buildId, count]
       properties:
         buildId: {type: string, minLength: 1, maxLength: 160}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        artifactType: {type: string, enum: [image, jar, war, archive, package, binary], description: 與 artifactDigest 成對提供。僅 image 可同時填入相同的 imageDigest}
+        artifactDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        deployedAt: {type: string, format: date-time, description: 實際部署完成時間，不可晚於 observedAt。未知時省略}
         count: {type: integer, minimum: 0, maximum: 1000000, description: 0 表示已停止運行}
     DeploymentSnapshot:
       type: object
@@ -3508,6 +3528,9 @@ components:
       properties:
         buildId: {type: string, minLength: 1, maxLength: 160}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        artifactType: {type: string, enum: [image, jar, war, archive, package, binary], description: 與 artifactDigest 成對提供。僅 image 可同時填入相同的 imageDigest}
+        artifactDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        deployedAt: {type: string, format: date-time, description: 實際部署完成時間，不可晚於 observedAt。未知時省略}
         count: {type: integer, minimum: 0, maximum: 1000000, description: 0 表示已停止運行}
     DeploymentConflict:
       type: object
@@ -3547,10 +3570,14 @@ components:
     DeployedVersion:
       type: object
       additionalProperties: false
-      required: [buildId, imageDigest, count, status, observedAt, reportId, version, historical, gap, sbomId, risks]
+      required: [buildId, imageDigest, artifactType, artifactDigest, deployedAt, commitSha, count, status, observedAt, reportId, version, historical, gap, sbomId, risks]
       properties:
         buildId: {type: string}
         imageDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$', nullable: true}
+        artifactType: {type: string, nullable: true, enum: [image, jar, war, archive, package, binary, null]}
+        artifactDigest: {type: string, nullable: true, pattern: '^sha256:[0-9a-f]{64}$'}
+        deployedAt: {type: string, format: date-time, nullable: true}
+        commitSha: {type: string, nullable: true}
         count: {type: integer, nullable: true, minimum: 0, description: 事件未提供數量時為 null}
         status: {type: string, enum: [running, removal_reported], description: removal_reported 仍待完整快照確認}
         observedAt: {type: string, format: date-time}
@@ -3585,7 +3612,19 @@ components:
         credentialId: {type: integer, format: int64, minimum: 1, nullable: true}
         accountId: {type: integer, format: int64, minimum: 1, nullable: true}
         evidence: {type: string, nullable: true}
-        members: {type: array, items: {type: object, required: [buildId, imageDigest, count], additionalProperties: false, properties: {buildId: {type: string}, imageDigest: {type: string, nullable: true}, count: {type: integer, nullable: true}}}}
+        members:
+          type: array
+          items:
+            type: object
+            required: [buildId, imageDigest, artifactType, artifactDigest, deployedAt, count]
+            additionalProperties: false
+            properties:
+              buildId: {type: string}
+              imageDigest: {type: string, nullable: true}
+              artifactType: {type: string, nullable: true, enum: [image, jar, war, archive, package, binary, null]}
+              artifactDigest: {type: string, nullable: true, pattern: '^sha256:[0-9a-f]{64}$'}
+              deployedAt: {type: string, format: date-time, nullable: true}
+              count: {type: integer, nullable: true}
     Alert:
       type: object
       additionalProperties: false

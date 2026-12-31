@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"pointer/server/internal/artifact"
 )
 
 // report is one piece of deployment evidence.
@@ -19,9 +21,12 @@ type report struct {
 }
 
 type member struct {
-	Build     string `json:"buildId"`
-	Image     string `json:"imageDigest"`
-	Instances *int   `json:"count"`
+	Build          string     `json:"buildId"`
+	Image          string     `json:"imageDigest"`
+	Instances      *int       `json:"count"`
+	ArtifactType   string     `json:"artifactType,omitempty"`
+	ArtifactDigest string     `json:"artifactDigest,omitempty"`
+	DeployedAt     *time.Time `json:"deployedAt,omitempty"`
 }
 
 const (
@@ -158,15 +163,22 @@ func (d *derivation) dispute(code, build string) {
 	d.disputed[code][build] = true
 }
 
-// add records that a build runs. Two images under one build name cannot both
+// add records that a build runs. Two artifacts under one build name cannot both
 // be right. A count stays known until a listing states a new one.
 func (d *derivation) add(r report, m member, status string) {
 	old, listed := d.versions[m.Build]
 	if listed {
-		if old.Image != "" && m.Image != "" && old.Image != m.Image {
+		oldKind, oldDigest, _ := artifact.Normalize(old.Image, old.ArtifactType, old.ArtifactDigest)
+		kind, digest, _ := artifact.Normalize(m.Image, m.ArtifactType, m.ArtifactDigest)
+		if oldDigest != "" && digest != "" && (oldKind != kind || oldDigest != digest) {
 			d.dispute("image_mismatch", m.Build)
 		}
-		m.Image = cmp.Or(m.Image, old.Image)
+		if old.Observed.Equal(r.Observed) && old.DeployedAt != nil && m.DeployedAt != nil && !old.DeployedAt.Equal(*m.DeployedAt) {
+			d.dispute("same_time", m.Build)
+		}
+		if digest == "" {
+			m.Image, m.ArtifactType, m.ArtifactDigest = old.Image, old.ArtifactType, old.ArtifactDigest
+		}
 		if m.Instances == nil {
 			m.Instances = old.Instances
 		}

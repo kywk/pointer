@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { usePaged } from './usePaged'
+import DeploymentArtifact from './DeploymentArtifact.vue'
 import { time } from './labels'
 import { kindText, type Report } from './deployment'
 import { t } from './i18n'
@@ -19,7 +20,11 @@ const memberText = (m: Report['members'][number]) => m.buildId + (m.count === nu
     <p v-if="page && !page.total" class="muted">{{ t('assets.noReportsYet') }}</p>
     <article v-for="r in items" :key="r.id" class="record">
       <strong>{{ r.environment }} · {{ kindText(r) }}</strong>
-      <div>{{ r.members.length ? r.members.map(memberText).join(t('common.separator')) : t('assets.noRunningVersions') }}</div>
+      <div v-if="!r.members.length">{{ t('assets.noRunningVersions') }}</div>
+      <div v-for="m in r.members" :key="m.buildId">
+        {{ memberText(m) }}
+        <DeploymentArtifact :member="m" />
+      </div>
       <p v-if="r.evidence" class="evidence">{{ r.evidence }}</p>
       <div class="row tags">
         <span class="ds-status">{{ r.source === 'cd' ? t('assets.cdReport') : t('assets.manualRecord') }}</span>

@@ -173,6 +173,34 @@ func TestDeploymentRoutes(t *testing.T) {
 	expect(history, "items.5.source", "manual")
 	expect(history, "items.5.evidence", "主控台截圖 42")
 	expect(history, "items.5.externalId", "<nil>")
+
+	// CD can precede CI. Filling in the artifact for identical SBOM bytes
+	// must close the gap without creating another revision.
+	jar := map[string]any{"buildId": "b17", "artifactType": "jar", "artifactDigest": image("e"), "count": 1, "deployedAt": hour(-2)}
+	cd.Do("POST", path+"/snapshots", snapshot("jar", -1, []any{jar}), 200, "Authorization", bearer)
+	readVersion := func() map[string]any {
+		return owner.Do("GET", path, nil, 200)["items"].([]any)[0].(map[string]any)["versions"].([]any)[0].(map[string]any)
+	}
+	v := readVersion()
+	expect(v, "gap", "no_inventory")
+	expect(v, "artifactType", "jar")
+	expect(v, "imageDigest", "<nil>")
+	if v["deployedAt"] == nil || v["deployedAt"] == v["observedAt"] {
+		t.Fatal("lost deployment time")
+	}
+	token := owner.Do("POST", fmt.Sprintf("services/%d/ingest-tokens", service), map[string]any{"name": "ci"}, 200)
+	body := map[string]any{"buildId": "b17", "version": "1.7", "sbom": map[string]any{"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "metadata": map[string]any{"component": map[string]any{"type": "application", "name": "b17", "bom-ref": "app"}}}}
+	ingest := func(status int) map[string]any {
+		return cd.Do("POST", fmt.Sprintf("services/%d/sboms/ingest", service), body, status, "Authorization", "Bearer "+token["token"].(string))
+	}
+	accepted := ingest(202)
+	platform.Drain(t.Context(), db, platform.Lane{"sbom.import": inventory.Import})
+	expect(readVersion(), "gap", "digest_unverified")
+	body["artifactType"], body["artifactDigest"] = "jar", image("e")
+	expect(ingest(202), "sbomId", testapi.Get(accepted, "sbomId"))
+	expect(readVersion(), "gap", "<nil>")
+	body["artifactDigest"] = image("f")
+	expect(ingest(409), "code", "build_mismatch")
 }
 
 // Concurrent reports about one environment take turns, so no version is lost.
