@@ -8,6 +8,12 @@ sql() { psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
 
 backup() {
   file="pointer-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  for suffix in "" .partial .sha256; do
+    if [ -e "$file$suffix" ] || [ -L "$file$suffix" ]; then
+      echo "backup name collision" >&2
+      return 1
+    fi
+  done
   # The copy contains this row, which tells how old the copy is.
   id=$(sql -v file="$file" <<'SQL'
 UPDATE backup_run SET state='failed',finished_at=now() WHERE state='running';
@@ -17,8 +23,7 @@ SQL
   if pg_dump --format=custom --compress=6 --file="$file.partial" && pg_restore --list "$file.partial" > /dev/null &&
     digest=$(sha256sum "$file.partial" | cut -d' ' -f1) && echo "$digest  $file" > "$file.sha256" && sync && mv "$file.partial" "$file"; then
     sql -c "UPDATE backup_run SET state='succeeded',finished_at=now(),size=$(stat -c %s "$file"),digest='$digest' WHERE id=$id"
-    # Old copies go only after a new one is complete.
-    find . -maxdepth 1 -type f -name 'pointer-*.dump*' -mtime "+${BACKUP_KEEP_DAYS:-30}" -exec rm -f {} +
+    # Retention belongs to the independent archive administrator.
     echo "backup $file completed"
   else
     rm -f "$file.partial" "$file.sha256"
@@ -41,7 +46,9 @@ SQL
 restore() {
   file=$(basename "$1")
   test -f "$file" && test -f "$file.sha256" || { echo "$file or its .sha256 is missing" >&2; exit 1; }
-  sha256sum -c "$file.sha256"
+  echo "$file" | grep -Eq '^pointer-[0-9]{8}T[0-9]{6}Z[.]dump$' || exit 1
+  test ! -L "$file" && test ! -L "$file.sha256" || exit 1
+  test "$(sha256sum "$file")" = "$(cat "$file.sha256")" || { echo "checksum mismatch" >&2; exit 1; }
   if [ "$(sql -c "SELECT has_schema_privilege('public','CREATE')")" != t ]; then
     echo "This account cannot create tables. Use the restore service, which connects as the owner" >&2
     exit 1

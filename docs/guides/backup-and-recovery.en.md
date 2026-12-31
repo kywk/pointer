@@ -4,7 +4,7 @@
 
 ## 1. Automated & On-Demand Backups
 
-- **Schedule**: The `backup` container runs at `BACKUP_AT` (default `02:30,14:30` in notification timezone), writing `.dump` + SHA-256 checksum files to `BACKUP_DIR` with `BACKUP_KEEP_DAYS` (default `30`) retention. Missing a backup for > 26 hours triggers a system alert.
+- **Schedule**: The `backup` container runs at `BACKUP_AT` (default `02:30,14:30` in notification timezone), writing `.dump` + SHA-256 checksum files to `BACKUP_DIR` with a separately administered retention policy matching `BACKUP_KEEP_DAYS` (default `30`). The writer no longer expires files. Missing a backup for > 26 hours triggers a system alert.
 - **Pre-upgrade manual backup**:
   ```bash
   pointer_compose exec -T backup /bin/sh /backup.sh now
@@ -55,3 +55,5 @@ pointer_compose up -d
 2. **Reconcile held deliveries**: Open **Administration → Backup & Recovery (`/recovery`)** to approve resend or skip for deliveries whose pre-outage status is unknown (post-outage deliveries auto-resume; closed alerts auto-skip).
 3. **Verify & replay**: Send a test email/Slack notification, confirm intel feeds resume, and replay post-backup SBOMs and deployment snapshots.
 4. **Never copy PGDATA snapshots directly**: Disk-level copies bypass restore detection and risk duplicate outbound notifications.
+
+On the independent storage host use `python3 -B deploy/archive.py "$DUMP" "$VAULT" "$DIGEST"` with absolute paths and a trusted backup record digest. Enforce retention and deny replacement, deletion and retention changes at the storage layer. Test those permissions separately. Quarantine partial transfers. A different operator must test recovery, record UTC recovery points, downtime, WAL, locks and peak storage, then reconcile notifications and revoked sessions. Use separate rollback approval only for proven compatibility without schema changes.

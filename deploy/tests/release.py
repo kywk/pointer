@@ -164,3 +164,4 @@ if [ "$1" = image ]; then echo "$IMAGE_ID"; fi
 subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("offline.py"))], check=True)
 subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("risk.py"))], check=True)
 subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("managed.py"))], check=True)
+subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("monitor.py"))], check=True)

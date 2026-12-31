@@ -1,0 +1,7 @@
+{
+  "scope": "sit/pointer",
+  "origin": "https://pointer.invalid",
+  "version": "replace-me",
+  "primary": "/opt/pager/primary",
+  "fallback": "/opt/pager/independent"
+}

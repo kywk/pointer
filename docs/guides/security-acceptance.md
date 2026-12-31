@@ -43,3 +43,11 @@ python3 -B deploy/tests/release.py
 ## 驗收紀錄格式
 
 每次在[任務紀錄](../tracking/devlog/tasks.md)追加批次、任務、SR／R、版次與平台、候選摘要、環境類別、開始結束時間、預期／實際、結果、遮罩證據參照、阻塞原因、重跑條件及清理結果。未執行填未驗證，不能填零。RPO 自最後可復原資料點算至中斷，RTO 自中斷算至驗收可服務。不得提交受管設定、原始日誌及備份。必要保留資產依個人規範在最小目錄附 Keep.md，其餘立即清理。
+
+### SR11～14 隔離演練
+
+每分鐘在監測機執行 `python3 -B deploy/monitor.py config.json sample.json state.json`。參考 [設定](../../deploy/monitor.example.json)，每個環境和服務獨立持久目錄。primary 和 fallback 是受管絕對路徑，從標準輸入讀事件 JSON，以 id 去重，確認送達才退出 0。連續兩輪缺樣、狀態升級及恢復可用 [測試](../../deploy/tests/monitor.py) 演練。獨立平台另監看每分鐘成功訊號，兩次未到即接手。拒絕把 Docker socket、擁有者帳密或原始請求交給監測端。
+
+- DBA 在既有受限收集器執行 `psql -XqAt -v ON_ERROR_STOP=1 -v version="$VERSION" -f deploy/sample.sql`。僅匯出彙總，加上 scope。外部儲存端另提供 copyHours、readable、locked，主機端提供 freePercent、tlsDays。用同輪採樣，缺值留空或省略。HTTPS 由監測機另測。測試門檻見[機制](../architecture/security-mechanisms.md)。
+- 初版以近一天重大告警至首次 delivery_attempt 的最長時間預警。未派送持續計時。這個時間點尚不能證明管道已實際發出請求。僅站內通知、停用來源及不同 SLA 需評審適用範圍。正式補證先評審最小彙總欄位（適用筆數、實際送出時間、未知筆數），不授予監測者查詢業務表的權限。
+- 主機留存鎖定操作紀錄，受限稽核端以 requestId、主體及目標代號、操作 ID 與 UTC 時間關聯。逐項測未授權查閱、竄改、保存及敏感標記。另依[復原手冊](backup-and-recovery.md)由不同人演練，不以本機副本代表異機保留鎖。
