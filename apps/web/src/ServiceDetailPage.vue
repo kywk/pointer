@@ -14,6 +14,7 @@ import InventoryCoverage from './InventoryCoverage.vue'
 import OrganizationEditor from './OrganizationEditor.vue'
 import RiskSummary from './RiskSummary.vue'
 import ServiceEditor from './ServiceEditor.vue'
+import ServiceEnvironments from './ServiceEnvironments.vue'
 import ServiceIngestTokens from './ServiceIngestTokens.vue'
 import ServiceTabs from './ServiceTabs.vue'
 import ServiceTrail from './ServiceTrail.vue'
@@ -96,7 +97,10 @@ function saved(stays: boolean) {
       <section v-else-if="!error" class="ds-panel"><SkeletonBlock :rows="8" /></section>
       <ServiceTrend v-if="facts || error" :service-id="id" />
     </div>
-    <div v-if="service.canDeploy" v-show="settingTokens"><ServiceIngestTokens :service-id="id" /></div>
+    <div v-if="service.canDeploy" v-show="settingTokens" :key="id">
+      <ServiceEnvironments :service-id="id" :can-manage="service.canManage" @changed="show" />
+      <ServiceIngestTokens :service-id="id" />
+    </div>
   </template>
 </template>
 

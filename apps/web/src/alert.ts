@@ -45,6 +45,7 @@ export const buttons: Record<string, string> = labelMap({
   acknowledge: 'alerts.acknowledge', start: 'alerts.startWork', fix: 'alerts.submitFix', resume: 'alerts.resumeWork', verify: 'alerts.verifyAndClose', exclude: 'alerts.closeAsNotAffected',
 })
 const blockers: Record<string, string> = labelMap({
+  environment_demoted: 'alerts.environmentDemoted',
   still_affected: 'alerts.affectedVersionsRemain', no_snapshot: 'alerts.thereIsNoCompleteSnapshot', deployment_conflict: 'alerts.deploymentEvidenceConflictsAndMust',
   no_inventory: 'alerts.theRunningVersionHasNo', digest_mismatch: 'alerts.theRunningImageDiffersFrom', suspected: 'alerts.theRunningVersionIsStill',
   unlisted_version: 'alerts.theRunningVersionIsOutside',
@@ -55,6 +56,7 @@ export const blockerText = (b: AlertDetail['blockers'][number], kind: string) =>
     : (blockers[b.code] ?? b.code) + (b.builds.length ? t('alerts.join', { list: b.builds.join(t('common.separator')) }) : '')
 
 const actions: Record<string, string> = labelMap({
+  environment_demoted: 'alerts.environmentDemoted',
   opened: 'alerts.confirmedMatchFound', evidence: 'alerts.affectedScopeChanged', affected_again: 'alerts.affectedVersionsFoundAgainMoved', scope_changed: 'alerts.versionsOutsideTheApprovedScope',
   rescored: 'alerts.scoreUpdated', raised: 'alerts.riskRaised', promoted: 'alerts.theBuildReachedProductionAnd', expired: 'alerts.riskAcceptanceExpired', assign: 'alerts.ownerAssigned', released: 'alerts.teamOrCollaborationChangedAnd', note: 'alerts.note',
   code_usage_downgraded: 'alerts.aPersonConfirmedTheCode',

@@ -205,6 +205,10 @@ func overlap(a, b []string) bool {
 
 // revise updates what an open alert covers and how serious it is.
 func (f *facts) revise(a *alert) {
+	// Reports after demotion cannot establish an exit from production.
+	if a.Environment != nil && !f.places[*a.Environment].Production {
+		return
+	}
 	moved := map[string][]string{}
 	var returned []int64
 	for _, id := range slices.Sorted(maps.Keys(a.Versions)) {
@@ -441,6 +445,9 @@ func (f *facts) blockers(a *alert) []Blocker {
 	out := []Blocker{}
 	if a.Environment != nil {
 		p := f.places[*a.Environment]
+		if !p.Production {
+			return []Blocker{{"environment_demoted", []string{}}}
+		}
 		switch p.State {
 		case "partial":
 			out = append(out, Blocker{"no_snapshot", []string{}})

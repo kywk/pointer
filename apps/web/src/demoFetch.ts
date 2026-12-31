@@ -2,6 +2,7 @@ import type { Account, Named, Page } from './session'
 import type { Activity, AlertDetail, AlertItem } from './alert'
 import type { Assessment, AssessmentDetail } from './assessment'
 import type { CodeUsageAssessment, SurfaceStatus } from './codeUsage'
+import type { Classification } from './environment'
 import type { Environment } from './deployment'
 import type { Impact, Project, Service, Software, SoftwareDetail } from './exposure'
 import type { AiSettings, DailyDigest, PublicDigest } from './digest'
@@ -945,6 +946,14 @@ function buildOverview(user: DemoAccount): Overview {
   }
 }
 
+const environments = new Map<number, Classification[]>()
+function settingsFor(id: number) {
+  if (!environments.has(id)) {
+    environments.set(id, [{ id: 1, name: 'prod-tw-1', production: true, source: 'inherited', version: 1 }])
+  }
+  return environments.get(id)!
+}
+
 function handleApiRequest(url: URL, method: string, bodyText?: string): Response {
   const path = url.pathname.replace(/^\/api\/v1\//, '')
   const params = url.searchParams
@@ -1378,6 +1387,20 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse(SERVICES.find(s => s.id === id) ?? SERVICES[0])
   }
 
+  if (/^services\/\d+\/environments$/.test(path)) {
+    const id = Number(path.split('/')[1])
+    const items = settingsFor(id)
+    if (method === 'GET') return jsonResponse(pageOf(items))
+    if (!SERVICES.find(s => s.id === id)?.canManage) return jsonResponse({ code: 'forbidden' }, 403)
+    const input = JSON.parse(bodyText ?? '{}') as Classification
+    const old = items.find(item => item.name.toLowerCase() === input.name.toLowerCase())
+    if ((old?.version ?? 0) !== input.version) return jsonResponse({ code: 'conflict' }, 409)
+    const saved: Classification = { id: old?.id ?? items.length + 1, name: old?.name ?? input.name,
+      production: input.production, source: 'explicit', version: input.version + 1 }
+    items[saved.id - 1] = saved
+    return jsonResponse(saved)
+  }
+
   if (/^services\/\d+\/deployments$/.test(path)) {
     const envs: Environment[] = [
       {
@@ -1405,7 +1428,9 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
         ],
       },
     ]
-    return jsonResponse({ items: envs })
+    const items = settingsFor(Number(path.split('/')[1])).map(({ id, name, production }) =>
+      id === 1 ? { ...envs[0], production } : { id, name, production, state: 'partial', completeAt: null, updatedAt: hoursAgo(0), conflicts: [], versions: [] })
+    return jsonResponse({ items })
   }
 
   if (/^services\/\d+\/sboms$/.test(path)) {

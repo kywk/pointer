@@ -23,19 +23,22 @@ const copied = shallowRef(false)
 const secretPanel = useTemplateRef<HTMLElement>('secretPanel')
 
 const origin = computed(() => (typeof window !== 'undefined' ? window.location.origin : 'https://pointer.example'))
-const curlSnippet = computed(() => {
-  if (!created.value) return ''
-  return [
-    `curl -fsS -X POST "${origin.value}/api/v1/services/${serviceId}/sboms/ingest" \\`,
-    `  -H "Authorization: Bearer ${created.value.token}" \\`,
-    '  -F "file=@sbom.cdx.json" \\',
-    '  -F "buildId=$BUILD_ID" \\',
-    '  -F "version=$APP_VERSION" \\',
-    '  -F "commitSha=$GIT_COMMIT" \\',
-    '  -F "branch=$GIT_BRANCH" \\',
-    '  -F "repoUrl=$GIT_REMOTE"',
-  ].join('\n')
-})
+const examples = computed(() => [
+  [
+    'printf "Authorization: Bearer %s\\n" "$POINTER_CI_TOKEN" | \\',
+    `curl -fsS -H @- "${origin.value}/api/v1/services/${serviceId}/sboms/ingest" \\`,
+    '  -H "Idempotency-Key: $INGEST_KEY" \\',
+    '  -F "file=@sbom.cdx.json" -F "ingestSource=husky" \\',
+    '  -F "buildId=$BUILD_ID" -F "version=$APP_VERSION" \\',
+    '  -F "commitSha=$GIT_COMMIT" -F "branch=$GIT_BRANCH" \\',
+    '  -F "repoUrl=$GIT_REMOTE" -F "sourceProvider=$SOURCE_PROVIDER"',
+  ].join('\n'),
+  [
+    'printf "Authorization: Bearer %s\\n" "$POINTER_CD_CREDENTIAL" | \\',
+    `curl -fsS -H @- "${origin.value}/api/v1/services/${serviceId}/deployments/snapshots" \\`,
+    '  -H "Content-Type: application/json" --data-binary @snapshot.json',
+  ].join('\n'),
+])
 
 async function fetchTokens() {
   tokens.value = await session.list<IngestToken>('services/' + serviceId + '/ingest-tokens')
@@ -115,14 +118,13 @@ async function revoke(item: IngestToken) {
   })
 }
 
-async function copyToken() {
-  if (!created.value) return
+async function copy(text: string, token = false) {
   try {
-    await navigator.clipboard.writeText(created.value.token)
-    copied.value = true
-    notice.value = t('assets.tokenCopied')
+    await navigator.clipboard.writeText(text)
+    if (token) copied.value = true
+    notice.value = token ? t('assets.tokenCopied') : t('assets.copied')
   } catch {
-    error.value = t('assets.theClipboardIsNotAvailable')
+    error.value = token ? t('assets.theClipboardIsNotAvailable') : t('assets.copyExampleFailed')
   }
 }
 </script>
@@ -133,6 +135,18 @@ async function copyToken() {
     <p class="muted">{{ t('assets.letsHuskyOrACi') }}</p>
     <SuccessNotice v-model="notice" />
     <p v-if="error" role="alert">{{ error }}</p>
+
+    <details>
+      <summary>{{ t('assets.examplePushFromHuskyOr') }}</summary>
+      <p>{{ t('assets.apiLocation', { api: origin + '/api/v1', id: serviceId }) }}</p>
+      <p>{{ t('assets.snapshotExample') }}</p>
+      <div class="curl-snippet">
+        <div v-for="example in examples" :key="example">
+          <pre class="mono"><code>{{ example }}</code></pre>
+          <button type="button" class="quiet" @click="copy(example)">{{ t('assets.copyExample') }}</button>
+        </div>
+      </div>
+    </details>
 
     <form class="create-form" @submit.prevent="create">
       <div class="grid">
@@ -150,10 +164,8 @@ async function copyToken() {
       <p class="secret-warning">{{ t('assets.thisTokenIsOnlyShown') }}</p>
       <div class="token-box">
         <code class="mono token-value">{{ created.token }}</code>
-        <button type="button" class="quiet" @click="copyToken">{{ copied ? t('assets.copied') : t('assets.copyToken') }}</button>
+        <button type="button" class="quiet" @click="copy(created.token, true)">{{ copied ? t('assets.copied') : t('assets.copyToken') }}</button>
       </div>
-      <p class="muted">{{ t('assets.examplePushFromHuskyOr') }}</p>
-      <pre class="mono curl-snippet"><code>{{ curlSnippet }}</code></pre>
     </div>
 
     <p v-if="loaded && !tokens.length" class="muted">{{ t('assets.noCiCdPushTokens') }}</p>
@@ -218,7 +230,7 @@ async function copyToken() {
   overflow-x: auto;
   overflow-wrap: anywhere;
 }
-.curl-snippet {
+.curl-snippet pre {
   margin: .4rem 0 0;
   padding: 10px 12px;
   border: 1px solid var(--rule);
