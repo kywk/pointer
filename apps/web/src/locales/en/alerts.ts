@@ -1,6 +1,7 @@
 import type { alerts as source } from '../zh-TW/alerts'
 
 export const alerts: Record<keyof typeof source, string> = {
+  'alerts.environmentDemoted': 'Environment changed to non-production. Manual review is required and this change cannot verify a fix.',
   'alerts.actions': 'Actions',
   'alerts.noteOptionalAddedToThe': 'Note (optional, added to the activity history)',
   'alerts.addNoteOnly': 'Add note only',

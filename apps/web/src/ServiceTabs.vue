@@ -16,7 +16,7 @@ const tabs = computed(() => {
     { to: base + '/comparison', name: t('assets.compareSBOMs'), icon: 'compare' },
     { to: base + '/deployments', name: t('assets.deployments'), icon: 'server' },
   ]
-  if (tokens) list.push({ to: base + '?view=tokens', name: t('assets.ciCdPushTokens'), icon: 'key' })
+  if (tokens) list.push({ to: base + '?view=tokens', name: t('assets.deliverySettings'), icon: 'key' })
   return list
 })
 const here = computed(() => route.path + (tokens && route.query.view === 'tokens' ? '?view=tokens' : ''))

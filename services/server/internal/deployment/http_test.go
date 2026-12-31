@@ -173,6 +173,41 @@ func TestDeploymentRoutes(t *testing.T) {
 	expect(history, "items.5.source", "manual")
 	expect(history, "items.5.evidence", "主控台截圖 42")
 	expect(history, "items.5.externalId", "<nil>")
+
+	settings := fmt.Sprintf("services/%d/environments", service)
+	second := fmt.Sprintf("services/%d/environments", neighbour)
+	change := map[string]any{"name": "PRODUCTION", "production": false, "version": 1}
+	other.Do("GET", settings, nil, 404)
+	developer.Do("PUT", settings, change, 403)
+	expect(developer.Do("GET", settings, nil, 200), "items.0.source", "inherited")
+	testdb.Exec(t, db, `WITH v AS (INSERT INTO vulnerability(key) VALUES('CVE-2026-0001') RETURNING id),
+ a AS (INSERT INTO alert(service_id,environment_id,vulnerability_id,urgency,kev,categories)
+ SELECT e.service_id,e.id,v.id,'daily',false,'{}' FROM environment e,v WHERE e.service_id=$1 RETURNING id)
+ INSERT INTO alert_version(alert_id,build_id,state) SELECT a.id,b.id,'affected' FROM a,build b WHERE b.name='b14'`, service)
+	expect(owner.Do("PUT", settings, change, 200), "version", "2")
+	owner.Do("PUT", settings, change, 409)
+	if !testapi.Value[bool](api, "SELECT state='review' FROM alert WHERE environment_id IS NOT NULL") {
+		t.Fatal("demotion did not immediately request review")
+	}
+	rotated := rand.Text() + rand.Text()
+	security.Do("PUT", fmt.Sprintf("admin/credentials/%d", id), map[string]any{"version": 1, "secret": rotated}, 200)
+	next := snapshot("after-change", -1, members("b15", image("b"), 10))
+	cd.Do("POST", path+"/snapshots", next, 401, "Authorization", bearer)
+	cd.Do("POST", path+"/snapshots", next, 200, "Authorization", fmt.Sprintf("Bearer %d.%s", id, rotated))
+	expect(owner.Do("GET", path, nil, 200), "items.0.production", "false")
+	if !testapi.Value[bool](api, "SELECT state='review' AND standing='affected' FROM alert WHERE environment_id IS NOT NULL") {
+		t.Error("non-production evidence cleared a production case")
+	}
+	if !testapi.Value[bool](api, `SELECT count(*)=1 FROM audit_event WHERE action='environment.classify' AND actor LIKE 'account:%' AND result::jsonb @> '{"before":true,"after":false}'`) {
+		t.Error("missing classification audit")
+	}
+	create := map[string]any{"name": "production", "production": true, "version": 0}
+	owner.Do("PUT", second, create, 200)
+	owner.Do("PUT", second, create, 409)
+	expect(owner.Do("GET", second, nil, 200), "items.0.production", "true")
+	expect(owner.Do("GET", settings, nil, 200), "items.0.source", "explicit")
+	testdb.Exec(t, db, "UPDATE service SET disabled_at=now() WHERE id=$1", neighbour)
+	owner.Do("PUT", second, map[string]any{"name": "uat", "production": false, "version": 0}, 404)
 }
 
 // Concurrent reports about one environment take turns, so no version is lost.

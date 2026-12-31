@@ -60,6 +60,9 @@ func createIntegration(c *Call) (any, error) {
 		if !visible {
 			return nil, Missing
 		}
+		if err := c.ActiveService(*in.ServiceID); err != nil {
+			return nil, err
+		}
 	} else if in.ServiceID != nil || in.Environment != nil {
 		return nil, Invalid
 	}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
 import { time } from './labels'
@@ -29,7 +30,17 @@ async function load() {
   items.value = credList
   services.value = serviceList
 }
-onMounted(() => run(load))
+const route = useRoute()
+onMounted(() => run(async () => {
+  await load()
+  const scope = Number(route.query.serviceId)
+  const env = route.query.environment
+  if (typeof env === 'string' && services.value.some(s => s.id === scope)) {
+    edit(null)
+    serviceId.value = scope
+    environment.value = env
+  }
+}))
 function edit(item?: Integration | null) {
   editing.value = item
   name.value = environment.value = secret.value = ''

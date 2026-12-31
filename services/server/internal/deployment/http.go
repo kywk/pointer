@@ -14,9 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"pointer/server/internal/alerts"
 	"pointer/server/internal/identity"
-	"pointer/server/internal/reachability"
 )
 
 // Production reads the environment names that count as production, separated by
@@ -33,6 +31,8 @@ func Production() []string {
 // which is bound to one service and environment.
 func Register(m *http.ServeMux, auth *identity.Server, production []string) {
 	s := &server{production}
+	auth.Route(m, "GET", "services/{id}/environments", "member", 0, classifications)
+	auth.Route(m, "PUT", "services/{id}/environments", "member", 4096, classify)
 	auth.Route(m, "POST", "services/{id}/deployments/events", "cd", 8<<10, s.event)
 	auth.Route(m, "POST", "services/{id}/deployments/snapshots", "cd", 512<<10, s.snapshot)
 	auth.Route(m, "POST", "services/{id}/deployments/manual", "member", 512<<10, s.manual)
@@ -169,9 +169,9 @@ func (s *server) store(c *identity.Call, e entry) (any, error) {
 	e.Observed = e.Observed.UTC().Truncate(time.Microsecond)
 	content, _ := json.Marshal([]any{e.Action, e.Complete, e.Observed, e.Members, e.evidence})
 	digest := sha256.Sum256(content)
-	production := slices.Contains(s.production, strings.ToLower(e.environment))
+	defaultProduction := slices.Contains(s.production, strings.ToLower(e.environment))
 	if _, err := c.Tx.Exec(c, `INSERT INTO environment(service_id,name,production) VALUES($1,$2,$3) ON CONFLICT (service_id,lower(name)) DO NOTHING`,
-		c.ID(), e.environment, production); err != nil {
+		c.ID(), e.environment, defaultProduction); err != nil {
 		return nil, err
 	}
 	var environment, id int64
@@ -202,7 +202,7 @@ func (s *server) store(c *identity.Call, e entry) (any, error) {
 		})); err != nil {
 		return nil, err
 	}
-	if err = refresh(c, environment, production, e.report); err != nil {
+	if err = refresh(c, environment, defaultProduction, e.report); err != nil {
 		return nil, err
 	}
 	action := "deployment." + e.kind
@@ -285,7 +285,7 @@ func evidence(c *identity.Call, environment int64, added report) (reports []repo
 }
 
 // refresh derives the environment after a new report. The caller holds its lock.
-func refresh(c *identity.Call, environment int64, production bool, added report) error {
+func refresh(c *identity.Call, environment int64, defaultProduction bool, added report) error {
 	reports, builds, all, err := evidence(c, environment, added)
 	if err != nil {
 		return err
@@ -301,8 +301,14 @@ func refresh(c *identity.Call, environment int64, production bool, added report)
 	if v.Conflicts == nil {
 		v.Conflicts = []conflict{}
 	}
-	if _, err = c.Tx.Exec(c, "UPDATE environment SET production=$2,state=$3,complete_at=$4,conflicts=$5,updated_at=now() WHERE id=$1",
-		environment, production, v.State, v.CompleteAt, v.Conflicts); err != nil {
+	// Resolve under the report lock, including rebuilds that call refresh directly.
+	var before, production bool
+	if err = c.Row(`WITH setting AS (
+ SELECT id,production AS previous,coalesce(production_override,$2) AS effective FROM environment WHERE id=$1)
+ UPDATE environment e SET production=s.effective,state=$3,complete_at=$4,conflicts=$5,updated_at=now(),
+ classification_version=classification_version+CASE WHEN s.previous<>s.effective THEN 1 ELSE 0 END
+ FROM setting s WHERE e.id=s.id RETURNING s.previous,e.production`,
+		environment, defaultProduction, v.State, v.CompleteAt, v.Conflicts).Scan(&before, &production); err != nil {
 		return err
 	}
 	if _, err = c.Tx.Exec(c, "DELETE FROM deployed_version WHERE environment_id=$1 AND ($2 OR build_name=ANY($3))", environment, all, builds); err != nil {
@@ -339,13 +345,7 @@ func refresh(c *identity.Call, environment int64, production bool, added report)
 			return err
 		}
 	}
-	if err := alerts.Reconcile(c, c.Tx, alerts.Change{Services: []int64{c.ID()}, Builds: reopened}); err != nil {
-		return err
-	}
-	if production {
-		return reachability.PlanForChange(c, c.Tx, reachability.Change{Services: []int64{c.ID()}, Builds: nil})
-	}
-	return nil
+	return reassess(c, environment, before, production, reopened)
 }
 
 func visible(c *identity.Call) error {

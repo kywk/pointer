@@ -1197,6 +1197,49 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Deployments'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/environments:
+    get:
+      summary: 查閱授權服務的環境、正式標記與分類來源
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 依環境 ID 排序
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClassificationPage'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      summary: 服務管理者建立或指定單一環境的正式標記
+      description: 名稱不分大小寫。變更正式標記時重評，降級後未結告警轉人工檢視。
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, production, version]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 160, description: UTF-8 最多 160 位元組}
+                production: {type: boolean}
+                version: {type: integer, format: int64, minimum: 0, description: 新建傳 0，修改傳目前分類版本}
+      responses:
+        '200':
+          description: 已儲存明確指定的分類
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EnvironmentClassification'}
+        '409': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
   /api/v1/services/{id}/deployments/events:
     post:
       summary: CD 回報一次部署、回滾或移除。只表示該次變動，不證明其他版本已退出。相同 eventId 重送回傳既有結果
@@ -2805,6 +2848,24 @@ components:
       properties:
         version: {type: integer, format: int64, minimum: 1}
         secret: {type: string, writeOnly: true}
+    ClassificationPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/EnvironmentClassification'}}
+        total: {type: integer}
+        nextCursor: {type: string, nullable: true}
+    EnvironmentClassification:
+      type: object
+      additionalProperties: false
+      required: [id, name, production, source, version]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        name: {type: string}
+        production: {type: boolean}
+        source: {type: string, enum: [inherited, explicit], description: 繼承 PRODUCTION_ENVIRONMENTS 或服務明確指定}
+        version: {type: integer, format: int64, minimum: 1}
     Environment:
       type: object
       additionalProperties: false
@@ -3653,7 +3714,7 @@ components:
       additionalProperties: false
       required: [code, builds]
       properties:
-        code: {type: string, enum: [still_affected, no_snapshot, deployment_conflict, no_inventory, digest_mismatch, suspected, unlisted_version, not_compared, not_listed], description: 尚不能以修復結案的原因}
+        code: {type: string, enum: [still_affected, environment_demoted, no_snapshot, deployment_conflict, no_inventory, digest_mismatch, suspected, unlisted_version, not_compared, not_listed], description: 尚不能以修復結案的原因}
         builds: {type: array, items: {type: string}}
     RiskRequest:
       type: object

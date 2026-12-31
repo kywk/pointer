@@ -1,4 +1,5 @@
 export const alerts = {
+  'alerts.environmentDemoted': '環境已改為非正式，須人工檢視，無法據此驗證修復。',
   'alerts.actions': '處理',
   'alerts.noteOptionalAddedToThe': '備註（選填，會記入活動歷程）',
   'alerts.addNoteOnly': '只留備註',

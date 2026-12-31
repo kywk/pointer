@@ -109,7 +109,10 @@ try {
   const ingestToken = (await page.locator('.token-value').innerText()).trim()
   assert.match(ingestToken, /^\d+\..+$/)
   sensitive.push(ingestToken)
+  await page.locator('.ingest-tokens summary').click()
   const snippet = await page.locator('.curl-snippet').innerText()
+  assert.ok(!snippet.includes(ingestToken))
+  assert.ok(snippet.includes('$POINTER_CI_TOKEN') && snippet.includes('$POINTER_CD_CREDENTIAL'))
   assert.ok(snippet.includes('/api/v1/services/' + service + '/sboms/ingest'))
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
 

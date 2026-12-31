@@ -18,6 +18,7 @@ import (
 // open alert follows and the given ones.
 type Change struct {
 	Services, Vulnerabilities, Builds []int64
+	DemotedEnvironment                int64
 }
 
 // Reconcile belongs at the end of the transaction that changes a judgement, a
@@ -45,6 +46,14 @@ func Reconcile(ctx context.Context, tx pgx.Tx, change Change) error {
 	f, err := load(ctx, tx, change)
 	if err != nil {
 		return err
+	}
+	// Only the transition requires review. Later reports must respect manual work.
+	if change.DemotedEnvironment != 0 {
+		for _, a := range f.alerts {
+			if a.active() && a.Environment != nil && *a.Environment == change.DemotedEnvironment {
+				a.log("environment_demoted", review, nil)
+			}
+		}
 	}
 	changed, refreshed := f.evaluate()
 	return save(ctx, tx, changed, refreshed)
