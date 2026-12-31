@@ -990,12 +990,33 @@ paths:
             schema: {$ref: '#/components/schemas/SbomIngestForm'}
       responses:
         '202':
-          description: 已接受，依 Location 查詢工作
+          description: 已受理。推送權杖以 jobId 查詢同服務的 sboms/ingest/jobs/{jobId}，Location 僅供登入使用者使用
           headers:
             Location: {schema: {type: string}}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SbomIngestAccepted'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/services/{id}/sboms/ingest/jobs/{jobId}:
+    get:
+      summary: 以仍有效的原推送權杖查詢本服務的清冊匯入進度
+      description: 輪替後使用新密鑰。匯入完成不代表比對完成。
+      security: [{Ingest: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {in: path, name: jobId, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: 清冊匯入工作
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SbomIngestJob'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404':
+          description: 工作不存在、非本服務或非原權杖的匯入工作
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/sboms/{id}:
     get:
@@ -3135,6 +3156,14 @@ components:
         sourceProvider: {type: string, enum: [github, gitlab, gitea, bitbucket, azure_devops, other]}
         ingestSource: {type: string, enum: [husky, ci]}
         historical: {type: boolean, default: false}
+    SbomIngestJob:
+      type: object
+      additionalProperties: false
+      required: [jobId, status]
+      properties:
+        jobId: {type: integer, format: int64, minimum: 1}
+        status: {type: string, enum: [accepted, processing, completed, failed]}
+        errorCode: {type: string, description: 僅失敗時提供, enum: [sbom_format, sbom_version, sbom_structure, sbom_reference, sbom_too_large, internal]}
     SbomIngestAccepted:
       type: object
       additionalProperties: false
@@ -3233,7 +3262,7 @@ components:
     Sbom:
       type: object
       additionalProperties: false
-      required: [id, number, specVersion, digest, state, errorCode, effective, components, coverage, unlistedUnknown, createdAt, createdBy, ingestTokenId, jobId, service, build]
+      required: [id, number, specVersion, digest, state, errorCode, effective, components, coverage, unlistedUnknown, createdAt, createdBy, ingestTokenId, jobId, jobStatus, service, build]
       properties:
         id: {type: integer, format: int64, minimum: 1}
         number: {type: integer}
@@ -3249,6 +3278,7 @@ components:
         createdBy: {type: integer, format: int64, minimum: 1, nullable: true}
         ingestTokenId: {type: integer, format: int64, minimum: 1, nullable: true}
         jobId: {type: integer, nullable: true}
+        jobStatus: {type: string, nullable: true, enum: [accepted, processing, completed, failed, null]}
         service: {$ref: '#/components/schemas/ServiceName'}
         build: {$ref: '#/components/schemas/Build'}
     SbomPage:

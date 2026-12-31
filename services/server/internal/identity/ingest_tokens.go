@@ -219,6 +219,11 @@ func (c *Call) AuthorizeIngest(scope string) (tokenID int64, denied any, err err
 	return tokenID, nil, err
 }
 
+// MissingIngestJob hides ownership while retaining the same bounded denial audit as uploads.
+func (c *Call) MissingIngestJob() (any, error) {
+	return Missing, c.auditDenial("sbom.ingest.access")
+}
+
 func (c *Call) authorizeIngest(service int64, scope string) (int64, error) {
 	bearer, ok := strings.CutPrefix(c.Req.Header.Get("Authorization"), "Bearer ")
 	raw, secret, found := strings.Cut(bearer, ".")

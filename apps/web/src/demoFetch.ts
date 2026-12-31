@@ -1424,7 +1424,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
         createdAt: daysAgo(2),
         createdBy: 3,
         ingestTokenId: null,
-        jobId: null,
+        jobId: 482, jobStatus: 'completed',
         service: { id: 1, name: 'payment-gateway' },
         build: {
           id: 1,
@@ -1527,7 +1527,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
       createdAt: daysAgo(2),
       createdBy: 3,
       ingestTokenId: null,
-      jobId: null,
+      jobId: 482, jobStatus: 'completed',
       service: { id: 1, name: 'payment-gateway' },
       build: {
         id: 1,

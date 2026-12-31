@@ -2,12 +2,10 @@ package inventory_test
 
 import (
 	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -98,9 +96,36 @@ func TestIngestV201AndCoordinates(t *testing.T) {
 	sbom1 := testapi.Get(accepted, "sbomId")
 	expect(accepted, "buildName", "build-16")
 
+	ci := api.Visitor()
+	jobPath := ingestPath + "/jobs/" + testapi.Get(accepted, "jobId")
+	poll := func(auth string, code int) map[string]any {
+		t.Helper()
+		return ci.Do("GET", jobPath, nil, code, "Authorization", auth)
+	}
+	poll("", 401)
+	pending := poll(bearer, 200)
+	if len(pending) != 2 || pending["jobId"] != accepted["jobId"] || pending["status"] != "accepted" {
+		t.Fatalf("unexpected job response: %v", pending)
+	}
+	ci.Do("GET", "jobs/"+testapi.Get(accepted, "jobId"), nil, 401, "Authorization", bearer)
+	second := owner.Do("POST", fmt.Sprintf("services/%d/ingest-tokens", svc), map[string]any{"name": "second"}, 200)
+	poll("Bearer "+second["token"].(string), 404)
+	ci.Do("GET", fmt.Sprintf("services/%d/sboms/ingest/jobs/%s", otherSvc, testapi.Get(accepted, "jobId")), nil, 404, "Authorization", bearer)
+	foreign := other.Do("POST", fmt.Sprintf("services/%d/ingest-tokens", otherSvc), map[string]any{"name": "foreign"}, 200)
+	ci.Do("GET", fmt.Sprintf("services/%d/sboms/ingest/jobs/%s", otherSvc, testapi.Get(accepted, "jobId")), nil, 404, "Authorization", "Bearer "+foreign["token"].(string))
+
 	// Same Idempotency-Key with different coordinates -> 409 idempotency_conflict; same request replays 202.
-	expect(api.Root.Do("POST", ingestPath, testapi.Upload{Type: "application/json", Body: envBody}, 202,
-		"Authorization", bearer, "User-Agent", "husky-cli/2.0", "Idempotency-Key", "ingest-key-0001"), "sbomId", sbom1)
+	headers, replay := ci.DoRaw("POST", ingestPath, testapi.Upload{Type: "application/json", Body: envBody}, 202,
+		"Authorization", bearer, "User-Agent", "husky-cli/2.0", "Idempotency-Key", "ingest-key-0001")
+	var repeated map[string]any
+	if err := json.Unmarshal(replay, &repeated); err != nil {
+		t.Fatal(err)
+	}
+	expect(repeated, "sbomId", sbom1)
+	expect(repeated, "jobId", testapi.Get(accepted, "jobId"))
+	if headers.Get("Location") != "/api/v1/jobs/"+testapi.Get(accepted, "jobId") {
+		t.Fatal("changed session job location")
+	}
 	diffCoordBody, _ := json.Marshal(map[string]any{
 		"buildId":   "build-16",
 		"version":   "1.6.0",
@@ -115,6 +140,8 @@ func TestIngestV201AndCoordinates(t *testing.T) {
 	work()
 	item := reader.Do("GET", "sboms/"+sbom1, nil, 200)
 	expect(item, "state", "ready")
+	expect(item, "jobStatus", "completed")
+	expect(poll(bearer, 200), "status", "completed")
 	expect(item, "createdBy", "<nil>")
 	expect(item, "ingestTokenId", fmt.Sprint(tokenID))
 	expect(item, "build.repoUrl", "https://github.com/acme/payment.git")
@@ -233,28 +260,21 @@ func TestIngestV201AndCoordinates(t *testing.T) {
 		"repoUrl", "https://github.com/acme/manual2.git", "commitSha", sha1, "branch", "main")
 	owner.Do("POST", manualPath, manualDiff, 409, "Idempotency-Key", "manual-coord-key")
 
-	// 10. Verify 202 Location header using a standalone mux.
-	mux := http.NewServeMux()
-	auth, err := identity.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inventory.Register(mux, auth, 64<<10)
-	locReq := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v1/"+ingestPath, bytes.NewReader(envBody))
-	locReq.Header.Set("Content-Type", "application/json")
-	locReq.Header.Set("Authorization", bearer)
-	locReq.Header.Set("Idempotency-Key", "loc-check-"+rand.Text())
-	locRes := httptest.NewRecorder()
-	mux.ServeHTTP(locRes, locReq)
-	if locRes.Code != 202 {
-		t.Fatalf("Location check status=%d: %s", locRes.Code, locRes.Body.String())
-	}
-	var locBody map[string]any
-	if err := json.Unmarshal(locRes.Body.Bytes(), &locBody); err != nil {
-		t.Fatal(err)
-	}
-	wantLoc := fmt.Sprintf("/api/v1/jobs/%.0f", locBody["jobId"].(float64))
-	if gotLoc := locRes.Header().Get("Location"); gotLoc != wantLoc {
-		t.Fatalf("Location=%q, want %q", gotLoc, wantLoc)
-	}
+	ci.Do("GET", ingestPath+"/jobs/"+testapi.Get(manualRes, "jobId"), nil, 404, "Authorization", bearer)
+	mpJob := testapi.Get(mpRes, "jobId")
+	mpPath := ingestPath + "/jobs/" + mpJob
+	testdb.Exec(t, db, "UPDATE job SET state='running' WHERE id=$1::text::bigint", mpJob)
+	expect(ci.Do("GET", mpPath, nil, 200, "Authorization", bearer), "status", "processing")
+	testdb.Exec(t, db, "UPDATE job SET state='failed',error_code='sbom_reference' WHERE id=$1::text::bigint", mpJob)
+	failed := ci.Do("GET", mpPath, nil, 200, "Authorization", bearer)
+	expect(failed, "status", "failed")
+	expect(failed, "errorCode", "sbom_reference")
+
+	tokenPath := fmt.Sprintf("services/%d/ingest-tokens/%d", svc, tokenID)
+	rotated := owner.Do("POST", tokenPath+"/rotate", map[string]int{"version": 1}, 200)
+	poll(bearer, 401)
+	newBearer := "Bearer " + rotated["token"].(string)
+	expect(poll(newBearer, 200), "status", "completed")
+	owner.Do("DELETE", tokenPath, nil, 200)
+	poll(newBearer, 401)
 }

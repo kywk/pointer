@@ -5,7 +5,7 @@ import { useSession, type Page } from './session'
 import { useTask } from './useTask'
 import { reasonOf, time } from './labels'
 import type { Assessment } from './assessment'
-import { categories, coverageStates, gapText, ingestSources, sbomStates, sourceProviders, type Sbom } from './inventory'
+import { categories, coverageStates, gapText, ingestSources, importLabel, sourceProviders, type Sbom } from './inventory'
 import type { Service } from './exposure'
 import BuildRetirement from './BuildRetirement.vue'
 import ComponentList from './ComponentList.vue'
@@ -49,7 +49,7 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
     <ServiceTrail :project="service?.project" :service="sbom.service" :page="{ to: '/sboms/' + sbom.id, name: t('assets.build3', { buildName: sbom.build.name }) }" />
     <header class="ds-head"><h1 class="ds-title">{{ t('assets.build4', { serviceName: sbom.service.name, buildName: sbom.build.name }) }}</h1>
       <div class="row tags">
-        <span class="ds-status">{{ sbomStates[sbom.state] }}</span><span v-if="sbom.effective" class="ds-status">{{ t('assets.current') }}</span>
+        <span class="ds-status">{{ importLabel(sbom) }}</span><span v-if="sbom.effective" class="ds-status">{{ t('assets.current') }}</span>
         <span v-if="sbom.build.historical" class="ds-status">{{ t('assets.historical') }}</span>
         <span class="ds-status">{{ ingestSources[sbom.build.ingestSource] ?? sbom.build.ingestSource }}</span>
         <span v-if="sbom.build.branch">{{ t('assets.branch', { branch: sbom.build.branch }) }}</span>

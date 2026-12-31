@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SuccessNotice from './SuccessNotice.vue'
 import { shallowRef, useTemplateRef } from 'vue'
-import { useSession } from './session'
+import { useSbomImport } from './useSbomImport'
 import { useTask } from './useTask'
 import { reasonOf } from './labels'
 import { sourceProviders } from './inventory'
@@ -9,47 +9,41 @@ import { t } from './i18n'
 
 const { serviceId } = defineProps<{ serviceId: number }>()
 const emit = defineEmits<{ imported: [] }>()
-const session = useSession()
+const { pendingJob, submit, reset } = useSbomImport(serviceId)
 const { run, busy, error } = useTask()
 const form = useTemplateRef('form')
 const notice = shallowRef('')
 const progress = shallowRef('')
 const historical = shallowRef(false)
-// The same key is reused until an answer arrives, so a retry cannot import twice.
-let key = crypto.randomUUID()
 
 function send() {
   run(async () => {
     notice.value = ''
     progress.value = t('assets.uploadingAndChecking')
-    const data = new FormData(form.value!)
-    data.set('historical', String(historical.value))
-    for (const name of ['imageDigest', 'retirementEvidence', 'repoUrl', 'commitSha', 'branch', 'sourceProvider']) {
-      const value = data.get(name)
-      const text = typeof value === 'string' ? value.trim() : ''
-      if (!text) data.delete(name)
-      else data.set(name, text)
-    }
     try {
-      const { jobId } = await session.start('services/' + serviceId + '/sboms', key, data)
-      key = crypto.randomUUID()
-      const job = await session.finished(jobId)
-      progress.value = ''
+      const job = await submit(() => {
+        const data = new FormData(form.value!)
+        data.set('historical', String(historical.value))
+        for (const name of ['imageDigest', 'retirementEvidence', 'repoUrl', 'commitSha', 'branch', 'sourceProvider']) {
+          const value = data.get(name)
+          const text = typeof value === 'string' ? value.trim() : ''
+          if (!text) data.delete(name)
+          else data.set(name, text)
+        }
+        return data
+      }, id => { progress.value = t('assets.checkingImport', { id }) })
       notice.value = job.state === 'succeeded' ? t('assets.importComplete') : ''
       if (job.state !== 'succeeded') throw Error(t('assets.importFailedTheExistingSbom', { reasonOf: reasonOf(job.errorCode) }))
       form.value?.reset()
       historical.value = false
-    } catch (e) {
-      progress.value = ''
-      notice.value = ''
-      throw e
     } finally {
+      progress.value = ''
       emit('imported')
     }
   })
 }
 function changed() {
-  key = crypto.randomUUID()
+  reset()
   notice.value = ''
 }
 </script>
@@ -60,7 +54,7 @@ function changed() {
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="progress" role="status">{{ progress }}</p>
     <SuccessNotice v-model="notice" />
-    <form ref="form" aria-labelledby="upload" @submit.prevent="send" @input="changed">
+    <form ref="form" :inert="busy" aria-labelledby="upload" @submit.prevent="send" @input="changed">
       <label>{{ t('assets.sbomFileJson16') }}<input name="file" type="file" accept=".json,application/json" required /></label>
       <label>{{ t('assets.buildId') }}<input name="buildId" maxlength="160" autocorrect="off" spellcheck="false" required /></label>
       <label>{{ t('assets.version2') }}<input name="version" maxlength="160" autocorrect="off" spellcheck="false" required /></label>
@@ -80,7 +74,7 @@ function changed() {
           </select></label>
         </div>
       </details>
-      <div><button class="primary" :disabled="busy">{{ t('assets.importSbom') }}</button></div>
+      <div><button class="primary" :disabled="busy">{{ pendingJob ? t('assets.resumeImport', { id: pendingJob }) : t('assets.importSbom') }}</button></div>
     </form>
   </section>
 </template>

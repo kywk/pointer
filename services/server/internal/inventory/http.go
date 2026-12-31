@@ -49,6 +49,7 @@ func Limit() (int64, error) {
 // that the caller may see, and answers 404 outside of them.
 func Register(m *http.ServeMux, auth *identity.Server, limit int64) {
 	auth.Route(m, "POST", "services/{id}/sboms", "member", maxSize, func(c *identity.Call) (any, error) { return upload(c, limit) })
+	auth.Route(m, "GET", "services/{id}/sboms/ingest/jobs/{jobId}", "ingest", 0, ingestJob)
 	auth.Route(m, "POST", "services/{id}/sboms/ingest", "ingest", maxSize, func(c *identity.Call) (any, error) { return ingest(c, limit) })
 	auth.Route(m, "GET", "services/{id}/sboms", "member", 0, history)
 	auth.Route(m, "GET", "sboms/{id}", "member", 0, inventory)
@@ -362,6 +363,39 @@ func upload(c *identity.Call, limit int64) (any, error) {
 	return c.Once("sbom.import", content, func() (int64, map[string]any, error) { return accept(c, in, d, digest[:], nil) })
 }
 
+// Import commits the revision before the worker acknowledges the job.
+// A queued retry is still processing. Matching has its own independent jobs.
+const importStatus = `CASE WHEN r.ready_at IS NOT NULL THEN 'completed'
+ WHEN j.state='failed' THEN 'failed'
+ WHEN j.state='queued' AND j.attempts=0 THEN 'accepted'
+ WHEN j.id IS NOT NULL THEN 'processing' END`
+
+func ingestJob(c *identity.Call) (any, error) {
+	tokenID, denied, err := c.AuthorizeIngest("sbom:ingest")
+	if err != nil || denied != nil {
+		if denied == identity.Forbidden {
+			return identity.Missing, err
+		}
+		return denied, err
+	}
+	id, err := strconv.ParseInt(c.Req.PathValue("jobId"), 10, 64)
+	if err != nil || id < 1 {
+		return nil, identity.Missing
+	}
+	var data json.RawMessage
+	err = c.Row(`SELECT jsonb_strip_nulls(jsonb_build_object('jobId',j.id,'status',`+importStatus+`,
+ 'errorCode',CASE WHEN r.ready_at IS NULL AND j.state='failed' THEN
+ CASE WHEN j.error_code IN ('sbom_format','sbom_version','sbom_structure','sbom_reference','sbom_too_large')
+ THEN j.error_code ELSE 'internal' END END))
+ FROM job j JOIN sbom_revision r ON r.job_id=j.id JOIN build b ON b.id=r.build_id
+ WHERE j.id=$1 AND j.kind='sbom.import' AND j.service_id=$2 AND b.service_id=$2 AND r.ingest_token_id=$3`,
+		id, c.ID(), tokenID).Scan(&data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c.MissingIngestJob()
+	}
+	return data, err
+}
+
 func ingest(c *identity.Call, limit int64) (any, error) {
 	tokenID, denied, err := c.AuthorizeIngest("sbom:ingest")
 	if err != nil || denied != nil {
@@ -594,7 +628,7 @@ const revisionItem = `SELECT jsonb_build_object('id',r.id,'number',r.number,'spe
  CASE WHEN r.ready_at IS NULL AND j.state='failed' THEN j.error_code END,'effective',coalesce(b.revision_id=r.id,false),
  'components',r.components,'coverage',r.coverage,
  'unlistedUnknown',(SELECT count(*) FROM assessment WHERE revision_id=r.id AND superseded_at IS NULL AND verdict='undetermined' AND reason='unlisted_version'),
- 'createdAt',r.created_at,'createdBy',r.created_by,'ingestTokenId',r.ingest_token_id,'jobId',r.job_id,
+ 'createdAt',r.created_at,'createdBy',r.created_by,'ingestTokenId',r.ingest_token_id,'jobId',r.job_id,'jobStatus',` + importStatus + `,
  'service',jsonb_build_object('id',s.id,'name',s.name),
  'build',jsonb_build_object('id',b.id,'name',b.name,'version',b.version,'imageDigest',b.image_digest,'historical',b.historical,
   'rowVersion',b.row_version,'retiredAt',b.retired_at,'retiredBy',b.retired_by,'retirementEvidence',b.retirement_evidence,
