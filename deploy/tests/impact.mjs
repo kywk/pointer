@@ -169,6 +169,7 @@ try {
   await narrow(page)
   await page.goto('/sboms/' + flat)
   await page.getByText('相依資料不足。清冊沒有說明應用程式直接使用哪些套件').waitFor()
+  await page.getByRole('link', { name: '返回專案與服務', exact: true }).click()
   await page.getByRole('link', { name: '元件', exact: true }).click()
   await page.getByLabel('元件名稱或套件座標').fill('org.impact/ledger')
   await page.getByRole('button', { name: '篩選' }).click()
