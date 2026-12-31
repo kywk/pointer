@@ -12,6 +12,7 @@
 
 ```bash
 bash -n deploy/check.sh && sh -n deploy/backup.sh && sh -n deploy/roles.sh &&
+  sh -n deploy/postgres-bootstrap.sh &&
   TMPDIR="${TMPDIR:?請先指定測試目錄}" python3 -B deploy/tests/release.py
 ```
 
@@ -81,7 +82,7 @@ Use the managed entry for production and rollback. The manual commands below are
 ### 核准後操作
 
 1. 部署端先載入驗收過的兩個映像與 Compose 固定摘要的相依映像。用同版程式執行 `python3 -B deploy/release.py manifest` 比對核准 JSON，於停機前完成預檢。保留上一版映像、核准紀錄、設定、主金鑰與遷移檔。
-2. 升級時先封鎖流量與外部寫入，依舊版設定停止 web、api 及分離的 worker。等排程備份結束，執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認成功、異機副本及校驗檔，停止 backup。核對[升級至 V31 的注意事項](../docs/guides/backup-and-recovery.md)。首次安裝使用空庫。
+2. 升級時先封鎖流量與外部寫入，依舊版設定停止 web、api 及分離的 worker。等排程備份結束，執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認成功、異機副本及校驗檔，停止 backup。依[復原指南](../docs/guides/backup-and-recovery.md)試還原，請 DBA 核對[舊庫分帳](#分開資料庫帳號)，再升級至 V32。首次安裝使用空庫。
 3. 切到核准版設定。從受保護的核准紀錄獨立填入 `APPROVED_VERSION` 與 `APPROVED_SHA256`（JSON 的 sha256 欄，64 位小寫十六進位）。舊指令只提供版本會失敗。切勿直接以部署端即時計算值代替核准值。執行下列命令，任一步失敗即停止，維持流量關閉。
 
 ```bash
@@ -91,7 +92,7 @@ python3 -B deploy/release.py apply "${options[@]}" --approved-version "${APPROVE
   python3 -B deploy/verify.py --origin "$PUBLIC_ORIGIN" --approved-version "$APPROVED_VERSION"
 ```
 
-探針從可直連目標的管理端執行，私有 CA 加上 `--ca-file /path/to/ca.pem`。若入口仍指向舊站，先在管理端將同一 DNS 名稱解析到新站。首次安裝先完成[首次登入](#首次登入)。確認 migrate 成功退出（V31）、兩個端點回 200 與 ready、status 的 version 及網頁版本符合核准版。再核對登入、Worker 心跳、來源更新、備份紀錄與通知佇列，才恢復流量。Compose 等待上限 180 秒，逾時不代表遷移已停止。
+探針從可直連目標的管理端執行，私有 CA 加上 `--ca-file /path/to/ca.pem`。若入口仍指向舊站，先在管理端將同一 DNS 名稱解析到新站。首次安裝先完成[首次登入](#首次登入)。確認 migrate 成功退出（V32）、兩個端點回 200 與 ready、status 的 version 及網頁版本符合核准版。再核對登入、Worker 心跳、來源更新、備份紀錄與通知佇列，才恢復流量。Compose 等待上限 180 秒，逾時不代表遷移已停止。
 
 **失敗回復**　先用 `pointer_compose logs --tail 100 migrate api web backup` 查核，分離時另查 worker。確認遷移已停止，阻止新舊程序同時寫入。只有確認資料與舊版相容且遷移未變時，才可用舊版設定、映像、核准版號與對應摘要重新執行上述操作。其餘情況保留原庫，依[從備份還原](#從備份還原)用舊版檔案還原到新空庫、執行 migrate 與 recover，將該節啟動步驟換成上述 apply，核對待送通知與中斷後資料再切流。禁止直接降版 schema 或清除原資料目錄。
 
@@ -108,7 +109,7 @@ python3 -B deploy/release.py apply "${options[@]}" --approved-version "${APPROVE
 | 風險 | 驗收條件 |
 | --- | --- |
 | **負載與派送延遲**　[T15](../docs/tracking/devlog/tasks.md#t15) 主機受干擾，列表與首頁 P95 分別為 3.177、4.613 秒，千服務首次派送耗時 70.1 秒。 | 依[參考負載](../docs/requirements/release.md#可重現的參考負載)，確認主機閒置率達 80% 後，以獨立壓測端模擬 50 人並行 30 分鐘。記錄錯誤並核對命中集合，列表與首頁 P95 分別 ≤ 2、3 秒，比對 ≤ 5 分鐘，首次實際派送 ≤ 60 秒。另追查千份清冊載入從 353 增至 1,437 秒的原因。 |
-| **映像弱點與帳號越權**　T14 的 36 項高風險、1 項重大尚未裁決。直接使用 Compose 仍須人工確認密碼互異。 | [重掃候選映像](#部署前掃描映像)，逐項修補並複驗或留下風險裁決。依[分帳設定](#分開資料庫帳號)驗證三組帳密各異，保留應用帳號修改稽核紀錄及備份帳號寫入業務資料遭拒的證據。 |
+| **映像弱點與帳號越權**　T14 的 36 項高風險、1 項重大尚未裁決。直接使用外部庫 Compose 仍須人工確認密碼互異。 | [重掃候選映像](#部署前掃描映像)，逐項修補並複驗或留下風險裁決。依[分帳設定](#分開資料庫帳號)驗證三組帳密各異，保留應用帳號修改稽核紀錄及備份帳號寫入業務資料遭拒的證據。 |
 | **升級停機與資料復原**　V15 鎖表及[後續重算](#從-v15-升級到-v22)可能超出維護窗，小量還原無法推估正式規模。 | 用正式規模副本量測 WAL、磁碟峰值與停機時間，確認容量及維護窗足夠，核對舊清冊重新匯入結果。由另一人依[還原流程](#從備份還原)將異機備份還原到空庫，核對主金鑰、資料、待送通知及重新登入，實測 RPO ≤ 24 小時、RTO ≤ 4 小時。 |
 | **實機整合**　模擬端點無法證明身分隔離、實際送達及資料外送範圍。 | 兩環境用同批映像從空機部署。連網端逐一驗證來源直連與代理、企業 OIDC、授權收件端及通知內容，對照 AI 停用、OpenAI 相容 API、Corgi 的判定與外送內容。隔離端斷網驗證完整及增量匯入、比對、通知與還原對帳。同版重驗 R03、R04、R09，逐項保存去識別化證據。 |
 
@@ -157,7 +158,7 @@ curl --cacert "$TLS_DIR/site.crt" https://localhost:8443/api/v1/status
 在本機瀏覽器開啟 https://localhost:8443/ 核對版次。開發用自簽憑證需由測試瀏覽器信任。HTTPS 只經 Nginx 對外，資料庫與 Go 服務不發布連接埠。遷移失敗時 Compose 不啟動新 API。資料庫停機或遷移未就緒時，已啟動的 API 保持存活，ready 與 status 回 503。若更新網站後前後端版次不一致，請確認部署版本並重新載入。
 
 - 分開執行時，在函式內的最後一個設定檔之後、參數之前加上 `-f deploy/split.yaml`，可用 `pointer_compose stop worker`、`pointer_compose start worker` 和 `pointer_compose logs worker` 確認啟停。請勿另啟用 split profile。
-- 使用既有 PostgreSQL 時，移除 `-f deploy/postgres.yaml`，明確指定 PGHOST、PGPORT、PGDATABASE、PGUSER、PGPASSWORD、PGSSLMODE。主機名稱須可從容器解析，使用專用空庫及具遷移權限的帳號，既有資料先備份。外部連線應配置受信任的憑證與 verify-full。Flyway 及 Go 共用連線設定。參閱 [.env.example](.env.example)。
+- 使用既有 PostgreSQL 時，移除 `-f deploy/postgres.yaml`，明確指定 PGHOST、PGPORT、PGDATABASE、PGUSER、PGPASSWORD、PGSSLMODE。主機名稱須可從容器解析，請 DBA 先在專用空庫完成[分帳](#分開資料庫帳號)，既有資料先備份。外部連線應配置受信任的憑證與 verify-full。Flyway 及 Go 共用連線設定。參閱 [.env.example](.env.example)。
 - 關閉前以相同設定執行 `pointer_compose down`，不會刪除 bind mount 內的資料。持久部署請妥善保存設定，勿重新產生資料庫密碼或主金鑰。
 
 ## 正式主機的容量設定
@@ -206,6 +207,10 @@ V22 會回填部署歷程，建立觸發器時短暫擋住部署回報，CD 可�
 
 升級後先維持自動回填關閉，核對舊清冊、部署重送、授權與人工結案。需要回復時使用相容備份與舊程式，禁止刪除遷移。詳見 [HP12 演練](../docs/guides/husky-acceptance.md#hp12)。
 
+## 從 V31 升級到 V32
+
+停寫、備份並試還原後執行遷移。V32 新增 `delivery_attempt.dispatched_at`，記錄派送請求完整寫出的時間。舊紀錄保留 NULL，缺值代表沒有寫出證據，勿以 `started_at` 回填。試送後請另核對收件端紀錄，寫出時間無法證明送達。
+
 ## 分開資料庫帳號
 
 | 帳號 | 用途 | 權限 |
@@ -214,10 +219,13 @@ V22 會回填部署歷程，建立觸發器時短暫擋住部署回報，CD 可�
 | `APP_PGUSER` | API 與 Worker | 讀寫業務資料。稽核紀錄只能新增，以及更新結果欄位，不能刪除或改寫其他欄位 |
 | `BACKUP_PGUSER` | 備份 | 唯讀，另可寫入備份紀錄 |
 
-- **隨附的資料庫**　啟動時由 `roles` 服務建立兩個帳號，並更新密碼。
-- **既有 PostgreSQL**　由資料庫管理者先建立兩個可登入的帳號。帳號不可為超級使用者，也不可是擁有者的成員，否則遷移會拒絕執行。
-- **授權**　每次遷移後都會重新授權，因此新資料表與還原的副本也適用。
-- **限制**　隨附資料庫的 `PGUSER` 是初始帳號，仍為超級使用者。請只用於遷移與還原。
+三組帳號與密碼須各自不同。帳號最長 63 位元組，內建庫保留 `postgres` 和 `pg_*`。
+
+- **全新內建庫**　只有空的 `PGDATA_DIR` 會執行 `postgres-bootstrap.sh`。初始化以 `postgres` 建立三個非超級使用者帳號，將專用資料庫交給 `PGUSER`，並在開放 TCP 前清除 `postgres` 密碼。本機 socket 使用 peer，TCP 使用 SCRAM-SHA-256。
+- **既有內建庫**　原地升級會跳過初始化，沿用原有驗證方式。請 DBA 先確認三帳可登入且權限符合用途。舊 `PGUSER` 若為超級使用者，不會自動降權。要改用低權限擁有者，請依[舊庫搬遷步驟](postgres-bootstrap.md)停寫、做邏輯備份並還原至全新內建庫，保留舊庫供回復。
+- **外部庫與密碼輪替**　外部庫由 DBA 預建三帳。兩種部署都由 DBA 輪替密碼並同步受管設定。
+- **遷移前**　確認 `PGUSER` 擁有資料庫且能在 `public` 建立物件。應用與備份帳號均不得是擁有者角色的成員，也不得具有 `SUPERUSER`、`CREATEDB`、`CREATEROLE`、`REPLICATION` 或 `BYPASSRLS`。內建庫的 `roles.sh` 僅檢查帳密、登入與上述權限，失敗時請 DBA 處理後再執行遷移。
+- **遷移後**　Flyway 每次執行 `afterMigrate.sql` 重新授權，還原副本也適用。
 
 ## 自動重啟與健康檢查
 
@@ -422,7 +430,7 @@ curl --fail-with-body "$POINTER_URL/api/v1/services/$SERVICE_ID/deployments/snap
 - **觀測時間**　填實際查看平台的時間，並維持主機校時。系統依此時間排序，不看送達順序。
 - **沒有 CD 串接時**　主要團隊負責人或資安管理者可在同一頁手動登錄，附上證據。與 CD 回報不一致時標為「部署待確認」。
 - **正式環境名稱**　公司使用其他名稱時，以 `PRODUCTION_ENVIRONMENTS` 設定，用逗號分隔。未覆寫的環境於下次回報時套用新預設。服務管理者在服務詳情明確指定的分類優先。
-- **自動回填修復**　`AUTO_REMEDIATION` 預設關閉。升級到 V31 並核對部署時間、產物摘要、來源座標與版本比對後，在 API 和 worker 同時設為 `true`。重評時只將證據完整的正式告警標為待驗證，仍需人工結案。關閉後停止新增紀錄，已記錄案件仍檢查證據失效與回滾。
+- **自動回填修復**　`AUTO_REMEDIATION` 預設關閉。升級到 V32 並核對部署時間、產物摘要、來源座標與版本比對後，在 API 和 worker 同時設為 `true`。重評時只將證據完整的正式告警標為待驗證，仍需人工結案。關閉後停止新增紀錄，已記錄案件仍檢查證據失效與回滾。
 
 ## 處理告警
 
@@ -519,7 +527,7 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
    pointer_compose run --rm --no-deps restore pointer-20261224T063000Z.dump
    ```
 
-3. 執行遷移。備份來自較舊的版本時，會在此升級。備份不含資料庫帳號，這一步也會重新建立帳號並授權。使用既有 PostgreSQL 時加上 `--no-deps`。
+3. 執行遷移。備份來自較舊的版本時，會在此升級。備份不含帳號，請先確認[三個帳號](#分開資料庫帳號)都已就緒。遷移後會重新授權。使用既有 PostgreSQL 時加上 `--no-deps`。
 
    ```bash
    pointer_compose run --rm migrate
@@ -549,13 +557,15 @@ AI 預設停用。啟用後，系統把公開新聞與公告整理成繁體中�
 - **備份之後的異動**　團隊、清冊、部署與處理紀錄需重新登錄或由 CI/CD 重送。重新發現的漏洞會再次通報，即使原系統已通報過。
 - **漏掉步驟 4**　服務首次啟動時仍會認出還原的資料庫，並暫停既有的待送通知。之後可再執行步驟 4 補上中斷時間。
 - **不支援的情況**　直接複製資料目錄或使用磁碟快照時，系統認不出這是副本，舊通知可能重送。請改用本頁的備份檔。
-- **使用既有 PostgreSQL**　先建立空的資料庫，再從步驟 2 的 `restore` 開始。隨附的備份工具為 17 版，伺服器版本更新時請改用該版的 `pg_dump` 與 `pg_restore`。
+- **使用既有 PostgreSQL**　請 DBA 先建立空庫並完成分帳，再從步驟 2 的 `restore` 開始。隨附的備份工具為 17 版，伺服器版本更新時請改用該版的 `pg_dump` 與 `pg_restore`。
 
 ## 重跑驗收
 
 在本機 Docker 主機安裝 Go 1.27.5 以上（較舊的 Go 會自動下載）、Node 22.24 或 24、npm、Chrome、Python 3.11+、OpenSSL 與 rsync。執行 `bash deploy/check.sh T03`，參數是任務編號（例如 `T03` 或 `M6-load`），決定 `~/workspace/tests/pointer/` 下的目錄。腳本建立隔離副本，同時跑 Go 測試（含真實 PostgreSQL）、OpenAPI 驗證及映像建置，再並行部署四種組合，從 HTTPS 探針、API、瀏覽器與程序日誌驗證。API 回應逐一核對 OpenAPI。第二個獨立 PostgreSQL、合成情資網站、代理、郵件與 Slack 收件端及模擬 AI 供應端由測試設定建立。其中一個部署完全斷網，以離線情資包更新，再與直連及代理的判定逐項比對。另一個部署會刪除資料庫容器，從備份還原到新的資料目錄，並記錄 RPO 與 RTO。測試網路使用 198.18.0.0/16 內未占用的小網段。檢查結束會移除專用容器與網路，成功時移除本次映像，核對掛載後清理副本、暫存、快取與合成資料，保留 `evidence/` 與 `KEEP.md`。失敗時依該次目錄查核，先確認容器與掛載已解除再清理。驗證以簽發測試 Token 的獨立 HTTPS 容器模擬企業端，沒有連線至正式企業 OIDC。
 
-加上 `LOAD=1` 會在功能驗收後，用同一組映像執行參考負載，另需約 50 分鐘、20 GB 磁碟與 11 個以上的處理器核心，例如 `LOAD=1 bash deploy/check.sh T14`。資料為 1,000 個服務、500 萬筆元件與 50 萬筆漏洞。50 人同時操作 30 分鐘，期間加入命中 1、100、1,000 個服務的公告，核對速度、命中的服務及首次派送。結果在 `evidence/load.json`。
+加上 `LOAD=1` 會在功能驗收後，用同一組映像執行同機負載比較，另需約 50 分鐘、20 GB 磁碟與 11 個以上的處理器核心，例如 `LOAD=1 bash deploy/check.sh T14`。資料為 1,000 個服務、500 萬筆元件與 50 萬筆漏洞。50 人同時操作 30 分鐘，期間加入命中 1、100、1,000 個服務的公告，核對速度、命中的服務及首次派送。結果在 `evidence/load.json`。
+
+正式參考負載請先依[分離壓測端說明](tests/load/README.md)準備獨立主機，再於站端執行 `LOAD=1 LOAD_SSH=load-reader bash deploy/check.sh M24-load`。逐告警從第一筆重大通知的 `notice.created_at` 算到首次 `delivery_attempt.dispatched_at`，各組取最慢值。缺值或時間倒置計入 `unsent`。`referenceCandidate=true` 仍須人工覆核。
 
 
 ### 快速定位退化

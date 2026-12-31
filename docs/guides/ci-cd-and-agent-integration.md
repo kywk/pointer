@@ -100,7 +100,7 @@ python3 -I -B pointer.py snapshot cd.json observation-43
 ### HP12 從 V28 升級與回復
 
 1. 依[部署手冊](../../deploy/README.md)封鎖流量與寫入，停 web、API 和分離的 worker。保存舊版映像、設定、遷移檔並另管主金鑰。執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認校驗檔、異機副本及空庫試還原，再升級。
-2. API 與 worker 維持 `AUTO_REMEDIATION=false`（預設關閉）。執行候選版遷移至 V31、核對就緒及心跳，依 [HP12](husky-acceptance.md#hp12) 重放舊請求、比對舊案及稽核、試走人工流程。先試送一個測試服務，對照人工判定後才在核准範圍設為 `true` 並重建相關程序。這是程序設定，勿假設只影響試送服務。
+2. API 與 worker 維持 `AUTO_REMEDIATION=false`（預設關閉）。執行候選版遷移至 V32、核對就緒及心跳，依 [HP12](husky-acceptance.md#hp12) 重放舊請求、比對舊案及稽核、試走人工流程。先試送一個測試服務，對照人工判定後才在核准範圍設為 `true` 並重建相關程序。這是程序設定，勿假設只影響試送服務。
 3. 異常時先關閉自動回填並讓設定生效，既有修復紀錄仍須檢查失效與回滾。再停派相關外掛，保留補送資料與人工流程。若須退回舊程式，停止寫入並確認遷移已停，保留原庫。依[備份與復原](backup-and-recovery.md)在新空庫以舊版檔案、相容備份及原主金鑰執行 restore、migrate、recover，核對通知及中斷後異動再切流。禁止刪遷移降版。
 
 ---
