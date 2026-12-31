@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "api": "https://pointer.example.org/api/v1",
+  "serviceId": 1,
+  "tokenEnv": "POINTER_ORDERS_TOKEN",
+  "source": "spring",
+  "sbom": "bom.cdx.json",
+  "sbomSha256": "dc7e1ae88a616267a52a2db27ccb6bb39e29167db15c9acef00fe663c3851def",
+  "expected": ["pkg:maven/org.springframework.boot/spring-boot@3.3.0", "pkg:maven/org.springframework/spring-core@6.1.8"],
+  "build": {
+    "buildId": "orders-42",
+    "version": "1.0.0",
+    "repoUrl": "https://git.example.org/team/orders.git",
+    "commitSha": "0123456789abcdef0123456789abcdef01234567",
+    "branch": "main",
+    "sourceProvider": "gitlab",
+    "imageDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}

@@ -1,0 +1,128 @@
+import hashlib
+import json
+import os
+import tempfile
+import unittest
+import http.client
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from threading import Thread
+from unittest.mock import patch
+
+import pointer as cli
+
+
+class Receiver(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def receive(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.calls.append((self.path, self.headers, body))
+        code, payload = self.server.responses.pop(0)
+        if not code:  # lost reply
+            return
+        self.send_response(code)
+        self.end_headers()
+        self.wfile.write(json.dumps(payload).encode())
+
+    do_GET = do_POST = receive
+
+
+class Integration(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.config = self.root / "config.json"
+        self.cfg = json.loads(Path("config.example.json").read_bytes())
+        self.bom = self.root / "spring/bom.cdx.json"
+        self.bom.parent.mkdir()
+        self.bom.write_bytes(Path("spring/bom.cdx.json").read_bytes())
+        self.out = self.root / "out"
+
+    def run_cli(self, command, *args):
+        self.config.write_text(json.dumps(self.cfg))
+        return cli.run([command, str(self.config), str(self.out), *args])
+
+    def test_invalid_evidence(self):
+        self.cfg["build"]["commitSha"] = "a" * 40
+        self.assertEqual(self.run_cli("prepare")["reason"], "source_mismatch")
+        self.assertFalse((self.out / "build.json").exists())
+        self.bom.unlink()
+        self.out = self.root / "check"
+        self.bom.symlink_to(Path("spring/bom.cdx.json").resolve())
+        self.assertEqual(self.run_cli("validate")["reason"], "unsafe_path")
+
+    def test_reuse_or_generate(self):
+        original = self.bom.read_bytes()
+        doc = json.loads(original)
+        for version, expected in (("1.7", "ready"), ("1.5", "failed")):
+            doc["specVersion"] = version
+            self.bom.write_text(json.dumps(doc))
+            self.cfg["sbomSha256"] = hashlib.sha256(self.bom.read_bytes()).hexdigest()
+            self.out = self.root / version
+            with patch("pointer.generate", side_effect=AssertionError):
+                self.assertEqual(self.run_cli("prepare")["status"], expected)
+        self.bom.unlink()
+        del self.cfg["sbomSha256"]
+
+        def cdxgen(command, **kwargs):
+            self.assertNotIn("POINTER_ORDERS_TOKEN", kwargs["env"])
+            if "--version" not in command:
+                Path(command[command.index("-o") + 1]).write_bytes(original)
+            return cli.subprocess.CompletedProcess(command, 0, stdout=cli.CDXGEN.encode())
+
+        self.out = self.root / "generated"
+        with patch.dict(os.environ, {"PATH": os.environ["PATH"]}, clear=True), \
+             patch("pointer.subprocess.run", side_effect=cdxgen):
+            result = self.run_cli("prepare")
+            self.assertEqual(result["status"], "ready")
+            with self.assertRaisesRegex(cli.Failure, "digest_mismatch"):
+                cli.attachments(self.cfg, self.out)
+            os.environ["POINTER_GENERATED_SHA256"] = result["sbomSha256"]
+            self.assertEqual(cli.attachments(self.cfg, self.out)[0], original)
+
+    def test_delivery(self):
+        self.assertEqual(self.run_cli("prepare")["status"], "ready")
+        server = HTTPServer(("127.0.0.1", 0), Receiver)
+        self.addCleanup(server.server_close)
+        Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.shutdown)
+        server.calls = []
+        accepted = {"jobId": 8, "buildName": "orders-42", "buildId": 2, "sbomId": 3}
+        server.responses = [(0, {}), (429, {}), (202, accepted), (404, {}),
+                            (200, {"jobId": 8, "status": "processing"}),
+                            (200, {"jobId": 8, "status": "completed"})]
+        with patch.dict(os.environ, {self.cfg["tokenEnv"]: "test-only"}), \
+             patch("pointer.HTTPSConnection", side_effect=lambda host, timeout:
+                   http.client.HTTPConnection(*server.server_address, timeout=timeout)), \
+             patch("pointer.time.sleep"):
+            result = self.run_cli("upload")
+            self.assertEqual((result["status"], result["jobId"], result["retries"]), ("accepted", 8, 2))
+            self.assertEqual(self.run_cli("poll", "8")["status"], "completed")
+            self.assertEqual(len(server.calls), 6)
+            base = "/api/v1/services/1/sboms/ingest"
+            for path, headers, body in server.calls[:3]:
+                self.assertEqual(path, base)
+                self.assertEqual(headers["Authorization"], "Bearer test-only")
+                self.assertEqual(headers["Idempotency-Key"], server.calls[0][1]["Idempotency-Key"])
+                self.assertEqual(body, server.calls[0][2])
+                self.assertIn(self.bom.read_bytes(), body)
+            self.assertTrue(all(p == base + "/jobs/8" for p, _, _ in server.calls[3:]))
+            server.responses = [(202, accepted), (200, {"jobId": 8, "status": "failed", "errorCode": "test-only"})]
+            self.assertEqual(self.run_cli("upload")["status"], "failed")
+            self.assertEqual(server.calls[6][2], server.calls[0][2])
+            server.responses = [(202, accepted), (200, {"jobId": 8, "status": "processing"})]
+            pending = self.run_cli("upload", "--timeout", "1")
+            self.assertEqual((pending["reason"], pending["jobId"], pending["status"]),
+                             ("timeout", 8, "processing"))
+            server.responses = [(503, {})] * 4
+            self.assertEqual(self.run_cli("upload")["retries"], 3)
+            for code in (401, 403, 409, 307):
+                server.responses = [(code, {"error": "test-only"})]
+                self.assertEqual(self.run_cli("upload")["reason"], f"http_{code}")
+                self.assertNotIn("test-only", (self.out / "result.json").read_text())
+            self.bom.unlink()
+            (self.out / "bom.cdx.json").write_bytes(b"{}")
+            self.assertEqual(self.run_cli("upload")["reason"], "digest_mismatch")
