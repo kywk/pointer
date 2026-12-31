@@ -4,11 +4,11 @@
 
 ## 手動發布與本機 CI
 
-**目前尚不可正式發布。** 先依[上線驗收表](../docs/requirements/release.md)取得同一候選版的通過證據與核准。以下入口使用 Python 3.9+、本機 Docker Compose 與既有 YAML，不會排程或自動發布。
+**目前尚不可正式發布。** 先依[上線驗收表](../docs/requirements/release.md)取得同一候選版的通過證據與核准。以下入口使用 Python 3.11+、本機 Docker Compose 與既有 YAML，不會排程或自動發布。
 
 ### 免容器檢查
 
-在儲存庫根目錄執行。先將 `TMPDIR` 指向已確認的專屬工作區絕對路徑。需要 OpenSSL 與支援 `!reset` 的 Compose。測試建立短效合成憑證，自動清除，使用無效 Docker socket 解析四種組合，發布參數只交給替身。
+在[隔離副本](../docs/guides/local-development.md)根目錄執行。先將 `TMPDIR` 指向已確認的專屬工作區絕對路徑。需要 OpenSSL 與支援 `!reset` 的 Compose。測試在本機回環位址啟動短效 HTTPS 服務並建立合成憑證，自動清除，使用無效 Docker socket 解析四種組合，發布參數只交給替身。
 
 ```bash
 bash -n deploy/check.sh && sh -n deploy/backup.sh && sh -n deploy/roles.sh &&
@@ -19,12 +19,12 @@ bash -n deploy/check.sh && sh -n deploy/backup.sh && sh -n deploy/roles.sh &&
 
 ### 設定與預檢
 
-依 [.env.example](.env.example) 由受管環境注入已匯出的變數。使用乾淨的 shell，勿開啟命令追蹤。腳本忽略 `.env` 與 `COMPOSE_*`，請先核對 Docker context 指向本機。專案名稱固定且獨占，升級沿用原名、資料庫及 Worker 拓撲。下例用外部資料庫、合併 Worker。
+依 [.env.example](.env.example) 由受管環境注入已匯出的變數。使用乾淨的 Bash（清除 COMPOSE_*，不載入 .env），勿開啟命令追蹤。腳本忽略 `.env` 與 `COMPOSE_*`，請先核對 Docker context 指向本機。專案名稱固定且獨占，升級沿用原名、資料庫及 Worker 拓撲。下例用外部資料庫、合併 Worker。
 
 - `VERSION` 使用唯一映像標籤，勿沿用範例值。`PUBLIC_ORIGIN` 填 HTTPS 來源，不帶路徑或尾斜線。OIDC 三欄一起填或全留空。
 - `MASTER_KEY` 為 32 個隨機位元組的標準 Base64，只在首次安裝產生，另行託管。明填 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGSSLMODE`。三組帳號與密碼各自不同，帳號用小寫英數、底線或連字號，以小寫字母或底線開頭。
 - 外部庫先[分帳](#分開資料庫帳號)，使用 DNS 名稱（保留 db 給內建庫）與 `verify-full`。先在隔離環境確認 Go、Flyway、備份與還原工具都信任簽發者，私有 CA 需另配信任鏈。內建庫改用 `bundled`，設定 db、5432、disable，另備 `PGDATA_DIR`。
-- `TLS_DIR` 放入 site.crt 與未加密的 site.key，限制私鑰讀權。`BACKUP_DIR` 使用專屬異機儲存。掛載目錄須先建立，使用互不包含、無符號連結的絕對路徑。
+- `TLS_DIR` 放入 site.crt 與未加密的 site.key，SAN 必須涵蓋 PUBLIC_ORIGIN 主機，兩檔皆不可為符號連結。私鑰使用 600 或 400 並確認容器可讀。`BACKUP_DIR` 使用專屬異機儲存。掛載目錄須先建立，使用互不包含、無符號連結的絕對路徑。
 
 ```bash
 project=pointer
@@ -41,30 +41,46 @@ pointer_compose() {
 python3 -B deploy/release.py check "${options[@]}"
 ```
 
-預檢只讀設定、目錄與憑證配對，執行 `compose config --quiet`。不建置、不拉映像、不連服務、不寫入資料。憑證效期與主機名、實際權限、空間、選用參數、備份可還原性與映像身分仍需另驗。
+預檢檢查三組帳密、掛載目錄分隔、備份時間（逗號分隔的 HH:MM）及正整數保留天數。在記憶體內用所提供憑證驗證私鑰配對、效期與主機名稱，另執行 `compose config --quiet`。不連服務或建置映像。實際 CA 信任、磁碟與掛載讀寫權限仍需在部署環境驗證。
+
+### 建置並送審
+
+在可信任的建置端使用乾淨的同版原始碼、與部署端相同的平台及獨立的唯一 VERSION。以下步驟不需要正式機密。
+
+```bash
+set -euo pipefail
+: "${VERSION:?先匯出候選版號}"
+docker build --build-arg VERSION="$VERSION" -t "pointer-server:$VERSION" services/server
+docker build --build-arg VERSION="$VERSION" -t "pointer-web:$VERSION" apps/web
+python3 -B deploy/release.py manifest
+```
+
+保存輸出 JSON、Git 版次、平台、掃描與驗收紀錄。JSON 的 `sha256` 涵蓋兩個標籤與本機映像 ID、三份 Compose、部署及備份分帳腳本、整個 db/migrations 目錄。請保持該目錄乾淨，僅放受版控的遷移檔。核准紀錄另列主機、專案、資料庫、Worker 拓撲與受管設定版次。摘要不含環境設定，也無法證明核准者身分。限制 Docker 管理權，從核對到啟動期間禁止並行發布、重新標記或修改檔案。
 
 ### 核准後操作
 
-1. 在建置端以相同設定執行 `pointer_compose build api web`，掃描並保存映像 ID、程式版次與對應遷移檔。部署端先載入已驗收的兩個映像與 Compose 固定摘要的相依映像，逐一比對。使用同一版原始碼。保留上一版映像、設定、主金鑰與遷移檔。
-2. 升級時先封鎖流量與外部寫入，依舊版設定停止 web、api 及分離的 worker。等排程備份結束，執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認成功、異機副本及校驗檔，停止 backup。核對[升級注意事項](#從-v15-升級到-v22)。首次安裝使用空庫。
-3. 切到核准版設定。從核准紀錄獨立填入 `APPROVED_VERSION`。腳本只比對標籤，授權與映像核對由操作人負責。執行下列命令，任一步失敗即停止，維持流量關閉。
+1. 部署端先載入驗收過的兩個映像與 Compose 固定摘要的相依映像。用同版程式執行 `python3 -B deploy/release.py manifest` 比對核准 JSON，於停機前完成預檢。保留上一版映像、核准紀錄、設定、主金鑰與遷移檔。
+2. 升級時先封鎖流量與外部寫入，依舊版設定停止 web、api 及分離的 worker。等排程備份結束，執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認成功、異機副本及校驗檔，停止 backup。核對[升級至 V31 的注意事項](../docs/guides/backup-and-recovery.md)。首次安裝使用空庫。
+3. 切到核准版設定。從受保護的核准紀錄獨立填入 `APPROVED_VERSION` 與 `APPROVED_SHA256`（JSON 的 sha256 欄，64 位小寫十六進位）。舊指令只提供版本會失敗。切勿直接以部署端即時計算值代替核准值。執行下列命令，任一步失敗即停止，維持流量關閉。
 
 ```bash
-python3 -B deploy/release.py apply "${options[@]}" --approved-version "${APPROVED_VERSION:?}" &&
+python3 -B deploy/release.py apply "${options[@]}" --approved-version "${APPROVED_VERSION:?}" \
+  --approved-sha256 "${APPROVED_SHA256:?}" &&
   pointer_compose ps -a &&
-  curl -fsS --max-time 10 "$PUBLIC_ORIGIN/health/ready" &&
-  curl -fsS --max-time 10 "$PUBLIC_ORIGIN/api/v1/status"
+  python3 -B deploy/verify.py --origin "$PUBLIC_ORIGIN" --approved-version "$APPROVED_VERSION"
 ```
 
-確認 migrate 成功退出、兩個端點回 200 與 ready、status 的 version 及網頁版本符合核准版。再核對登入、Worker 心跳、來源更新、備份紀錄與通知佇列，才恢復流量。Compose 等待上限 180 秒，逾時不代表遷移已停止。
+探針從可直連目標的管理端執行，私有 CA 加上 `--ca-file /path/to/ca.pem`。若入口仍指向舊站，先在管理端將同一 DNS 名稱解析到新站。首次安裝先完成[首次登入](#首次登入)。確認 migrate 成功退出（V31）、兩個端點回 200 與 ready、status 的 version 及網頁版本符合核准版。再核對登入、Worker 心跳、來源更新、備份紀錄與通知佇列，才恢復流量。Compose 等待上限 180 秒，逾時不代表遷移已停止。
 
-**失敗回復**　先用 `pointer_compose logs --tail 100 migrate api web backup` 查核，分離時另查 worker。確認遷移已停止，阻止新舊程序同時寫入。只有確認資料與舊版相容且遷移未變時，才可用舊版設定、映像與核准版號重新執行上述操作。其餘情況保留原庫，依[從備份還原](#從備份還原)用舊版檔案還原到新空庫、執行 migrate 與 recover，將該節啟動步驟換成上述 apply，核對待送通知與中斷後資料再切流。禁止直接降版 schema 或清除原資料目錄。
+**失敗回復**　先用 `pointer_compose logs --tail 100 migrate api web backup` 查核，分離時另查 worker。確認遷移已停止，阻止新舊程序同時寫入。只有確認資料與舊版相容且遷移未變時，才可用舊版設定、映像、核准版號與對應摘要重新執行上述操作。其餘情況保留原庫，依[從備份還原](#從備份還原)用舊版檔案還原到新空庫、執行 migrate 與 recover，將該節啟動步驟換成上述 apply，核對待送通知與中斷後資料再切流。禁止直接降版 schema 或清除原資料目錄。
 
 ## 部署改善待辦
 
+依[資安落地清單](../docs/guides/security-rollout.md)指派責任與核對證據。
+
 依[開發交接](../docs/tracking/handoff/handoff.md)安排優先順序，進度統一記在[上線驗收表](../docs/requirements/release.md#發布條件與證據)。同一候選版的 R01～R11 全數通過並取得核准後才能發布。
 
-**驗證界線**　本次發布入口僅驗過腳本語法、合成設定、Compose 靜態解析與命令替身。未建置映像、啟動容器或部署，未重跑 Go、資料庫、OpenAPI、瀏覽器、健康探針及下列實機驗收。舊版數據僅供比較。
+**驗證界線**　本次發布入口僅驗過腳本語法、合成設定、Compose 靜態解析、命令替身與本機合成 HTTPS。未建置映像、啟動容器或部署，未重跑 Go、資料庫、OpenAPI、瀏覽器、實機健康探針及下列實機驗收。舊版數據僅供比較。
 
 ### P0　正式發布前完成
 
@@ -82,7 +98,7 @@ python3 -B deploy/release.py apply "${options[@]}" --approved-version "${APPROVE
 
 ### P2　交付追溯
 
-Web 建置會更新套件，僅比對標籤可能誤用重建映像。將候選版、映像 ID、遷移檔及驗收結果列入同一份核准紀錄，抽查能逐一對回部署產物。若將[免容器檢查](#免容器檢查)納入合併條件，驗證失敗時會阻擋合併，通過後仍須[人工核准發布](#核准後操作)。
+Web 建置會更新套件。保留 manifest 與同版驗收結果，將摘要納入簽章核准流程，抽查能逐一對回部署產物。若將[免容器檢查](#免容器檢查)納入合併條件，驗證失敗時會阻擋合併，通過後仍須[人工核准發布](#核准後操作)。
 
 ## 在空白環境啟動
 
@@ -91,6 +107,8 @@ Web 建置會更新套件，僅比對標籤可能誤用重建映像。將候選�
 ```bash
 set -eu
 umask 077
+export PGHOST=db PGPORT=5432 PGDATABASE=pointer PGUSER=pointer PGSSLMODE=disable
+export BIND_ADDRESS=127.0.0.1 HTTPS_PORT=8443
 base="$HOME/workspace/tests/pointer/demo"
 mkdir -p "$base"
 test "$(realpath "$base")" = "$base"
@@ -105,7 +123,7 @@ export MASTER_KEY="$(openssl rand -base64 32)" PUBLIC_ORIGIN=https://localhost:8
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
   -addext subjectAltName=DNS:localhost -keyout "$TLS_DIR/site.key" -out "$TLS_DIR/site.crt"
 pointer_compose() {
-  docker compose -p "pointer-$VERSION" -f deploy/compose.yaml -f deploy/postgres.yaml "$@"
+  docker compose --env-file /dev/null -p "pointer-$VERSION" -f deploy/compose.yaml -f deploy/postgres.yaml "$@"
 }
 pointer_compose build api web
 pointer_compose up -d --no-build
@@ -198,13 +216,15 @@ Dockerfile 與 Compose 以摘要固定映像，不會自動取得新版。更新
 
 ## 部署前掃描映像
 
-`pointer-server` 只含程式與憑證清單，`pointer-web` 建置時會更新系統套件。PostgreSQL 與 Flyway 使用官方映像，發布後仍可能出現已有修補的漏洞。部署與驗收固定使用相同的映像摘要。在已設定部署環境變數的 shell 中，掃描實際要使用的映像。升級時應一併更新 Compose、外部資料庫測試與 check.sh 中的摘要，再重跑驗收。**本候選版仍禁止發布**，剩餘弱點須由使用者或資安團隊裁決，詳見[上線驗收表](../docs/requirements/release.md)。
+`pointer-server` 只含程式與憑證清單，`pointer-web` 建置時會更新系統套件。PostgreSQL 與 Flyway 使用官方映像，發布後仍可能出現已有修補的漏洞。部署與驗收固定使用相同的映像摘要。在隔離掃描機安裝經核准的 Trivy CLI，使用測試設定定義上方 pointer_compose，載入全部候選映像並更新弱點資料庫。下列指令列出所有嚴重度的發現項目，須另行裁決，結束碼 0 不代表沒有弱點。升級時應一併更新 Compose、外部資料庫測試與 check.sh 中的摘要，再重跑驗收。**本候選版仍禁止發布**，剩餘弱點須由使用者或資安團隊裁決，詳見[上線驗收表](../docs/requirements/release.md)。
 
 ```bash
-docker compose -f deploy/compose.yaml -f deploy/postgres.yaml config --images | sort -u |
+set -eo pipefail
+images=$(pointer_compose config --images | sort -u)
+test -n "$images"
 while read -r image; do
-  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.77.0 image --scanners vuln --severity HIGH,CRITICAL "$image"
-done
+  trivy image --image-src docker --scanners vuln "$image"
+done <<< "$images"
 ```
 
 ## 首次登入

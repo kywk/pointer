@@ -44,13 +44,13 @@ Inject variables from a managed secret store; never commit live `.env` files. Te
 
 | Variable | Required | Default | Notes |
 | --- | --- | --- | --- |
-| `PGHOST` | External DB | `db` | Database DNS hostname (`db` is reserved for bundled PostgreSQL) |
-| `PGPORT` | No | `5432` | PostgreSQL port |
-| `PGDATABASE` | No | `pointer` | Dedicated database name (empty DB on initial install) |
-| `PGSSLMODE` | External: `verify-full` | `disable` | Use `verify-full` for external PostgreSQL and trust the CA in Go/Flyway/backup containers |
-| `PGUSER` / `PGPASSWORD` | Yes | `pointer` / — | Database owner; used **only** by `migrate` and `restore` |
-| `APP_PGUSER` / `APP_PGPASSWORD` | Recommended | `pointer_app` / — | Runtime account for `api` & `worker` (read/write app data; append-only + result update on `audit`) |
-| `BACKUP_PGUSER` / `BACKUP_PGPASSWORD` | Recommended | `pointer_backup` / — | Backup account (read-only + backup run log writes) |
+| `PGHOST` | Yes | `db` | Database DNS hostname (`db` is reserved for bundled PostgreSQL) |
+| `PGPORT` | Yes | `5432` | PostgreSQL port |
+| `PGDATABASE` | Yes | `pointer` | Dedicated database name (empty DB on initial install) |
+| `PGSSLMODE` | Yes | `disable` | Use `verify-full` for external PostgreSQL and trust the CA in Go/Flyway/backup containers |
+| `PGUSER` / `PGPASSWORD` | Yes | `pointer` / — | Database owner; used for migrations, restore and bundled DB initialization and role setup |
+| `APP_PGUSER` / `APP_PGPASSWORD` | Yes | `pointer_app` / — | Runtime account for `api` & `worker` (read/write app data; append-only + result update on `audit`) |
+| `BACKUP_PGUSER` / `BACKUP_PGPASSWORD` | Yes | `pointer_backup` / — | Backup account (read-only + backup run log writes) |
 | `PG_SHARED_BUFFERS` | No | `1GB` | Bundled PostgreSQL `shared_buffers` (`8GB` on 32 GiB host) |
 | `PG_CACHE_SIZE` | No | `3GB` | Bundled PostgreSQL `effective_cache_size` (`20GB` on 32 GiB host) |
 
@@ -74,6 +74,7 @@ Inject variables from a managed secret store; never commit live `.env` files. Te
 | `SOURCE_INTERNAL_HOSTS` | No | Empty | Comma-separated internal hostnames (mirrors, internal AI, controlled analysis agent) allowed to connect directly without proxy |
 | `SLACK_API_URL` | No | `https://slack.com/api` | Override HTTPS URL when routing Slack through an internal gateway |
 | `PRODUCTION_ENVIRONMENTS` | No | `production,prod` | Comma-separated production environment names (case-insensitive) governing production alerts and automatic Stage-2 code analysis |
+| `AUTO_REMEDIATION` | No | `false` | Keep disabled until V31 evidence checks and rollback rehearsal pass |
 | `SBOM_MAX_BYTES` | No | `20971520` (20 MiB) | Max SBOM upload size (up to ~64 MiB; sync [apps/web/nginx.conf](../../apps/web/nginx.conf) if raising past 64 MiB) |
 | `BUNDLE_MAX_BYTES` | No | `2147483648` (2 GiB) | Max offline intel bundle size (up to 4 GiB; ensure equal `/tmp` headroom on API and Worker) |
 | `BACKUP_AT` | No | `02:30,14:30` | Daily scheduled backup times (in system notification timezone) |
@@ -81,20 +82,21 @@ Inject variables from a managed secret store; never commit live `.env` files. Te
 
 ---
 
-## 3. Preflight Check & Approved Apply
+## 3. Approved rollout
+
+Use Python 3.11+, Bash and a local Docker context. Start with a clean shell and exported variables. The table lists Compose defaults. The release script requires explicit database settings and three distinct accounts and passwords. For bundled PostgreSQL use `db`, `5432`, `disable`. Use regular TLS files, a private key with mode 600 or 400 and a valid certificate with a SAN matching the origin. Static checks cover these settings, the backup schedule and Compose syntax. Test actual mount access and CA trust separately.
+
+Build once per platform following the [runbook](../../deploy/README.md). On the build host, export VERSION and run `python3 -B deploy/release.py manifest`. Retain the JSON with the scan, acceptance results and approval. Transfer the exact images and checkout. Obtain both approved values independently from the protected record. The digest covers image IDs, deployment files and migrations. Verify host, topology and configuration separately. Prevent concurrent changes. For upgrades stop traffic and writers, back up and verify recovery before apply.
 
 ```bash
-# 1. Static preflight (no containers started, no writes)
-python3 -B deploy/release.py check --project pointer --database external --split
-
-# 2. Apply approved release candidate
-python3 -B deploy/release.py apply --project pointer --database external --split \
-  --approved-version "${APPROVED_VERSION:?}"
-
-# 3. Post-deploy health verification
-curl -fsS "$PUBLIC_ORIGIN/health/ready"
-curl -fsS "$PUBLIC_ORIGIN/api/v1/status"
+options=(--project pointer --database external --split)
+python3 -B deploy/release.py check "${options[@]}" &&
+  python3 -B deploy/release.py apply "${options[@]}" \
+    --approved-version "${APPROVED_VERSION:?}" --approved-sha256 "${APPROVED_SHA256:?}" &&
+  python3 -B deploy/verify.py --origin "${PUBLIC_ORIGIN:?}" --approved-version "$APPROVED_VERSION"
 ```
+
+On failure, keep traffic closed and follow [recovery](backup-and-recovery.en.md). Use `--ca-file` for a private CA. Before opening traffic confirm migration V31, UI version, first admin login, Worker activity, feed freshness, backups and notification delivery.
 
 ---
 
@@ -102,4 +104,4 @@ curl -fsS "$PUBLIC_ORIGIN/api/v1/status"
 
 - **Reference host**: 8 vCPU, 32 GiB RAM, SSD (co-located app + PostgreSQL for ~1,000 services / 5M components / 500K vulnerabilities).
 - **External PostgreSQL tuning**: `shared_buffers=8GB`, `effective_cache_size=20GB`, `work_mem=16MB`, `random_page_cost=1.1` (Pointer disables JIT per connection and sets `pgxpool` `MaxConns >= 32`).
-- **Disk headroom**: ~6 GB base DB; budget additional space for WAL, 30-day backups, `V15`–`V28` index builds, and ≥ 5 GB `/tmp` for OSV / offline bundles.
+- **Disk headroom**: ~6 GB base DB; budget additional space for WAL, 30-day backups, `V15`–`V31` index builds, and ≥ 5 GB `/tmp` for OSV / offline bundles.

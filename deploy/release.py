@@ -1,6 +1,8 @@
 """Manual release of previously built Pointer images on a local Compose host."""
 import argparse
 import base64
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -16,12 +18,59 @@ def require(condition, field):
         raise SystemExit(f"請檢查 {field}")
 
 
+def check_tls(directory, hostname):
+    cert, key = directory / "site.crt", directory / "site.key"
+    require(all(p.is_file() and not p.is_symlink() for p in (cert, key)), "TLS 檔案")
+    require((key.stat().st_mode & 0o7777) in (0o600, 0o400), "site.key 權限 (600 或 400)")
+    server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.load_cert_chain(cert, key, password=b"")
+    # Trust the supplied leaf only for an offline name/time check. The live
+    # probe independently checks the real trust chain.
+    client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    client.hostname_checks_common_name = False
+    client.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    client.load_verify_locations(cafile=str(cert))
+    to_server, to_client = ssl.MemoryBIO(), ssl.MemoryBIO()
+    peer = server.wrap_bio(to_server, to_client, server_side=True)
+    probe = client.wrap_bio(to_client, to_server, server_hostname=hostname)
+    for _ in range(10):
+        for endpoint in (probe, peer):
+            try:
+                endpoint.do_handshake()
+            except ssl.SSLWantReadError:
+                continue
+            if endpoint is probe:
+                return
+    raise SystemExit("TLS 握手未完成")
+
+
+def manifest(version, env):
+    images = {}
+    for service in ("server", "web"):
+        tag = f"pointer-{service}:{version}"
+        result = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag],
+                                capture_output=True, env=env)
+        identity = result.stdout.strip()
+        require(result.returncode == 0 and re.fullmatch(rb"sha256:[0-9a-f]{64}", identity), tag)
+        images[tag] = identity.decode("ascii")
+    migrations = DEPLOY.parent / "db/migrations"
+    require(not migrations.is_symlink() and (migrations / "afterMigrate.sql").is_file()
+            and any(migrations.glob("V*__*.sql")), "db/migrations")
+    paths = [DEPLOY / name for name in ("compose.yaml", "postgres.yaml", "split.yaml",
+                                        "roles.sh", "backup.sh", "release.py", "verify.py")]
+    files = {}
+    for path in paths + sorted(migrations.iterdir()):
+        require(path.is_file() and not path.is_symlink(), "部署檔案與遷移目錄")
+        files[str(path.relative_to(DEPLOY.parent))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    record = {"images": images, "files": files}
+    digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
+    return dict(record, sha256=digest)
+
+
 def validate(env, bundled):
     for field in ("VERSION", "PUBLIC_ORIGIN", "MASTER_KEY", "PGHOST", "PGPORT",
                   "PGDATABASE", "PGSSLMODE", "TLS_DIR", "BACKUP_DIR"):
         require(env.get(field, "").strip(), field)
-    require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", env["VERSION"])
-            and env["VERSION"] != "latest", "VERSION")
     try:
         require(len(base64.b64decode(env["MASTER_KEY"], validate=True)) == 32, "MASTER_KEY")
     except ValueError:
@@ -65,23 +114,36 @@ def validate(env, bundled):
         require(path != Path("/") and all(path != p and path not in p.parents
                                           and p not in path.parents for p in paths), field)
         paths.append(path)
+    require(re.fullmatch(r"[1-9][0-9]*", env.get("BACKUP_KEEP_DAYS", "30")), "BACKUP_KEEP_DAYS")
+    for clock in env.get("BACKUP_AT", "02:30,14:30").split(","):
+        require(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", clock), "BACKUP_AT")
     try:
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(paths[0] / "site.crt", paths[0] / "site.key", password=b"")
+        check_tls(paths[0], urlsplit(env["PUBLIC_ORIGIN"]).hostname)
     except (OSError, ValueError):
-        raise SystemExit("請檢查 site.crt 與未加密的 site.key 是否成對且可讀") from None
+        raise SystemExit("請檢查 TLS 憑證效期、SAN、私鑰配對與讀取權限") from None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["check", "apply"])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--database", required=True, choices=["external", "bundled"])
+    parser.add_argument("action", choices=["check", "manifest", "apply"])
+    parser.add_argument("--project")
+    parser.add_argument("--database", choices=["external", "bundled"])
     parser.add_argument("--split", action="store_true")
     parser.add_argument("--approved-version")
+    parser.add_argument("--approved-sha256")
     args = parser.parse_args()
-    require(re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project), "--project")
     env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
+    version = env.get("VERSION", "")
+    require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", version)
+            and version != "latest", "VERSION")
+    if args.action == "manifest":
+        try:
+            print(json.dumps(manifest(version, env), sort_keys=True, indent=2))
+        except OSError:
+            raise SystemExit("無法讀取發布檔案或執行 Docker") from None
+        return
+    require(re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project or ""), "--project")
+    require(args.database, "--database")
     bundled = args.database == "bundled"
     validate(env, bundled)
     command = ["docker", "compose", "--env-file", os.devnull, "-p", args.project,
@@ -96,14 +158,18 @@ def main():
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         require(result.returncode == 0, "Docker Compose 版本、設定與掛載格式")
         print("靜態預檢通過", flush=True)
-        if args.action == "apply":
-            require(args.approved_version == env["VERSION"], "--approved-version")
-            result = subprocess.run(command + ["up", "-d", "--no-build", "--pull", "never",
-                                                "--wait", "--wait-timeout", "180"],
-                                    cwd=DEPLOY, env=env)
-            raise SystemExit(result.returncode)
+        if args.action == "check":
+            return
+        require(args.approved_version == version, "--approved-version")
+        require(re.fullmatch("[0-9a-f]{64}", args.approved_sha256 or ""), "--approved-sha256")
+        record = manifest(version, env)
+        require(args.approved_sha256 == record["sha256"], "核准摘要與本機映像、部署檔案、遷移檔")
+        result = subprocess.run(command + ["up", "-d", "--no-build", "--pull", "never",
+                                           "--wait", "--wait-timeout", "180"],
+                                cwd=DEPLOY, env=env)
+        raise SystemExit(result.returncode)
     except OSError:
-        raise SystemExit("無法執行 Docker Compose") from None
+        raise SystemExit("無法讀取發布檔案或執行 Docker") from None
 
 
 if __name__ == "__main__":

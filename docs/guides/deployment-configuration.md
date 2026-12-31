@@ -20,7 +20,7 @@
 | 外部庫＋分離 Worker（正式推薦） | 既有 PostgreSQL | 獨立 `worker` 容器 | `-f deploy/compose.yaml -f deploy/split.yaml` | `--database external --split` |
 
 - **網路邊界**：僅 `web`（Nginx）對外提供 HTTPS（`${BIND_ADDRESS}:${HTTPS_PORT} -> 443`）；`api`、`worker`、`db` 皆不對宿主機公開連接埠。
-- **固定摘要**：映像於 Dockerfile 與 Compose 內皆以 SHA-256 摘要鎖定（PostgreSQL 17.12、Flyway 13.15.0），不會於重啟時漂移。
+- **固定摘要**：基底映像與 Compose 相依映像以 SHA-256 摘要鎖定（PostgreSQL 17.12、Flyway 13.15.0），不會於重啟時漂移。
 
 ---
 
@@ -44,13 +44,13 @@
 
 | 變數 | 必填 | 預設值 | 說明與安全規範 |
 | --- | --- | --- | --- |
-| `PGHOST` | 外部庫必填 | `db` | 資料庫主機 DNS 名稱（`db` 保留給隨附庫） |
-| `PGPORT` | 否 | `5432` | PostgreSQL 連接埠 |
-| `PGDATABASE` | 否 | `pointer` | 專用資料庫名稱（首次安裝須為空庫） |
-| `PGSSLMODE` | 外部庫建議 `verify-full` | `disable` | 外部庫強制設定 `verify-full`，並確保 Go／Flyway／備份容器信任 CA |
-| `PGUSER` / `PGPASSWORD` | 是 | `pointer` / — | 資料庫擁有者，**僅供 `migrate` 與 `restore` 使用** |
-| `APP_PGUSER` / `APP_PGPASSWORD` | 正式建議必填 | `pointer_app` / — | `api` 與 `worker` 執行帳號（讀寫業務資料；`audit` 僅允許新增與更新結果欄） |
-| `BACKUP_PGUSER` / `BACKUP_PGPASSWORD` | 正式建議必填 | `pointer_backup` / — | `backup` 執行帳號（唯讀＋寫入備份紀錄） |
+| `PGHOST` | 是 | `db` | 資料庫主機 DNS 名稱（`db` 保留給隨附庫） |
+| `PGPORT` | 是 | `5432` | PostgreSQL 連接埠 |
+| `PGDATABASE` | 是 | `pointer` | 專用資料庫名稱（首次安裝須為空庫） |
+| `PGSSLMODE` | 是 | `disable` | 外部庫強制設定 `verify-full`，並確保 Go／Flyway／備份容器信任 CA |
+| `PGUSER` / `PGPASSWORD` | 是 | `pointer` / — | 資料庫擁有者，供遷移與還原，隨附庫另用於初始化與分帳 |
+| `APP_PGUSER` / `APP_PGPASSWORD` | 是 | `pointer_app` / — | `api` 與 `worker` 執行帳號（讀寫業務資料；`audit` 僅允許新增與更新結果欄） |
+| `BACKUP_PGUSER` / `BACKUP_PGPASSWORD` | 是 | `pointer_backup` / — | `backup` 執行帳號（唯讀＋寫入備份紀錄） |
 | `PG_SHARED_BUFFERS` | 否 | `1GB` | 隨附庫 `shared_buffers`（32 GiB 主機建議 `8GB`） |
 | `PG_CACHE_SIZE` | 否 | `3GB` | 隨附庫 `effective_cache_size`（32 GiB 主機建議 `20GB`） |
 
@@ -76,6 +76,7 @@
 | `SOURCE_INTERNAL_HOSTS` | 否 | 空 | 逗號分隔之內網白名單主機名稱（內網情資鏡像、內網 AI 或受控分析代理端點）；列入者直連不經代理 |
 | `SLACK_API_URL` | 否 | `https://slack.com/api` | 經企業內部閘道轉送 Slack API 時指定的 HTTPS 位址 |
 | `PRODUCTION_ENVIRONMENTS` | 否 | `production,prod` | 逗號分隔之正式環境名稱（不分大小寫），決定是否開立正式告警與自動觸發第二階段程式碼分析 |
+| `AUTO_REMEDIATION` | 否 | `false` | 完成 V31 證據核對與還原演練後才啟用自動回填 |
 | `SBOM_MAX_BYTES` | 否 | `20971520`（20 MiB） | 單份 SBOM 上限（最高約 64 MiB；若調高超過 64 MiB 須同步調整 [apps/web/nginx.conf](../../apps/web/nginx.conf)） |
 | `BUNDLE_MAX_BYTES` | 否 | `2147483648`（2 GiB） | 離線情資包上傳上限（最高 4 GiB；API 與 Worker 的 `/tmp` 須各有等量空間） |
 | `BACKUP_AT` | 否 | `02:30,14:30` | 每日排程備份時間（依系統「通知設定」時區） |
@@ -83,22 +84,21 @@
 
 ---
 
-## 3. 預檢與核准發布流程
+## 3. 預檢與核准發布
 
-1. **靜態預檢（不啟動容器、不修改資料）**：
-   ```bash
-   python3 -B deploy/release.py check --project pointer --database external --split
-   ```
-   檢查必要變數、掛載目錄權限與隔離、TLS 憑證／私鑰配對與 `docker compose config --quiet`。
-2. **核准後套用**：
-   ```bash
-   python3 -B deploy/release.py apply --project pointer --database external --split \
-     --approved-version "${APPROVED_VERSION:?}"
-   ```
-3. **上線後確認**：
-   - `curl -fsS "$PUBLIC_ORIGIN/health/ready"` 回傳 `200` 與 `{"status":"ready"}`。
-   - `curl -fsS "$PUBLIC_ORIGIN/api/v1/status"` 回傳的 `version` 與核准版次一致。
-   - 核對 `migrate` 成功退出（最新 `V28`）、Worker 日誌心跳、來源更新與備份排程正常。
+使用 Python 3.11+、乾淨的 Bash 與本機 Docker。表列預設值供 Compose 參考，發布腳本要求明填資料庫連線與三組獨立帳密。隨附庫使用 `db`、`5432`、`disable`。憑證 SAN 須符合來源主機，私鑰權限 600 或 400，兩檔均不可用符號連結。靜態預檢會檢查上述條件、效期、備份排程與 Compose 語法。另驗掛載讀寫與實際信任鏈。
+
+依[發布手冊](../../deploy/README.md)建置一次，在建置端匯出 VERSION 後執行 `python3 -B deploy/release.py manifest`，將 JSON 與掃描結果及驗收證據送審。部署端載入同批映像與同版檔案，從受保護的核准紀錄取得版本與摘要。摘要涵蓋映像 ID、部署檔與遷移檔，主機、拓撲與設定須另驗。禁止並行變更。升級前先停流量、停寫、備份並確認可復原。
+
+```bash
+options=(--project pointer --database external --split)
+python3 -B deploy/release.py check "${options[@]}" &&
+  python3 -B deploy/release.py apply "${options[@]}" \
+    --approved-version "${APPROVED_VERSION:?}" --approved-sha256 "${APPROVED_SHA256:?}" &&
+  python3 -B deploy/verify.py --origin "${PUBLIC_ORIGIN:?}" --approved-version "$APPROVED_VERSION"
+```
+
+失敗時維持流量關閉，依[復原指南](backup-and-recovery.md)處理。私有 CA 可在探針加上 `--ca-file`。放行前另核對 V31 遷移、網頁版次、管理者登入、Worker、來源更新、備份與通知送達。詳見[資安落地清單](security-rollout.md)。
 
 ---
 
@@ -106,4 +106,4 @@
 
 - **參考硬體**：8 vCPU、32 GiB RAM、SSD（同機部署應用與 PostgreSQL，約 1,000 服務／500 萬元件／50 萬漏洞）。
 - **外部 PostgreSQL 建議**：`shared_buffers=8GB`、`effective_cache_size=20GB`、`work_mem=16MB`、`random_page_cost=1.1`（應用程式連線已自動 `SET jit=off`，`pgxpool` 預設 `MaxConns >= 32`）。
-- **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、`V15`～`V28` 索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。
+- **磁碟空間**：參考規模資料庫約 6 GB；請為資料表、WAL、30 天備份、`V15`～`V31` 索引重建與 OSV／離線包 `/tmp` 暫存（至少 5 GB）預留充足餘量。
