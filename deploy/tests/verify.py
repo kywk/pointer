@@ -33,7 +33,16 @@ subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-da
                check=True, stderr=subprocess.DEVNULL)
 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=other',
                 '-keyout', os.devnull, '-out', TLS / 'other.crt'], check=True, stderr=subprocess.DEVNULL)
+# PostgreSQL and the API read the public certificates with their own UIDs.
+TLS.chmod(0o755)
+for cert in TLS.glob('*.crt'):
+    cert.chmod(0o644)
 context = ssl.create_default_context(cafile=str(TLS / 'site.crt'))
+HOST_USER = f'{os.getuid()}:{os.getgid()}'
+BACKUP_USER = WORK / 'tmp/backup-user.json'
+if sys.platform == 'linux':
+    # Keep 0600 backup files accessible to the host-side restore drill.
+    BACKUP_USER.write_text(json.dumps({'services': {service: {'user': HOST_USER} for service in ('backup', 'restore')}}))
 
 
 def subnets(count):
@@ -97,6 +106,8 @@ def verify(external, split, subnet):
     hidden = [password, *(value for key, value in accounts.items() if key.endswith('PASSWORD'))]
     args = ['docker', 'compose', '-p', project, '-f', 'compose.yaml',
             '-f', 'tests/external.yaml' if external else 'postgres.yaml', '-f', 'tests/networks.yaml']
+    if sys.platform == 'linux':
+        args.extend(['-f', str(BACKUP_USER)])
     if mode == 'full':
         secret = secrets.token_hex(24)
         args.extend(['-f', 'tests/idp.yaml'])
@@ -111,7 +122,7 @@ def verify(external, split, subnet):
         PGHOST=db, PGPORT='5432', PGUSER=owner, PGDATABASE=user, PGPASSWORD=password, PGSSLMODE='disable', PGDATA_DIR=str(data), BACKUP_DIR=str(backups),
         OIDC_ISSUER='https://issuer:9443' if secret else '', OIDC_CLIENT_ID='pointer' if secret else '', OIDC_CLIENT_SECRET=secret,
         LOGIN_LIMIT='3', SESSION_TTL='2s' if mode == 'timeout' else '10m', REQUIRE_MFA='true' if mode == 'timeout' else 'false',
-        FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), BUNDLES_DIR=str(bundles), TEST_USER=f'{os.getuid()}:{os.getgid()}', TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
+        FEEDS_DIR=str(feeds), INBOX_DIR=str(inbox), BUNDLES_DIR=str(bundles), TEST_USER=HOST_USER, TEST_SUBNET=subnet, SLACK_API_URL='https://slack/api' if synthetic else '',
         SOURCE_INTERNAL_HOSTS='feeds,ai' if synthetic and not proxied else '',
         SOURCE_PROXY='http://proxy:3128' if synthetic and proxied else '') | dict.fromkeys(('APP_PGUSER', 'APP_PGPASSWORD', 'BACKUP_PGUSER', 'BACKUP_PGPASSWORD'), '')
     env |= accounts
@@ -135,7 +146,8 @@ def verify(external, split, subnet):
         return run(*args, *command)
 
     def scenario(file, **payload):
-        for line in run('node', f'tests/{file}.mjs', input=json.dumps(payload)).splitlines():
+        # The nginx worker must be able to read generated feed files and directories.
+        for line in run('node', f'tests/{file}.mjs', input=json.dumps(payload), umask=0o022).splitlines():
             say(line)
 
     def get(path, expected, body):
