@@ -1,12 +1,10 @@
 # Pointer 開發交接
 
-## 下一位 Agent 從這裡開始｜Husky 整合 M12～M15
+## Husky 整合｜M12
 
-需求已確認，文件已定案，程式尚未開工。**先交付 M12 的 T25、T26**。工作範圍限 Pointer，Husky 僅唯讀核對。無須等 Husky 改版或 M6 負載重測。
+M12 已合流。M13 由 T27 擴充產物身分與部署時間，T28 實作環境分類及管理入口。下一批合流時核對 V29、V30、舊請求重送與服務授權。
 
-1. 先讀根目錄 [AGENTS.md](../../../AGENTS.md) 與指定規則，再讀[功能規格與驗收案例](../../requirements/husky-spec.md)、[架構流程與資料模型](../../architecture/husky-mechanisms.md)、[分批計畫與分工](../devlog/husky-implementation-plan.md)。對外整合邊界見 [ADR-0013](../../adr/0013-husky-sbom-delivery.md) 及[給 Husky 的獨立核對表](../../requirements/husky-plugin-contract.md)。
-2. 核對 git 狀態、[現有 OpenAPI](../../../contracts/openapi.yaml)、[CI/CD 指南](../../guides/ci-cd-and-agent-integration.md) 與 inventory/ingest_test.go。先用既有權杖和上傳端點跑通 Spring Boot 範例。現行 jobs 查詢僅接受 Session，勿把 202 當作處理完成。
-3. 每批依計畫驗收，將證據追加至[任務紀錄](../devlog/tasks.md)，在此更新下一項、尚未驗證及阻塞。保留以下 M6 續辦事項。不得因本機範例成功而宣告 Husky 實機或正式發布通過。
+詳見[實作計畫](../devlog/husky-implementation-plan.md)、[HP01～12](../../requirements/husky-spec.md)、[任務紀錄](../devlog/tasks.md#husky-m12)。Husky 僅供唯讀核對。Pointer 本機驗收不代表 Husky 實機或正式發布通過。
 
 ## 目前狀態
 

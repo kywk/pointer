@@ -452,3 +452,14 @@ Trivy 0.77.0，弱點資料庫 2026-12-24 07:22 UTC，arm64。依映像中的套
 **驗收**　`deploy/check.sh T17` 四種部署全數通過。前兩輪失敗的原因是驗收腳本落後於畫面：`identity`、`inventory` 仍等候瀏覽器原生對話框，`reading` 仍在總覽尋找只顯示於其他頁的逾期提示。三處已改為操作與檢查現行畫面。
 
 **限制**　未執行 50 人參考負載，R10 維持未通過。資安團隊的漏斗統計仍隨未結告警數成長。
+
+<a id="husky-m12"></a>
+## Husky M12｜清冊與授權
+
+**基線**　2026-12-31，本機 OrbStack、PostgreSQL、V28（`31186f5`）。Spring Boot 1.6 multipart 上傳兩次均回 202，為同一筆工作 8。推送權杖查一般工作回 401，查尚不存在的服務工作端點回 404。Session 確認工作成功，清冊 3 個元件，含直接相依 spring-boot 3.3.0 和間接相依 spring-core 6.1.8。備份還原後重送仍為同一工作。
+
+**T25、T26**　`20c2ed2`、`5df8933` 合於 `4a41591`，沿用 V28。CLI 的 `python3 -B -m unittest -v` 三組測試通過，含假接收端及補產替身。Go vet、含 TEST_TEMPLATE 的 Go 全套測試、OpenAPI、Vue 59 項及建置通過。合併重複授權檢查，區分受理前重送和受理後續查。
+
+**HP01、02、09**　以兩服務同名建置在本機 HTTPS 執行 prepare、upload、poll。1.6 首次回應遺失再遇 429，等待約 3 秒後完成，三次請求本文與鍵相同。1.7 暫停背景工作後逾時，沿用工作 12 續查成功。每服務各一筆匯入稽核。受理後故障注入得到 failed 與 sbom_format。跨服務上傳 403、他人工作 404、撤銷與輪替舊權杖 401，拒絕稽核共 6 筆。證據見 ~/workspace/tests/pointer/hp1231/t12/evidence/。
+
+**部署**　`bash deploy/check.sh M12-hp1231` 通過 Go、契約與映像。四種部署中 bundled-all、external-split 在情資詳情切回桌面後找不到「情資來源」，另兩種通過。修正導覽操作後併入 M13 重驗。
