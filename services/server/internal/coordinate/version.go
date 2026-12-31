@@ -30,7 +30,7 @@ type Span struct {
 // Compare orders two versions of the package with the given key. Ecosystem
 // libraries accept arbitrary text, so ranges and placeholders are refused first.
 func Compare(key, a, b string) (int, error) {
-	if !concreteVersion.MatchString(a) || !concreteVersion.MatchString(b) {
+	if !concreteVersion(a) || !concreteVersion(b) {
 		return 0, ErrIncomparable
 	}
 	ecosystem := scheme(key)
@@ -86,7 +86,7 @@ func (s Span) contains(key, version string) (bool, error) {
 // rest an effect counts first, then a doubt. Otherwise says what an unlisted version is.
 // An incomparable span only matters when no other span proves an effect.
 func Check(key, version string, spans []Span, otherwise string) (string, *Span, error) {
-	if !concreteVersion.MatchString(version) {
+	if !concreteVersion(version) {
 		return Unknown, nil, ErrIncomparable
 	}
 	var hit, fixed *Span
@@ -124,4 +124,4 @@ func Check(key, version string, spans []Span, otherwise string) (string, *Span, 
 }
 
 // Digits reports whether a version string can take part in comparisons.
-func Digits(version string) bool { return concreteVersion.MatchString(strings.TrimSpace(version)) }
+func Digits(version string) bool { return concreteVersion(strings.TrimSpace(version)) }

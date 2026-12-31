@@ -15,7 +15,7 @@ import (
 
 // ruleVersion changes with the judgement rules, which makes later runs record
 // new judgements instead of silently keeping those of older rules.
-const ruleVersion = 3
+const ruleVersion = 4
 
 const (
 	confirmed    = "confirmed"

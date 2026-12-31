@@ -113,6 +113,13 @@ func releaseOf(distribution, value string) string {
 	if number, ok := codenames[value]; ok {
 		return number
 	}
+	if release, ok := strings.CutPrefix(value, "rhel-"); ok {
+		if distribution != "redhat" || !dotted.MatchString(release) {
+			return ""
+		}
+		major, _, _ := strings.Cut(release, ".")
+		return major
+	}
 	value = strings.TrimPrefix(value, distribution+"-")
 	if value == "" || value[0] < '0' || value[0] > '9' {
 		return ""
@@ -163,7 +170,13 @@ func concrete(v string) string {
 	return v
 }
 
-var concreteVersion = regexp.MustCompile(`^[vV]?[0-9][^\s<>|,^*]*$`)
+var versionPattern = regexp.MustCompile(`^[vV]?[0-9][^\s<>|,^*]*$`)
+var wildcardVersion = regexp.MustCompile(`^[vV]?[0-9]+(\.[0-9]+)*\.[xX](\.|$)`)
+
+func concreteVersion(v string) bool {
+	return versionPattern.MatchString(v) && !wildcardVersion.MatchString(v)
+}
+
 var digits = regexp.MustCompile(`^[0-9]+$`)
 var dotted = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 

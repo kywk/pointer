@@ -20,6 +20,7 @@ func TestAdvisoryAndInventoryShareKeys(t *testing.T) {
 		{"Debian:12", "openssl", "pkg:deb/debian/libssl3@3.0.11-1+b1?epoch=2&upstream=openssl%401:3.0.11-1&distro=debian-12", "deb/debian/openssl", "12", "1:3.0.11-1"},
 		{"Debian:12", "shadow", "pkg:deb/debian/shadow@4.13-1?epoch=1&distro=debian-12", "deb/debian/shadow", "12", "1:4.13-1"},
 		{"Red Hat", "openssl", "pkg:rpm/redhat/openssl@1:3.0.7-1?epoch=1", "rpm/redhat/openssl", "", "1:3.0.7-1"},
+		{"Red Hat:9", "openssl", "pkg:rpm/redhat/openssl@3.0.7-1?distro=rhel-9", "rpm/redhat/openssl", "9", "3.0.7-1"},
 		{"Ubuntu:22.04:LTS", "openssl", "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1?distro=ubuntu-22.04", "deb/ubuntu/openssl", "22.04", "3.0.2-0ubuntu1"},
 	} {
 		advisory, ok := FromOSV(c.ecosystem, c.name)
@@ -36,8 +37,10 @@ func TestAdvisoryAndInventoryShareKeys(t *testing.T) {
 			t.Errorf("unexpected coordinate %+v", p)
 		}
 	}
-	if p, _ := FromPURL("pkg:deb/debian/openssl@3.0?distro=sid"); p.Release != "" {
-		t.Errorf("unknown release guessed as %q", p.Release)
+	for _, raw := range []string{"pkg:deb/debian/openssl@3.0?distro=sid", "pkg:rpm/rocky/openssl@3.0?distro=rhel-9", "pkg:rpm/redhat/openssl@3.0?distro=rhel-9.x"} {
+		if p, _ := FromPURL(raw); p.Release != "" {
+			t.Errorf("%s: unknown release guessed as %q", raw, p.Release)
+		}
 	}
 }
 
