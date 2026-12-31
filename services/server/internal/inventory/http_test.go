@@ -252,3 +252,59 @@ func TestArtifactReplayKey(t *testing.T) {
 		t.Fatal("JAR treated as image")
 	}
 }
+
+func huskyUpload(data string) testapi.Upload {
+	return fileForm(data, "buildId", "orders-42", "version", "1.0", "ingestSource", "husky")
+}
+
+func prepareHuskyUpload(upload testapi.Upload, limit int64) error {
+	r, err := http.NewRequest("POST", "/api/v1/services/1/sboms/ingest", bytes.NewReader(upload.Body))
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Content-Type", upload.Type)
+	r.Header.Set("Idempotency-Key", "orders-42")
+	_, err = ingest(r, limit)
+	return err
+}
+
+func TestHuskyUploadBoundaries(t *testing.T) {
+	data := sample("1.7", "1.4") + " \n"
+	for _, tc := range []struct {
+		body  string
+		limit int64
+		want  error
+	}{
+		{data, int64(len(data)), nil},
+		{data, int64(len(data) - 1), errSize},
+		{data + "{}", defaultSize, errFormat},
+		{data + "x", defaultSize, errFormat},
+	} {
+		if got := prepareHuskyUpload(huskyUpload(tc.body), tc.limit); got != tc.want {
+			t.Fatalf("limit %d: got %v, want %v", tc.limit, got, tc.want)
+		}
+	}
+}
+
+func BenchmarkHuskyIngest(b *testing.B) {
+	for _, n := range []int{100, 10000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var body strings.Builder
+			body.WriteString(`{"bomFormat":"CycloneDX","specVersion":"1.6","components":[`)
+			for i := range n {
+				if i > 0 {
+					body.WriteByte(',')
+				}
+				fmt.Fprintf(&body, `{"type":"library","name":"pkg%d","version":"1.0","bom-ref":"r%d","purl":"pkg:npm/pkg%d@1.0"}`, i, i, i)
+			}
+			body.WriteString("]}")
+			upload := huskyUpload(body.String())
+			b.ReportAllocs()
+			for b.Loop() {
+				if err := prepareHuskyUpload(upload, defaultSize); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

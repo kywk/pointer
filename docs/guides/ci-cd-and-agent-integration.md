@@ -36,6 +36,8 @@ python3 -I -B pointer.py upload config.json orders-42 --timeout 60
 
 ### 追蹤與補送
 
+[Plugin API 對照表](../../integrations/husky/README.md#api-與重送)列出本文上限與重送識別碼。外掛準備附件的期限為 300 秒。獨立 upload 預設 60 秒，含 POST 及後續輪詢，整次命令共用三次額外重試。受理後立即查詢，未完成時隔一秒再查。
+
 逐步保存 `result.json`，後續命令會更新同名檔。記下階段、狀態、重試次數、原因與識別碼。
 
 | 觀察 | 處置 |

@@ -36,6 +36,8 @@ python3 -I -B pointer.py upload config.json orders-42 --timeout 60
 
 ### Track and retry
 
+See the [Plugin API table](../../integrations/husky/README.md#api-與重送) for payload limits and replay identifiers. The manifest allows 300 seconds for preparation. The separate uploader defaults to 60 seconds across POST and polling, with up to three additional retries shared across the command. It polls immediately, then waits one second between pending responses. Archive each result before resuming.
+
 Archive `result.json` at each step before the next command updates it. Record stage, status, retries, reason and IDs.
 
 | Observation | Action |

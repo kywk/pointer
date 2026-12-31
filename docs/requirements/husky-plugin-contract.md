@@ -16,6 +16,8 @@
 
 ## 本機版本核對起點
 
+2027-01-01 靜態核對 Husky `baf8ac1`。現行 [manifest](../../integrations/husky/plugin.yaml) 宣告 `artifacts: required`、`source: none`、`connections: []`。容器無外網，代理 Delivery 不含清冊本文。H4、H5 仍須[獨立授權上傳工作](../../integrations/husky/README.md#husky-接線順序)。H6 由 CD 提供實況，H7 要保留上傳端結果。實機通過與否另見[驗收索引](../guides/husky-acceptance.md)。
+
 - Husky 的 `docs/api/plugin-pipelines.md` 已描述階段觸發、參數、來源與產物掛載、輸出和連線別名。先以現有設定核對 H1、H2、H5、H7。
 - 核對 `internal/pluginsource/evidence.go` 取得的資訊能否完整交給外掛。H3、H6 也能由上游提供同次作業的證據檔。未取得實際部署時間時保留未知，不能拿接收時間代填。
 - 本機版契約附錄記載容器無外網，外送只含執行識別資訊。對照 `internal/plugins/delivery.go` 與 Runner 的請求內容，優先確認 H4 是否已有可設定的通用傳檔或網路能力。若僅能送出識別資訊，需補足檔案傳遞或授權上傳途徑。
@@ -23,4 +25,4 @@
 
 ## Pointer 接收端
 
-每個服務的基底路徑為 `/api/v1/services/{id}`。CI 使用 `POST /sboms/ingest`，CD 使用 `POST /deployments/events` 或 `POST /deployments/snapshots`。清冊回應 202 僅表示已受理。既有欄位見 [OpenAPI](../../contracts/openapi.yaml)，非容器產物等增量需求見[第二版規格](v2-spec.md)。Husky 僅需提供可設定的傳輸能力，欄位轉換由 Pointer 範例負責。
+每個服務的基底路徑為 `/api/v1/services/{id}`。CI 使用 `POST /sboms/ingest`，CD 使用 `POST /deployments/events` 或 `POST /deployments/snapshots`。清冊回應 202 僅表示已受理。用同服務原有效權杖查 `GET /sboms/ingest/jobs/{jobId}`。匯入完成後仍須另外確認比對狀態。既有欄位見 [OpenAPI](../../contracts/openapi.yaml)，非容器產物等增量需求見[第二版規格](v2-spec.md)。Husky 僅需提供可設定的傳輸能力，欄位轉換由 Pointer 範例負責。

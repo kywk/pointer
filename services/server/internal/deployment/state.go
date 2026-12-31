@@ -80,18 +80,23 @@ func derive(reports []report) view {
 	if out.CompleteAt != nil {
 		d.start(reports, base)
 	}
-	last := map[string]report{}
+	type observation struct {
+		at   time.Time
+		gone bool
+	}
+	last := map[string]observation{}
 	for _, r := range reports {
 		if r.Complete || out.CompleteAt != nil && r.Observed.Before(base) {
 			continue
 		}
 		for _, m := range r.Members {
 			gone := r.removes(m)
-			if old, seen := last[m.Build]; seen && old.Observed.Equal(r.Observed) && old.removes(old.find(m.Build)) != gone {
+			current := observation{r.Observed, gone}
+			if old, seen := last[m.Build]; seen && old.at.Equal(r.Observed) && old.gone != gone {
 				d.dispute("same_time", m.Build)
 				gone = false
 			}
-			last[m.Build] = r
+			last[m.Build] = current
 			known, listed := d.versions[m.Build]
 			switch {
 			case gone && listed:
@@ -107,7 +112,13 @@ func derive(reports []report) view {
 			}
 		}
 	}
-	out.Versions = slices.SortedFunc(maps.Values(d.versions), func(a, b version) int { return cmp.Compare(a.Build, b.Build) })
+	if len(d.versions) > 0 {
+		out.Versions = make([]version, 0, len(d.versions))
+		for _, v := range d.versions {
+			out.Versions = append(out.Versions, v)
+		}
+		slices.SortFunc(out.Versions, func(a, b version) int { return cmp.Compare(a.Build, b.Build) })
+	}
 	out.settle(d.disputed)
 	return out
 }
@@ -145,10 +156,6 @@ func (v *view) keep(before []conflict, derived []string) {
 
 func (r report) removes(m member) bool {
 	return r.Action == "remove" || r.Action == "" && m.Instances != nil && *m.Instances == 0
-}
-
-func (r report) find(build string) member {
-	return r.Members[slices.IndexFunc(r.Members, func(m member) bool { return m.Build == build })]
 }
 
 type derivation struct {
@@ -198,18 +205,26 @@ func (d *derivation) start(reports []report, base time.Time) {
 			manual = manual && r.Source == "manual"
 		}
 	}
+	// Each listing contains a build at most once. A running build must
+	// appear with the same positive count in every simultaneous listing.
+	appearances := map[string]int{}
 	for _, r := range listings {
 		for _, m := range r.Members {
 			if r.removes(m) {
 				continue
 			}
-			for _, other := range listings {
-				at := slices.IndexFunc(other.Members, func(o member) bool { return o.Build == m.Build && !other.removes(o) })
-				if at < 0 || *other.Members[at].Instances != *m.Instances {
+			if len(listings) > 1 {
+				if prior, ok := d.versions[m.Build]; ok && *prior.Instances != *m.Instances {
 					d.dispute("same_time", m.Build)
 				}
+				appearances[m.Build]++
 			}
 			d.add(r, m, running)
+		}
+	}
+	for build, n := range appearances {
+		if n != len(listings) {
+			d.dispute("same_time", build)
 		}
 	}
 	for build := range d.disputed["same_time"] {

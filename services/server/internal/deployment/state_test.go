@@ -85,6 +85,7 @@ func TestDerive(t *testing.T) {
 		{"manual listing after plain CD events", []report{at(0, "cd deploy b14"), at(1, "cd deploy b15"), at(2, "manual complete b15:10")}, "confirmed b15:10"},
 		{"CD events of one moment both count", []report{at(0, "cd deploy b14"), at(0, "cd deploy b15"), at(2, "manual complete b15:10")}, "unconfirmed b14 b15:10 manual_cd=b14"},
 		{"newer CD listing outranks a manual one", []report{at(0, "manual complete b15:10"), at(1, "cd complete b14:2 b15:8")}, "confirmed b14:2 b15:8"},
+		{"three snapshots disagree on presence and counts", []report{at(0, "cd complete a:1 b:2 c:3"), at(0, "cd complete c:3 a:0 b:2"), at(0, "cd complete b:4 c:3")}, "unconfirmed a b c:3 same_time=a,b"},
 		{"manual only", []report{at(0, "manual complete b14:10"), at(1, "manual complete b15:10")}, "confirmed b15:10"},
 	}
 	for _, test := range cases {
@@ -139,5 +140,33 @@ func TestArtifactEvidence(t *testing.T) {
 	m.Image = image("a")
 	if (&entry{report: jar, kind: "snapshot"}).validate() == nil {
 		t.Fatal("JAR with image digest")
+	}
+}
+
+func BenchmarkHuskySnapshot(b *testing.B) {
+	for _, n := range []int{100, maxMembers} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			r := at(0, "cd complete")
+			count := 1
+			for i := range n {
+				r.Members = append(r.Members, member{Build: fmt.Sprintf("orders-%04d", i), Instances: &count, Image: "sha256:" + strings.Repeat("a", 64)})
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if v := derive([]report{r}); v.State != confirmed || len(v.Versions) != n {
+					b.Fatal(v.State)
+				}
+			}
+		})
+	}
+}
+
+func TestPartialSnapshotConflictIsPerBuild(t *testing.T) {
+	first := at(0, "cd listing a:1 b:2")
+	second := at(0, "cd listing b:0 a:1")
+	first.ID, second.ID = 1, 2
+	v := derive([]report{second, first})
+	if got := spell(v); got != "unconfirmed a:1 b:0 same_time=b" {
+		t.Fatal(got)
 	}
 }

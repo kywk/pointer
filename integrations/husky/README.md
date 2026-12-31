@@ -1,6 +1,33 @@
-# Pointer 清冊 CLI
+# Husky Plugin 與 Pointer 清冊 CLI
 
 在受控的 CI 工作區使用 Python 3.11 以上版本，只需標準函式庫。將本目錄複製到隔離測試目錄，排除 `local/`，並將暫存與快取指向該處。以下命令在副本內執行。每個服務、每次建置使用獨立設定及新的輸出目錄。
+
+## Husky 接線順序
+
+[plugin.yaml](plugin.yaml) 的 `pointer-prepare` 只負責準備清冊。Runner 顯示成功代表附件已產出。確認 Pointer 收件要看獨立上傳工作的 `jobId`，確認匯入要看 `completed`，判定結果另查服務頁。
+
+1. 依[容器與 Husky](#容器與-husky)建置並核准映像。將 `runtime.imageId` 換成工作區的核准 ID。已發布的版本不能重用，更新映像時另訂 `metadata.version` 並更新流程綁定。
+2. 在 Husky 流程設定 `trigger=pipeline.succeeded`，步驟使用已發布的 `versionId` 與 `onError=continue`。這些屬於流程設定，勿加進 manifest。另行監測外掛失敗。
+3. 以 Spring 為例，將可信的 [config.example.json](config.example.json) 填妥後放在 `/husky/artifacts/config.json`，同次建置的清冊放在 `/husky/artifacts/spring/bom.cdx.json`。使用已存在的清冊時可採 cli 映像。缺檔補產需要 generator 和對應建置輸入。
+4. 取回 `/husky/output/ci/` 下的 `bom.cdx.json`、`build.json`、`result.json`，放入同一個可寫目錄，例如 `orders-42/`。另從可信 CI 設定取得 `config.json` 和預期摘要。只在允許存取 Pointer 的獨立工作注入權杖，執行 `python3 -I -B pointer.py upload config.json orders-42 --timeout 60`。先保存每一步的結果，下一個命令會更新同名 `result.json`。
+5. 部署成功才觸發獨立 CD 工作。以 `deployment.succeeded` 取得部署證據，依[部署範例](../../docs/guides/ci-cd-and-agent-integration.md#設定環境並回報實況)選 event 或 snapshot。重跑上報工作不重做部署。
+
+### API 與重送
+
+基底為 `https://<Pointer 主機>/api/v1/services/{id}`。`config.json` 的 `api` 只填到 `/api/v1`，另填數字 `serviceId`。完整欄位以 [OpenAPI](../../contracts/openapi.yaml) 為準。
+
+| CLI | 方法與相對路徑 | 授權、結果與重送依據 |
+| --- | --- | --- |
+| upload | `POST /sboms/ingest` | 服務的 `sbom:ingest` 權杖。multipart 帶 `file`、建置欄位與 `ingestSource=husky`，標頭帶 `Idempotency-Key`。202 後先存 `jobId`、`sbomId` 與內部數字 `buildId` |
+| poll | `GET /sboms/ingest/jobs/{jobId}` | 同服務、原權杖身分且仍有效。已知工作編號就續查。202 的 Location 供登入使用者使用 |
+| event | `POST /deployments/events` | 服務與環境專用 CD 憑證。原 `eventId` 與原始 JSON 一起保留，200 讀取 `id`、`state` |
+| snapshot | `POST /deployments/snapshots` | 同上，重送沿用 `snapshotId`。每個外部建置名稱只列一次。回報全部版本和數量時才標示完整 |
+
+CD 的 `buildId` 填 CI 字串名稱（例如 `orders-42`，也是 202 的 `buildName`）。同識別碼改內容遇到 409，先核對原件。CLI 使用 `tokenEnv` 或 `cdTokenEnv` 指向的環境變數，CD 值為「編號.密鑰」。
+
+- 清冊檔預設上限 20 MiB（`SBOM_MAX_BYTES`），受理請求上限 64 MiB，最多 50,000 個元件、500,000 條相依邊。部署事件本文上限 8 KiB、快照 512 KiB 且最多 1,000 個成員。413 時檢查大小與結構。快照超過成員上限會回 422，請查核範圍及重複建置。無法完整回報時維持未知，切勿將拆開的快照分別標成完整。
+- `runtime.timeoutSeconds=300` 適用於準備附件。獨立 CLI 的 `--timeout` 預設 60 秒（1～3600），upload 和後續 poll 共用時限及三次額外重試。首次查詢立即執行，仍在處理時等一秒再查。避免為同一工作另開平行輪詢。
+- 效能驗收分開記錄 POST 到 202、202 到匯入完成、比對完成及 CD 收件時間。附上清冊位元組、元件數、快照成員數及重試數。[本機量測方法](../../docs/guides/husky-acceptance.md#接收端效能)只涵蓋伺服器部分運算。
 
 ## 四棧離線試跑
 
@@ -111,7 +138,7 @@ done
 
 ### H1～H7 核對
 
-依 Husky e80cc15 的 internal/plugins/schema.go、pluginsource/evidence.go、pluginrunner/docker.go、plan.go、proxy.go 及 plugins/delivery.go 靜態核對。plugin.yaml 僅準備附件。以工作區核准映像 ID 取代 img-pointer。實機試跑、流程授權及下列擴充仍須另驗。
+依 Husky `baf8ac1` 的 `docs/api/plugin-pipelines.md`、`internal/pluginrunner/{docker,proxy,types}.go` 靜態核對。容器以 UID 65534 和 `--network=none` 執行。代理的 Delivery 只有識別碼、別名和動作。plugin.yaml 僅準備附件。以工作區核准映像 ID 取代 img-pointer。實機試跑、流程授權及下列擴充仍須另驗。
 
 | 能力 | 現行設定及限制 |
 |---|---|

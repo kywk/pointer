@@ -276,11 +276,11 @@ def generate(source, out, cfg):
             raise Failure("generation_failed") from None
 
 
-def manifest(cfg, data, generated):
+def manifest(cfg, data, generated, checksum=None):
     spec = validate_bom(data, cfg)
     check(not generated or spec == "1.6", "invalid_bom")
     info = dict(cfg["build"], serviceId=cfg["serviceId"], source=cfg["source"],
-                ingestSource="husky", sbomSha256=digest(data), specVersion=spec,
+                ingestSource="husky", sbomSha256=checksum or digest(data), specVersion=spec,
                 origin="cdxgen" if generated else "existing", tool="pointer-ci/1")
     if generated:
         info["cdxgenVersion"] = CDXGEN
@@ -298,8 +298,10 @@ def prepare(config, cfg, out, validate_only):
         data = generate(source, out, cfg)
     else:
         data = read(path)
-        check(digest(data) == cfg.get("sbomSha256"), "digest_mismatch")
-    info = manifest(cfg, data, generated)
+    checksum = digest(data)
+    if not generated:
+        check(checksum == cfg.get("sbomSha256"), "digest_mismatch")
+    info = manifest(cfg, data, generated, checksum)
     if not validate_only:
         (out / BOM).write_bytes(data)
         (out / "build.json").write_bytes(encode(info))
@@ -309,12 +311,13 @@ def prepare(config, cfg, out, validate_only):
 def attachments(cfg, out):
     data = read(under(out, BOM))
     saved = decode(read(under(out, "build.json")))
-    check(digest(data) == saved["sbomSha256"], "digest_mismatch")
+    checksum = digest(data)
+    check(checksum == saved["sbomSha256"], "digest_mismatch")
     # Generated files need an independent digest from the trusted prepare step.
     generated = saved.get("origin") == "cdxgen"
     expected = os.getenv("POINTER_GENERATED_SHA256") if generated else cfg.get("sbomSha256")
-    check(expected == digest(data), "digest_mismatch")
-    info = manifest(cfg, data, generated)
+    check(expected == checksum, "digest_mismatch")
+    info = manifest(cfg, data, generated, checksum)
     check(saved == info, "source_mismatch")
     return data, info
 

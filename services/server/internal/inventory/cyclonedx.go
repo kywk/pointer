@@ -3,9 +3,7 @@
 package inventory
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"slices"
 	"strings"
 
@@ -142,11 +140,9 @@ var kinds = []string{"application", "framework", "library", "container", "platfo
 // parse accepts the file as a whole or not at all.
 func parse(data []byte) (*document, error) {
 	var in sourceDocument
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if decoder.Decode(&in) != nil || in.Format != "CycloneDX" {
-		return nil, errFormat
-	}
-	if _, err := decoder.Token(); err != io.EOF {
+	// The upload is already buffered for storage. Unmarshal validates the
+	// entire input without a second decoder buffer for the full document.
+	if json.Unmarshal(data, &in) != nil || in.Format != "CycloneDX" {
 		return nil, errFormat
 	}
 	if in.Spec != "1.6" && in.Spec != "1.7" {
@@ -156,7 +152,9 @@ func parse(data []byte) (*document, error) {
 	if !valid(in.Serial) {
 		return nil, errStructure
 	}
-	refs := map[string]int{}
+	capacity := min(len(in.Components)+1, maxComponents)
+	d.components = make([]component, 0, capacity)
+	refs := make(map[string]int, capacity)
 	var walk func(items []sourceComponent) error
 	walk = func(items []sourceComponent) error {
 		for i := range items {

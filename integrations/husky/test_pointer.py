@@ -149,6 +149,20 @@ class Integration(unittest.TestCase):
                                                                 "Content-Type": "application/json"})
         self.assertEqual(conn.request.call_args_list[0], conn.request.call_args_list[1])
 
+    def test_attachment_replay_requires_trusted_digest_and_original_build(self):
+        self.assertEqual(self.run_cli("prepare")["status"], "ready")
+        data, info = cli.attachments(self.cfg, self.out)
+        self.assertEqual(info["sbomSha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual(info, json.loads((self.out / "build.json").read_bytes()))
+        self.cfg["sbomSha256"] = "0" * 64
+        with self.assertRaisesRegex(cli.Failure, "digest_mismatch"):
+            cli.attachments(self.cfg, self.out)
+        self.cfg["sbomSha256"] = info["sbomSha256"]
+        info["buildId"] = "different"
+        (self.out / "build.json").write_bytes(cli.encode(info))
+        with self.assertRaisesRegex(cli.Failure, "source_mismatch"):
+            cli.attachments(self.cfg, self.out)
+
     def test_delivery(self):
         self.assertEqual(self.run_cli("prepare")["status"], "ready")
         server = HTTPServer(("127.0.0.1", 0), Receiver)
