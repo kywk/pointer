@@ -6,32 +6,50 @@ umask 077
 cd /backups
 sql() { psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
 
-backup() {
-  file="pointer-$(date -u +%Y%m%dT%H%M%SZ).dump"
+backup() (
+  timestamp=$(date -u +%Y%m%dT%H%M%SZ) || exit 1
+  file="pointer-$timestamp.dump"
+  lock=.backup.lock
+  if ! mkdir "$lock"; then
+    echo "backup already running or lock unavailable" >&2
+    exit 1
+  fi
+  staged="$lock/$file"
+  trap 'rm -f "$staged" "$staged.sha256" && rmdir "$lock"' 0
+  trap 'exit 1' HUP INT TERM
+
   for suffix in "" .partial .sha256; do
     if [ -e "$file$suffix" ] || [ -L "$file$suffix" ]; then
       echo "backup name collision" >&2
-      return 1
+      exit 1
     fi
   done
-  # The copy contains this row, which tells how old the copy is.
+  # Only the writer holding the lock can retire interrupted runs. Its new row
+  # is included in the dump so recovery can determine the age of the copy.
   id=$(sql -v file="$file" <<'SQL'
+BEGIN;
 UPDATE backup_run SET state='failed',finished_at=now() WHERE state='running';
 INSERT INTO backup_run(file) VALUES (:'file') RETURNING id;
+COMMIT;
 SQL
-  )
-  if pg_dump --format=custom --compress=6 --file="$file.partial" && pg_restore --list "$file.partial" > /dev/null &&
-    digest=$(sha256sum "$file.partial" | cut -d' ' -f1) && echo "$digest  $file" > "$file.sha256" && sync && mv "$file.partial" "$file"; then
-    sql -c "UPDATE backup_run SET state='succeeded',finished_at=now(),size=$(stat -c %s "$file"),digest='$digest' WHERE id=$id"
+  ) || exit 1
+  case "$id" in ''|*[!0-9]*) echo "missing backup run ID" >&2; exit 1 ;; esac
+
+  # Link the closed files into the spool without replacing any existing name.
+  # The dump appears last. A failure can leave published names for inspection.
+  if pg_dump --format=custom --compress=6 --file="$staged" && pg_restore --list "$staged" > /dev/null &&
+    checksum=$(sha256sum "$staged") && size=$(stat -c %s "$staged") &&
+    digest=${checksum%% *} && printf '%s  %s\n' "$digest" "$file" > "$staged.sha256" &&
+    ln "$staged.sha256" . && ln "$staged" . && sync &&
+    sql -c "UPDATE backup_run SET state='succeeded',finished_at=now(),size=$size,digest='$digest' WHERE id=$id AND state='running'"; then
     # Retention belongs to the independent archive administrator.
     echo "backup $file completed"
   else
-    rm -f "$file.partial" "$file.sha256"
-    sql -c "UPDATE backup_run SET state='failed',finished_at=now() WHERE id=$id" || true
+    sql -c "UPDATE backup_run SET state='failed',finished_at=now() WHERE id=$id AND state='running'" || true
     echo "backup failed" >&2
-    return 1
+    exit 1
   fi
-}
+)
 
 # The last planned time that has passed, in the time zone of the company.
 due() {
@@ -48,7 +66,10 @@ restore() {
   test -f "$file" && test -f "$file.sha256" || { echo "$file or its .sha256 is missing" >&2; exit 1; }
   echo "$file" | grep -Eq '^pointer-[0-9]{8}T[0-9]{6}Z[.]dump$' || exit 1
   test ! -L "$file" && test ! -L "$file.sha256" || exit 1
-  test "$(sha256sum "$file")" = "$(cat "$file.sha256")" || { echo "checksum mismatch" >&2; exit 1; }
+  if ! actual=$(sha256sum "$file") || ! recorded=$(cat "$file.sha256") || [ "$actual" != "$recorded" ]; then
+    echo "checksum mismatch or unreadable backup" >&2
+    exit 1
+  fi
   if [ "$(sql -c "SELECT has_schema_privilege('public','CREATE')")" != t ]; then
     echo "This account cannot create tables. Use the restore service, which connects as the owner" >&2
     exit 1
