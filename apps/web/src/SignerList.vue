@@ -32,12 +32,12 @@ async function revoke(s: Signer) {
 </script>
 
 <template>
-  <section aria-labelledby="signers">
+  <section class="ds-panel" aria-labelledby="signers">
     <h2 id="signers">受信任的簽署者</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="!busy && !signers.length">尚未登錄簽署者，所有資料包都會拒收。</p>
     <div v-for="s in signers" :key="s.id" class="record row spread">
-      <div><strong>{{ s.name }}</strong> <span v-if="s.revokedAt" class="tag">已撤銷</span>
+      <div><strong>{{ s.name }}</strong> <span v-if="s.revokedAt" class="ds-status">已撤銷</span>
         <div class="muted">SHA-256 指紋 <code>{{ s.fingerprint }}</code></div>
         <small>{{ time(s.addedAt) }} 由 {{ s.addedBy }} 登錄<template v-if="s.revokedAt">，{{ time(s.revokedAt) }} 撤銷</template></small></div>
       <button v-if="session.security && !s.revokedAt" type="button" class="quiet" :disabled="busy" @click="revoke(s)">撤銷</button>

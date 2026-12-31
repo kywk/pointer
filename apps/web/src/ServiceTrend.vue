@@ -14,7 +14,7 @@ onMounted(() => run(async () => { trend.value = await session.api('services/' + 
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>風險趨勢</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="trend">

@@ -35,7 +35,7 @@ function save() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2 id="source-form">{{ !source ? '新增來源' : source.name + (trust ? ' · 申請調整信任等級' : ' · 調整排程') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <form aria-labelledby="source-form" @submit.prevent="save">
@@ -57,7 +57,7 @@ function save() {
         <label>檢查間隔（分鐘）<input v-model.number="minutes" type="number" min="5" max="10080" required /></label>
         <label v-if="source"><input v-model="enabled" type="checkbox" /> 啟用排程</label>
       </template>
-      <div class="row"><button :disabled="busy">{{ source && trust ? '送出申請' : '儲存來源' }}</button>
+      <div class="row"><button class="primary" :disabled="busy">{{ source && trust ? '送出申請' : '儲存來源' }}</button>
         <button type="button" class="quiet" @click="emit('close')">取消</button></div>
     </form>
   </section>

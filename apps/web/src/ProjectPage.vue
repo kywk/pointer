@@ -33,16 +33,16 @@ function saved(renamed: boolean) {
 
 <template>
   <p v-if="error || listError" role="alert">{{ error || listError }}</p>
-  <section v-else-if="!project"><SkeletonBlock :rows="6" /></section>
+  <section v-else-if="!project" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <template v-if="project">
     <ServiceTrail :project="project" />
-    <div class="row spread"><h1>{{ project.name }}</h1>
-      <button v-if="session.owners.includes(project.teamId)" type="button" class="quiet" @click="editing = !editing">維護專案</button></div>
+    <header class="ds-head"><h1 class="ds-title">{{ project.name }}</h1>
+      <button v-if="session.owners.includes(project.teamId)" type="button" class="quiet" @click="editing = !editing">維護專案</button>
+      <div class="row tags"><RiskSummary v-if="project.services" :alerts="project.alerts" :comparison="project.comparison" /><span>負責團隊 {{ project.team.name }}</span></div></header>
     <OrganizationEditor v-if="editing" kind="projects" :item="{ ...project, canManage: true, disabledAt: null }" @saved="saved" @close="editing = false" />
-    <div class="row tags"><RiskSummary v-if="project.services" :alerts="project.alerts" :comparison="project.comparison" /><span>負責團隊 {{ project.team.name }}</span></div>
-    <section>
-      <div class="row spread"><h2>服務</h2><span v-if="page" class="muted">{{ page.total }} 個可查看的服務</span></div>
-      <p v-if="page && !page.total">這個專案沒有你可查看的服務。</p>
+    <section class="ds-panel">
+      <div class="ds-panel-head"><h2>服務</h2><span v-if="page" class="muted">{{ page.total }} 個可查看的服務</span></div>
+      <p v-if="page && !page.total" class="ds-empty">這個專案沒有你可查看的服務。</p>
       <ServiceLines :services="items" in-project />
       <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
     </section>

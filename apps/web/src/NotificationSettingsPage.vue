@@ -50,11 +50,11 @@ function save() {
 </script>
 
 <template>
-  <div class="row spread"><h1>通知設定</h1><RouterLink to="/deliveries">派送紀錄</RouterLink></div>
+  <header class="ds-head"><h1 class="ds-title">通知設定</h1><RouterLink to="/deliveries">派送紀錄</RouterLink></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-else-if="!saved"><SkeletonBlock :rows="6" /></section>
+  <section v-else-if="!saved" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <SuccessNotice v-model="notice" />
-  <section v-if="saved">
+  <section v-if="saved" class="ds-panel">
     <form aria-label="通知設定" @submit.prevent="save">
       <h2>電子郵件</h2>
       <label><input v-model="mailOn" type="checkbox" /> 啟用電子郵件</label>
@@ -92,7 +92,7 @@ function save() {
         <p v-if="!reminders.length" class="muted">不發送未接手提醒。</p>
         <div v-if="reminders.length < 6"><button type="button" class="quiet" @click="reminders.push({ hours: (reminders.at(-1)?.hours ?? 0) + 24, to: 'security' })">新增提醒</button></div>
       </fieldset>
-      <div><button :disabled="busy">儲存設定</button></div>
+      <div><button class="primary" :disabled="busy">儲存設定</button></div>
     </form>
   </section>
   <DeliveryTest v-if="saved" :mail="!!saved.mail" :slack="!!saved.slackCredentialId" />
@@ -100,8 +100,6 @@ function save() {
 
 <style scoped>
 h2:not(:first-child) { margin-top: .8rem; }
-fieldset { display: grid; gap: .8rem; margin: 0; padding: .9rem; border: 1px solid var(--rule); border-radius: .4rem; min-width: 0; }
-legend { font-weight: 650; }
 .step { align-items: end; }
 .step label { flex: 1 1 10rem; }
 </style>

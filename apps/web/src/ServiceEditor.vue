@@ -50,7 +50,7 @@ function save() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>{{ service ? service.name + ' · 協作授權' : '新增專案或服務' }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <form @submit.prevent="save">
@@ -72,7 +72,7 @@ function save() {
         </select></label>
         <label>名稱<input v-model.trim="name" required /></label>
       </template>
-      <div class="row"><button :disabled="busy || !ready">儲存</button>
+      <div class="row"><button class="primary" :disabled="busy || !ready">儲存</button>
         <button type="button" class="quiet" @click="emit('close')">取消</button></div>
     </form>
   </section>

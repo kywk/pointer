@@ -30,8 +30,8 @@ onUnmounted(() => {
   border-radius: 1rem;
   background: #b3311d;
   color: white;
-  font-size: .75rem;
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }

@@ -36,24 +36,25 @@ async function reviewed() {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-else-if="!item"><SkeletonBlock :rows="8" /></section>
+  <section v-else-if="!item" class="ds-panel"><SkeletonBlock :rows="8" /></section>
   <article v-if="item">
-    <h1>{{ item.vulnerability?.key ?? '資料缺口' }} · {{ item.component?.name ?? categories[item.category] }}</h1>
-    <div class="row tags">
-      <span class="tag" :class="{ alarm: item.verdict === 'confirmed' }">{{ verdicts[item.verdict] }}</span>
-      <SeverityBadge v-if="item.vulnerability" :score="item.score" :kev="item.kev" :urgency="item.urgency" :show-unscored="item.verdict !== 'not_affected'" />
-      <CodeUsageBadge
-        v-if="item.verdict === 'confirmed' || item.codeUsage"
-        :verdict="item.codeUsage?.verdict ?? item.codeUsageVerdict ?? null"
-        :confidence="item.codeUsage?.confidence ?? null"
-        :reviewed="Boolean(item.codeUsage?.reviewedBy || item.codeUsage?.reviewedAt)"
-      />
-      <span v-if="item.disputed" class="tag">來源爭議</span>
-      <span>判定於 {{ time(item.createdAt) }}</span><span>規則第 {{ item.ruleVersion }} 版</span>
-    </div>
+    <header class="ds-head"><h1 class="ds-title">{{ item.vulnerability?.key ?? '資料缺口' }} · {{ item.component?.name ?? categories[item.category] }}</h1>
+      <div class="row tags">
+        <span class="ds-status" :data-tone="item.verdict === 'confirmed' ? 'danger' : undefined">{{ verdicts[item.verdict] }}</span>
+        <SeverityBadge v-if="item.vulnerability" :score="item.score" :kev="item.kev" :urgency="item.urgency" :show-unscored="item.verdict !== 'not_affected'" />
+        <CodeUsageBadge
+          v-if="item.verdict === 'confirmed' || item.codeUsage"
+          :verdict="item.codeUsage?.verdict ?? item.codeUsageVerdict ?? null"
+          :confidence="item.codeUsage?.confidence ?? null"
+          :reviewed="Boolean(item.codeUsage?.reviewedBy || item.codeUsage?.reviewedAt)"
+        />
+        <span v-if="item.disputed" class="ds-status">來源爭議</span>
+        <span>判定於 {{ time(item.createdAt) }}</span><span>規則第 {{ item.ruleVersion }} 版</span>
+      </div>
+    </header>
     <p v-if="!item.current" role="status">這筆判定已不是最新結果{{ item.closedReason ? '，' + closedReasons[item.closedReason] : '' }}。
       <RouterLink v-if="latest" :to="'/assessments/' + latest.id">查看目前判定</RouterLink></p>
-    <section>
+    <section class="ds-panel">
       <h2>判定理由</h2>
       <p>{{ reasonText(item.reason) }}。</p>
       <dl>
@@ -64,7 +65,7 @@ async function reviewed() {
       <p v-if="item.exempt" class="muted">此建置標為歷史版本且已登錄停止運行證據，保留判定但免發預警。</p>
       <DependencyPaths v-if="item.component" :paths="item.paths" :parents="item.parents" :component="{ ...item.component, category: item.category }" />
     </section>
-    <section v-if="item.verdict === 'confirmed' || item.codeUsage" aria-labelledby="assessment-code-usage-title">
+    <section v-if="item.verdict === 'confirmed' || item.codeUsage" class="ds-panel" aria-labelledby="assessment-code-usage-title">
       <h2 id="assessment-code-usage-title">程式碼使用分析</h2>
       <CodeUsagePanel
         :assessment-id="item.id"
@@ -78,7 +79,7 @@ async function reviewed() {
     </section>
     <AssessmentEvidence v-if="item.vulnerability" :evidence="item.evidence" :scores="item.scores" />
     <AssessmentReview v-if="item.vulnerability" :key="item.id" :assessment="item" :allowed="!!session.security && item.current" @saved="reviewed" />
-    <section v-if="item.history.length > 1">
+    <section v-if="item.history.length > 1" class="ds-panel">
       <h2>判定紀錄</h2>
       <div v-for="h in item.history" :key="h.id" class="record">
         <RouterLink :to="'/assessments/' + h.id">{{ verdicts[h.verdict] }}</RouterLink>

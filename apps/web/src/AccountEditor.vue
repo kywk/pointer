@@ -58,7 +58,7 @@ function reset() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>{{ account ? '編輯 ' + account.name : '新增帳號' }}</h2>
     <form @submit.prevent="save">
       <template v-if="!account">
@@ -89,7 +89,7 @@ function reset() {
       </div>
       <small v-if="account">儲存後，這個帳號必須重新登入。</small>
       <p v-if="error" role="alert">{{ error }}</p>
-      <div class="row"><button :disabled="busy">儲存帳號</button>
+      <div class="row"><button class="primary" :disabled="busy">儲存帳號</button>
         <button type="button" class="quiet" @click="emit('close')">取消</button></div>
     </form>
     <form v-if="account && !account.oidc && !self" @submit.prevent="reset">

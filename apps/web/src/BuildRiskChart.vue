@@ -46,7 +46,7 @@ const share = (n: number) => n / ticks.value.at(-1)! * 100 + '%'
 .key { display: inline-flex; align-items: center; gap: .35rem; }
 .key i { width: .7rem; height: .7rem; border-radius: 2px; }
 .columns { position: absolute; inset: 0; display: flex; }
-.columns button { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px; background: none; border-radius: 0; cursor: pointer; }
+.columns button { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px; border: 0; background: none; border-radius: 0; cursor: pointer; }
 .columns button:hover { filter: none; }
 .columns .chosen { background: #1458af12; }
 .stack { display: flex; flex-direction: column-reverse; gap: 2px; width: min(100%, 1.5rem); border-radius: 4px 4px 0 0; overflow: hidden; }

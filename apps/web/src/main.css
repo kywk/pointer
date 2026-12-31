@@ -30,8 +30,11 @@
 * { box-sizing: border-box; }
 html { scrollbar-gutter: stable; }
 body, h1, h2 { margin: 0; }
-h1 { text-wrap: balance; font-size: 24px; letter-spacing: .02em; }
+h1 { font-size: 24px; }
 h2 { font-size: 18px; }
+:is(.ds-panel, form) > h2 { margin-bottom: 12px; }
+h3 { margin: 20px 0 8px; font-size: 15px; }
+h4 { margin: 16px 0 6px; font-size: 14px; }
 a { color: var(--accent); text-underline-offset: 2px; }
 ::selection { background: var(--color-brand-subtle); color: var(--color-text-primary); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -40,58 +43,74 @@ main { flex: 1 0 auto; width: min(100% - 2 * var(--gutter), var(--content)); mar
 main.guest { width: 100%; margin: 0; min-height: 100svh; background: var(--color-surface); }
 .guest footer { padding: 16px; margin: 0; }
 footer { text-align: center; margin: 8px 0 32px; }
-section { background: var(--color-surface); border: 1px solid var(--rule); border-radius: var(--radius-md); margin: 16px 0; padding: var(--gutter); overflow-x: auto; }
-section > :last-child { margin-bottom: 0; }
+/* Panels keep their distance also when an empty notice stands between them. */
+:not(.ds-grid) > .ds-panel ~ .ds-panel { margin-top: 16px; }
+.ds-panel + .ds-tabs { margin-top: 16px; }
+.ds-panel > :first-child { margin-top: 0; }
+.ds-panel > :last-child { margin-bottom: 0; }
+/* An editor that opens inside a panel is a part of it, not a second card. */
+.ds-panel .ds-panel { margin: 12px 0; padding: 16px 0; border-width: 1px 0; border-radius: 0; }
+/* Facts below a title share its header. */
+.ds-head > .tags { flex: 0 0 100%; margin: 0; }
 form { display: grid; gap: 1.1rem; max-width: 47rem; }
-label { display: block; font-size: 1rem; font-weight: 550; }
+label { display: block; font-size: 14px; font-weight: 600; }
+label:has(> input:is([type=checkbox], [type=radio])) { font-weight: 400; }
+fieldset { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 input, select, textarea, button, .quiet { font: inherit; padding: 6px 12px; border-radius: var(--radius-sm); }
-input, select, textarea { font-weight: 400; border: 1px solid #8491a2; color: inherit; background: var(--color-surface); max-width: 100%; min-width: 0; }
-label input:not([type=checkbox]), label select, label textarea { display: block; width: 100%; margin-top: 6px; }
+input, select, textarea { font-weight: 400; border: 1px solid #8491a2; color: inherit; background-color: var(--color-surface); max-width: 100%; min-width: 0; }
+label input:not([type=checkbox]), label textarea { display: block; width: 100%; margin-top: 6px; }
+label select { display: flex; width: 100%; margin-top: 6px; }
 input[type=checkbox] { accent-color: var(--accent); }
-button, .quiet { min-height: 36px; cursor: pointer; color: white; background: var(--accent); border: 0; font-weight: 550; text-decoration: none; }
-button:hover { background: var(--color-brand-hover); }
+/* Plain by default. One action per screen may take the brand colour. */
+button, .quiet { min-height: 36px; cursor: pointer; color: var(--color-text-primary); background: var(--color-surface); border: 1px solid #c9d2dc; font-weight: 600; text-decoration: none; }
+:is(button, .quiet):hover { background: #f1f4f8; }
+.primary { color: white; background: var(--accent); border-color: var(--accent); }
+.primary:hover { background: var(--color-brand-hover); border-color: var(--color-brand-hover); }
 :is(button, .quiet):active:not(:disabled) { filter: brightness(.94); }
-.quiet:hover { background: #efdede; }
 button:disabled { cursor: wait; opacity: .65; }
-.quiet { background: var(--color-brand-subtle); color: var(--color-brand-hover); }
 .spread { justify-content: space-between; }
-fieldset.plain { display: grid; gap: 1.1rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+fieldset.plain { gap: 1.1rem; }
 .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem,100%),1fr)); }
 .record, td, th { border-top: 1px solid var(--rule); text-align: left; padding: 9px 12px; overflow-wrap: anywhere; }
 .record:first-of-type { margin-top: 1rem; }
 table { width: 100%; border-collapse: collapse; margin-top: 1rem; min-width: 38rem; }
 th { background: #f6f9fc; }
-td .quiet { margin: .15rem; font-size: .9rem; }
-small, .muted { color: var(--color-text-secondary); font-size: .88rem; }
+td .quiet { margin: 2px; font-size: 13px; }
+small, .muted { color: var(--color-text-secondary); font-size: 13px; }
 [role=alert] { color: #962c1d; border-radius: var(--radius-sm); background: #fff3ec; padding: .75rem; }
 [role=status].warning { color: #6b4300; background: #fff5db; border: 1px solid #ecd59b; border-radius: var(--radius-sm); padding: .75rem; }
 :focus-visible { outline: 3px solid #245fba; outline-offset: 2px; }
-.filters { align-items: end; max-width: none; }
-.filters label { flex: 1 1 12rem; }
-.filters .check { flex: 0 0 auto; padding-block: .6rem; }
-.tags { gap: .3rem .9rem; font-size: .88rem; color: var(--color-text-secondary); }
-.tag { display: inline-block; padding: .05rem .5rem; border-radius: 1rem; background: #e8eff8; color: #234a76; font-size: 12px; font-weight: 550; }
-.tag.alarm { background: #fde6de; color: #8d2a1b; }
+/* Every condition keeps its visible name above the control. */
+.ds-toolbar.filters { align-items: end; gap: 12px; max-width: none; margin-bottom: 16px; }
+.filters label:not(.check) { display: grid; flex: 1 1 172px; gap: 4px; max-width: 240px; color: var(--color-text-secondary); font-size: 12px; }
+.filters label:not(.check):has(input) { flex-grow: 2; max-width: 320px; }
+/* Room for the longest option, so that a choice is never cut. */
+.ds-toolbar.filters .wide { flex-basis: 204px; }
+.ds-toolbar.filters label:not(.check) > :is(input, select) { width: 100%; max-width: none; color: var(--color-text-primary); }
+.tags { gap: 4px 12px; font-size: 13px; color: var(--color-text-secondary); }
+.external { flex: none; margin-left: 4px; vertical-align: -2px; }
 .inline { margin-right: .8rem; }
 .scroll { overflow: auto; }
-dt { font-size: .84rem; color: var(--color-text-secondary); }
+dt { font-size: 12px; color: var(--color-text-secondary); }
 dd { margin: 0; overflow-wrap: anywhere; }
 code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 code { font-size: .9em; }
-input:not([type=checkbox], [type=radio]), select, textarea { min-height: 40px; }
+input:not([type=checkbox], [type=radio]), select, textarea { min-height: 36px; }
 input:is([type=checkbox], [type=radio]) { width: 16px; height: 16px; vertical-align: middle; }
 button, .quiet { transition: background-color 180ms; }
 .record { padding: 12px 6px; margin-inline: -6px; transition: background-color 140ms ease; }
 .record:hover { background: #f8fafc; }
-.record > a { text-decoration: none; font-size: 15px; }
-.record > a:hover { text-decoration: underline; }
-.record .tags, h1 + .tags { margin-top: 6px; }
+/* Links in lists, headers and rows are recognised by place and weight. Links in sentences keep their underline. */
+:is(.row, .ds-head, .ds-panel-head, td, dd) > a:not(.quiet), .record a:has(> strong), .record > a { text-decoration: none; }
+:is(.row, .ds-head, .ds-panel-head) > a:not(.quiet) { font-weight: 600; }
+.tags > a:not(.quiet), .record .row > a:not(.quiet), .record a:has(> strong), .record > a { color: var(--color-text-primary); }
+.record a:has(> strong), .record > a { font-size: 15px; }
+:is(.row, .ds-head, .ds-panel-head, td, dd, .record .row) > a:not(.quiet):hover, .record a:has(> strong):hover, .record > a:hover { color: var(--accent); text-decoration: underline; }
+.record .tags { margin-top: 6px; }
 /* Links beside other things keep a target of at least 24px. */
 :is(.row, .tags) > a:not(.quiet), .record > a { min-height: 24px; }
 :is(.row, .tags) > a:not(.quiet) { display: inline-flex; align-items: center; }
-.export { display: grid; gap: 8px; min-width: 0; }
-.export .row { gap: 8px; }
-.export [role=alert] { margin: 0; }
 tbody tr:hover { background: var(--color-background); }
 dialog { width: min(95%, 36rem); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: var(--gutter); }
 dialog::backdrop { background: #09162966; }
@@ -99,4 +118,20 @@ html:has(.topbar) { scroll-padding-top: calc(var(--header-height) + 16px); }
 body:has(.rail-drawer[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+@media (pointer: coarse) {
+  button, .quiet, input:not([type=checkbox], [type=radio]), select { min-height: 44px; }
+}
+/* The urgency carries the only filled colour of a list row. A score is read as a figure. */
+.score { font-family: var(--font-mono); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tier-critical { color: #962c1d; }
+.tier-high { color: #8a5200; }
+.tier-medium { color: #234a76; }
+.tier-low { color: #4a5a6d; }
+.tier-unscored { color: #58677a; }
+/* Paper has no tabs: every part of a report is printed under its own title. */
+@media print {
+  .rail-host, .topbar, .pages, .ds-tabs, .export-menu, footer { display: none !important; }
+  .app-shell { display: block !important; }
+  [role=tabpanel] { display: block !important; margin-top: 24px; }
 }

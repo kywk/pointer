@@ -8,8 +8,8 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
 </script>
 
 <template>
-  <section aria-labelledby="alert-versions-title">
-    <div class="row spread">
+  <section class="ds-panel" aria-labelledby="alert-versions-title">
+    <div class="ds-panel-head">
       <h3 id="alert-versions-title">受影響版本與部署快照</h3>
       <div class="row">
         <RouterLink v-if="alert.environment" :to="'/services/' + alert.service.id + '/deployments'">部署狀態</RouterLink>
@@ -22,9 +22,9 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
         <strong v-if="alert.environment && v.status">{{ v.count === null ? '數量未回報' : v.count + ' 個執行個體' }}</strong>
       </div>
       <div class="row tags">
-        <span class="tag" :class="{ alarm: v.state === 'affected' && !alert.closedAt }">{{ versionStates[v.state] }}</span>
-        <span v-if="v.assessment?.reason === 'unlisted_version'" class="tag unknown">版本範圍不明（未知）</span>
-        <span v-if="v.status === 'removal_reported'" class="tag">已回報移除，待快照確認</span>
+        <span class="ds-status" :data-tone="v.state === 'affected' && !alert.closedAt ? 'danger' : undefined">{{ versionStates[v.state] }}</span>
+        <span v-if="v.assessment?.reason === 'unlisted_version'" class="ds-status" data-tone="warning">版本範圍不明（未知）</span>
+        <span v-if="v.status === 'removal_reported'" class="ds-status">已回報移除，待快照確認</span>
         <span>{{ time(v.changedAt) }} 起</span>
         <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="'建置 ' + v.name + ' 的清冊'">清冊</RouterLink>
       </div>
@@ -48,9 +48,8 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
 </template>
 
 <style scoped>
-h3 { font-size: 1rem; margin: 0; }
-h4 { font-size: .96rem; margin: 1.2rem 0 .3rem; }
+h3 { font-size: 15px; margin: 0; }
+h4 { font-size: 14px; margin: 1.2rem 0 .3rem; }
 ul { margin: 0; padding-left: 1.3rem; }
 .record p { margin: .4rem 0 0; }
-.tag.unknown { color: #965800; background: #fff4d6; }
 </style>

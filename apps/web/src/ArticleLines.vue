@@ -11,7 +11,7 @@ const { items, brief = false } = defineProps<{ items: Article[]; brief?: boolean
     <div v-if="a.digest" class="muted original">{{ a.title }}</div>
     <p v-if="!brief && (a.digest || a.excerpt)" class="excerpt">{{ a.digest?.summary ?? a.excerpt }}</p>
     <div class="row tags">
-      <span v-if="a.digest" class="tag">AI 產出標題{{ brief ? '' : '與摘要' }}</span><span v-if="a.unconfirmed" class="tag">待確認</span><span v-if="a.withdrawn" class="tag">已撤回</span>
+      <span v-if="a.digest" class="ds-status">AI 產出標題{{ brief ? '' : '與摘要' }}</span><span v-if="a.unconfirmed" class="ds-status">待確認</span><span v-if="a.withdrawn" class="ds-status">已撤回</span>
       <span>{{ a.source.name }} · {{ a.source.trust }} 級</span><span>{{ day(a.at) }}</span>
       <RouterLink v-for="v in a.vulnerabilities.slice(0, 4)" :key="v.key" :to="vulnerabilityPath(v.key)">{{ v.key }}</RouterLink>
       <span v-if="a.vulnerabilities.length > 4">另有 {{ a.vulnerabilities.length - 4 }} 個漏洞</span>

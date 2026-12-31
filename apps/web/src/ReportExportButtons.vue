@@ -16,11 +16,9 @@ const exportReport = (format: Format) => save(
 
 <template>
   <div class="export">
-    <div class="row">
-      <button v-for="(f, format) in formats" :key="format" type="button" class="quiet" :disabled="active !== null" @click="exportReport(format)">
-        {{ active === format ? '匯出中…' : '匯出 ' + f.name }}
-      </button>
-    </div>
+    <button v-for="(f, format) in formats" :key="format" type="button" :disabled="active !== null" @click="exportReport(format)">
+      {{ active === format ? '匯出中…' : '匯出 ' + f.name }}
+    </button>
     <p v-if="error" role="alert">{{ error }}</p>
     <SuccessNotice v-model="notice" />
   </div>

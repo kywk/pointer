@@ -36,26 +36,28 @@ const filtered = computed(() =>
 </script>
 
 <template>
-  <h1>告警與處理</h1>
-  <section>
-    <search>
-      <form class="row filters" @submit.prevent="search">
-        <label class="full">漏洞編號<input v-model.trim="form.q" type="search" autocorrect="off" spellcheck="false" /></label>
-        <label class="full">處理狀態<select v-model="form.state" @change="search"><option value="active">未結案</option><option value="all">全部</option>
-          <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option></select></label>
-        <label>處理時機<select v-model="form.urgency" @change="search"><option value="">全部</option>
-          <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
-        <label>類型<select v-model="form.kind" @change="search"><option value="">全部</option>
-          <option v-for="(name, value) in kinds" :key="value" :value="value">{{ name }}</option></select></label>
-        <label>嚴重度<select v-model="form.severity" @change="search"><option value="">全部</option>
-          <option v-for="opt in severityOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
-        <label>程式碼使用<select v-model="form.codeUsage" @change="search"><option value="">全部</option>
-          <option v-for="opt in codeUsageFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
-        <label class="check"><input v-model="form.mine" type="checkbox" true-value="1" false-value="" @change="search" /> 由我負責</label>
-        <label class="check"><input v-model="form.pending" type="checkbox" true-value="1" false-value="" @change="search" /> 等待核准</label>
+  <header class="ds-head"><h1 class="ds-title">告警與處理</h1></header>
+  <search>
+    <form class="ds-toolbar filters" @submit.prevent="search">
+      <label class="full">漏洞編號<input v-model.trim="form.q" type="search" autocorrect="off" spellcheck="false" /></label>
+      <label class="full">處理狀態<select v-model="form.state" @change="search"><option value="active">未結案</option><option value="all">全部</option>
+        <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option></select></label>
+      <label>處理時機<select v-model="form.urgency" @change="search"><option value="">全部</option>
+        <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
+      <label>類型<select v-model="form.kind" @change="search"><option value="">全部</option>
+        <option v-for="(name, value) in kinds" :key="value" :value="value">{{ name }}</option></select></label>
+      <label class="roomy">嚴重度<select v-model="form.severity" @change="search"><option value="">全部</option>
+        <option v-for="opt in severityOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
+      <label class="wide">程式碼使用<select v-model="form.codeUsage" @change="search"><option value="">全部</option>
+        <option v-for="opt in codeUsageFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
+      <div class="row more">
+        <label class="check ds-check"><input v-model="form.mine" type="checkbox" true-value="1" false-value="" @change="search" /> 由我負責</label>
+        <label class="check ds-check"><input v-model="form.pending" type="checkbox" true-value="1" false-value="" @change="search" /> 等待核准</label>
         <button :disabled="busy">篩選</button>
-      </form>
-    </search>
+      </div>
+    </form>
+  </search>
+  <section class="ds-panel">
     <p v-if="route.query.service" class="muted">只顯示指定的服務。<RouterLink to="/alerts">查看全部</RouterLink></p>
     <ListStatus v-bind="status" unit="筆告警">
       <RouterLink v-if="filtered" to="/alerts">清除條件</RouterLink>
@@ -69,9 +71,9 @@ const filtered = computed(() =>
       <div class="row tags">
         <SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" />
         <CodeUsageBadge :verdict="a.codeUsageVerdict" compact />
-        <span class="tag">{{ states[a.state] }}</span>
-        <span v-if="a.pending" class="tag">等待核准接受風險</span>
-        <span v-if="standings[a.standing] && !a.closedAt" class="tag">{{ standings[a.standing] }}</span>
+        <span class="ds-status">{{ states[a.state] }}</span>
+        <span v-if="a.pending" class="ds-status">等待核准接受風險</span>
+        <span v-if="standings[a.standing] && !a.closedAt" class="ds-status">{{ standings[a.standing] }}</span>
         <span>{{ a.environment ? '正式環境 ' + a.environment.name : '建置版本預警' }}</span>
         <span>版本 {{ a.versions.map(v => v.version).join('、') }}</span>
         <span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span><span>{{ time(a.openedAt) }}</span>
@@ -82,9 +84,14 @@ const filtered = computed(() =>
 </template>
 
 <style scoped>
+.more { flex: 0 0 100%; }
 @media (max-width: 640px) {
   .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters .full, .filters button { grid-column: 1 / -1; }
-  .filters button { min-height: 40px; }
+  .filters .full, .more { grid-column: 1 / -1; }
+  .filters label:not(.check) { max-width: none; }
+  .ds-toolbar.filters button { width: 100%; }
+}
+@media (max-width: 480px) {
+  .filters :is(.wide, .roomy) { grid-column: 1 / -1; }
 }
 </style>

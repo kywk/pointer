@@ -34,7 +34,7 @@ const sourceSummary = computed(() => {
   <div v-if="!abnormal" role="status" class="health-bar healthy">
     <div class="row spread">
       <p class="health-summary">
-        <span class="status-pill ok">系統健康</span>
+        <span class="ds-status" data-tone="success">系統健康</span>
         <span>{{ sourceSummary }}</span>
         <span>軟體清冊完成比對（{{ inventory.services }} 個服務）</span>
         <span>分析代理：{{ agentLabels[health.agentMode] }}</span>
@@ -63,7 +63,7 @@ const sourceSummary = computed(() => {
 
     <ul v-if="health.issues.length" class="issue-list">
       <li v-for="(issue, idx) in health.issues" :key="issue.kind + '-' + idx">
-        <span class="status-pill" :class="issue.severity === 'critical' ? 'danger' : 'warn'">
+        <span class="ds-status" :data-tone="issue.severity === 'critical' ? 'danger' : 'warning'">
           {{ issue.severity === 'critical' ? '嚴重' : '注意' }}
         </span>
         <span>{{ issue.message }}</span>
@@ -85,12 +85,9 @@ const sourceSummary = computed(() => {
 
 <style scoped>
 .health-bar {
-  margin: 16px 0;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid #83c4ab;
-  background: #e8faf2;
-  color: #115640;
+  margin: 0 0 16px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 
 .health-summary {
@@ -107,7 +104,7 @@ const sourceSummary = computed(() => {
 }
 
 .health-banner {
-  margin: 16px 0;
+  margin: 0 0 16px;
 }
 
 .health-banner.critical {
@@ -139,26 +136,4 @@ const sourceSummary = computed(() => {
   gap: 8px;
 }
 
-.status-pill {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 1rem;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.status-pill.ok {
-  background: #166d42;
-  color: #fff;
-}
-
-.status-pill.warn {
-  background: #965800;
-  color: #fff;
-}
-
-.status-pill.danger {
-  background: #962c1d;
-  color: #fff;
-}
 </style>

@@ -59,7 +59,7 @@ const stages = computed(() => {
 
 <template>
   <section aria-labelledby="overview-funnel-title">
-    <div class="row spread head">
+    <div class="ds-panel-head">
       <h2 id="overview-funnel-title">風險篩減漏斗</h2>
       <span class="muted">點擊各層進入對應清單</span>
     </div>
@@ -84,10 +84,6 @@ const stages = computed(() => {
 </template>
 
 <style scoped>
-.head {
-  margin-bottom: 12px;
-}
-
 .incomplete-note {
   margin: 0 0 12px;
 }
@@ -124,29 +120,29 @@ const stages = computed(() => {
 }
 
 .stage-count {
-  font-weight: 650;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .bar-track {
-  height: 8px;
+  height: 6px;
   margin: 8px 0 6px;
-  border-radius: 999px;
+  border-radius: 3px;
   background: #edf1f6;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 3px;
 }
 
 .tone-public {
-  background: #234a76;
+  background: #a9b5c3;
 }
 
 .tone-version {
-  background: #965800;
+  background: #7b8a9b;
 }
 
 .tone-used {
@@ -154,7 +150,7 @@ const stages = computed(() => {
 }
 
 .tone-muted {
-  background: #58677a;
+  background: #a9b5c3;
 }
 
 .stage-detail {

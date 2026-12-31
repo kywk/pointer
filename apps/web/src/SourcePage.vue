@@ -52,19 +52,19 @@ const counts = (r: Run) => `新增 ${r.added}、修訂 ${r.revised}、未變 ${r
 </script>
 
 <template>
-  <div class="row spread"><h1>情資來源</h1>
-    <button v-if="session.admin" type="button" @click="editing = {}">新增來源</button></div>
+  <header class="ds-head"><h1 class="ds-title">情資來源</h1>
+    <button v-if="session.admin" type="button" :class="{ primary: !editing }" @click="editing = {}">新增來源</button></header>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <SourceEditor v-if="editing" :key="editing.source?.id" :source="editing.source" :trust="editing.trust" @saved="saved" @close="editing = undefined" />
   <TrustReviews v-if="session.admin || session.security" :key="reviews" @decided="run(load)" />
-  <section>
+  <section class="ds-panel">
     <p v-if="!busy && !sources.length">尚未設定來源。</p>
     <article v-for="s in sources" :key="s.id" class="record">
       <div class="row spread">
-        <div><strong>{{ s.name }}</strong> <span class="tag">{{ s.trust }} 級</span>
-          <span v-if="s.offline" class="tag">離線匯入</span><span v-else-if="!s.enabled" class="tag">已停用</span><span v-if="s.overdue" class="tag alarm">更新逾期</span>
-          <span v-if="s.pendingReview" class="tag">等級待審</span>
+        <div><strong>{{ s.name }}</strong> <span class="ds-status">{{ s.trust }} 級</span>
+          <span v-if="s.offline" class="ds-status">離線匯入</span><span v-else-if="!s.enabled" class="ds-status">已停用</span><span v-if="s.overdue" class="ds-status" data-tone="danger">更新逾期</span>
+          <span v-if="s.pendingReview" class="ds-status">等級待審</span>
           <div class="muted">{{ sourceKinds[s.kind] }} · <template v-if="!s.offline">每 {{ s.intervalMinutes }} 分鐘 · </template>{{ s.url }}</div></div>
         <div class="row">
           <button type="button" class="quiet" :disabled="busy" @click="showRuns(s)">更新紀錄</button>
@@ -101,5 +101,5 @@ const counts = (r: Run) => `新增 ${r.added}、修訂 ${r.revised}、未變 ${r
 
 <style scoped>
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .5rem 1.5rem; margin: .8rem 0 0; }
-.runs { margin: .8rem 0 0; padding-left: 1.4rem; font-size: .92rem; }
+.runs { margin: .8rem 0 0; padding-left: 1.4rem; font-size: 13px; }
 </style>

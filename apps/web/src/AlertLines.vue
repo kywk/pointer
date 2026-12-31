@@ -12,9 +12,9 @@ const { items } = defineProps<{ items: AlertLine[] }>()
   <article v-for="a in items" :key="a.id" class="record alert-line">
     <RouterLink :to="'/alerts/' + a.id"><strong><span class="mono">{{ a.vulnerability.key }}</span> · {{ a.service.name }}</strong></RouterLink>
     <div class="row tags">
-      <span v-if="a.event && events[a.event]" class="tag">{{ events[a.event] }}</span>
+      <span v-if="a.event && events[a.event]" class="ds-status">{{ events[a.event] }}</span>
       <SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" />
-      <span class="tag">目前 {{ states[a.state] }}</span>
+      <span class="ds-status">目前 {{ states[a.state] }}</span>
       <CodeUsageBadge :verdict="a.codeUsageVerdict" compact />
       <span>{{ a.environment ? '正式環境 ' + a.environment : '建置版本預警' }}</span>
       <span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span>

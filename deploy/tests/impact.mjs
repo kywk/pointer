@@ -134,7 +134,7 @@ try {
   }
   // From the vulnerability to the service.
   const page = await open(payer)
-  await page.goto('/vulnerabilities/CVE-2026-96001')
+  await page.goto('/vulnerabilities/CVE-2026-96001?tab=impact')
   await page.getByText('shop-1.0 1.0 → org.impact/web 2.0 → org.impact/ledger 1.0').waitFor()
   await page.getByText('相依資料不足，清冊未說明由哪個套件引入。').waitFor()
   await narrow(page)
@@ -182,7 +182,7 @@ try {
   const guest = await open(helper)
   await guest.goto('/projects/' + project)
   await guest.getByText('1 個可查看的服務').waitFor()
-  await guest.goto('/vulnerabilities/CVE-2026-96001')
+  await guest.goto('/vulnerabilities/CVE-2026-96001?tab=impact')
   await guest.getByRole('link', { name: '影響付款服務', exact: true }).waitFor()
   assert.equal(await guest.getByText('影響退款服務').count(), 0)
   await grants([])

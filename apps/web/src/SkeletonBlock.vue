@@ -24,9 +24,7 @@ withDefaults(defineProps<{ rows?: number; compact?: boolean; label?: string }>()
 .skeleton-line {
   height: 14px;
   border-radius: 6px;
-  background: linear-gradient(90deg, #edf1f6 25%, #f6f8fb 50%, #edf1f6 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  background: #edf1f6;
 }
 .skeleton-line.secondary { height: 11px; opacity: 0.75; }
 .sr-only {
@@ -36,12 +34,5 @@ withDefaults(defineProps<{ rows?: number; compact?: boolean; label?: string }>()
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skeleton-line { animation: none; background: #edf1f6; }
 }
 </style>

@@ -12,8 +12,8 @@ const memberText = (m: Report['members'][number]) => m.buildId + (m.count === nu
 </script>
 
 <template>
-  <section>
-    <div class="row spread"><h2>回報歷程</h2><span v-if="page" class="muted">共 {{ page.total }} 筆</span></div>
+  <section class="ds-panel">
+    <div class="ds-panel-head"><h2>回報歷程</h2><span v-if="page" class="muted">共 {{ page.total }} 筆</span></div>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="page && !page.total" class="muted">尚無回報。</p>
     <article v-for="r in items" :key="r.id" class="record">
@@ -21,7 +21,7 @@ const memberText = (m: Report['members'][number]) => m.buildId + (m.count === nu
       <div>{{ r.members.length ? r.members.map(memberText).join('、') : '沒有運行中的版本' }}</div>
       <p v-if="r.evidence" class="evidence">{{ r.evidence }}</p>
       <div class="row tags">
-        <span class="tag">{{ r.source === 'cd' ? 'CD 回報' : '手動登錄' }}</span>
+        <span class="ds-status">{{ r.source === 'cd' ? 'CD 回報' : '手動登錄' }}</span>
         <span>{{ time(r.observedAt) }} 觀測</span><span>{{ time(r.receivedAt) }} 收到</span>
         <span>{{ r.source === 'cd' ? '憑證 #' + r.credentialId + ' · ' + r.externalId : '帳號 #' + r.accountId }}</span>
       </div>

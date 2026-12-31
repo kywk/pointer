@@ -7,17 +7,17 @@ const { bands } = defineProps<{ bands: Overview['severityBands'] }>()
 const pct = (count: number) => (bands.total > 0 ? Math.round((count / bands.total) * 100) : 0)
 
 const rows = computed(() => [
-  { key: 'critical', label: '嚴重 9.0–10.0', count: bands.critical, ratio: pct(bands.critical), to: '/alerts?state=active&severity=critical', pillClass: 'tier-critical', barClass: 'bar-critical' },
-  { key: 'high', label: '重 7.0–8.9', count: bands.high, ratio: pct(bands.high), to: '/alerts?state=active&severity=high', pillClass: 'tier-high', barClass: 'bar-high' },
-  { key: 'medium', label: '中 4.0–6.9', count: bands.medium, ratio: pct(bands.medium), to: '/alerts?state=active&severity=medium', pillClass: 'tier-medium', barClass: 'bar-medium' },
-  { key: 'low', label: '輕 0.1–3.9', count: bands.low, ratio: pct(bands.low), to: '/alerts?state=active&severity=low', pillClass: 'tier-low', barClass: 'bar-low' },
-  { key: 'unscored', label: 'CVSS 未評分', count: bands.unscored, ratio: pct(bands.unscored), to: '/alerts?state=active&severity=unscored', pillClass: 'tier-unscored', barClass: 'bar-unscored' },
+  { key: 'critical', label: '嚴重 9.0–10.0', count: bands.critical, ratio: pct(bands.critical), to: '/alerts?state=active&severity=critical', barClass: 'bar-critical' },
+  { key: 'high', label: '重 7.0–8.9', count: bands.high, ratio: pct(bands.high), to: '/alerts?state=active&severity=high', barClass: 'bar-high' },
+  { key: 'medium', label: '中 4.0–6.9', count: bands.medium, ratio: pct(bands.medium), to: '/alerts?state=active&severity=medium', barClass: 'bar-medium' },
+  { key: 'low', label: '輕 0.1–3.9', count: bands.low, ratio: pct(bands.low), to: '/alerts?state=active&severity=low', barClass: 'bar-low' },
+  { key: 'unscored', label: 'CVSS 未評分', count: bands.unscored, ratio: pct(bands.unscored), to: '/alerts?state=active&severity=unscored', barClass: 'bar-unscored' },
 ])
 </script>
 
 <template>
   <section aria-labelledby="overview-severity-title">
-    <div class="row spread head">
+    <div class="ds-panel-head">
       <h2 id="overview-severity-title">急迫性與嚴重度分數分布</h2>
       <span class="muted total-num">未結案共 {{ bands.total }} 筆</span>
     </div>
@@ -25,7 +25,7 @@ const rows = computed(() => [
     <RouterLink to="/alerts?state=active&urgency=immediate" class="band-row immediate-row">
       <div class="row spread band-top">
         <span class="row band-label">
-          <span class="tag tag-immediate">立即處理</span>
+          <span class="ds-status" data-tone="danger">立即處理</span>
           <small class="muted">CVSS ≥ 9.0 或列入 KEV（含未評分）</small>
         </span>
         <span class="band-count">{{ bands.immediate }} 筆 <small>({{ pct(bands.immediate) }}%)</small></span>
@@ -36,7 +36,7 @@ const rows = computed(() => [
       <li v-for="row in rows" :key="row.key">
         <RouterLink :to="row.to" class="band-row">
           <div class="row spread band-top">
-            <span class="tag score-pill" :class="row.pillClass">{{ row.label }}</span>
+            <span class="band-name">{{ row.label }}</span>
             <span class="band-count">{{ row.count }} 筆 <small>({{ row.ratio }}%)</small></span>
           </div>
           <div class="bar-track" aria-hidden="true">
@@ -49,17 +49,17 @@ const rows = computed(() => [
 </template>
 
 <style scoped>
-.head {
-  margin-bottom: 12px;
-}
-
 .total-num,
 .band-count {
   font-variant-numeric: tabular-nums;
 }
 
 .band-count {
-  font-weight: 650;
+  font-weight: 700;
+}
+
+.band-name {
+  font-weight: 600;
 }
 
 .band-list {
@@ -99,62 +99,32 @@ const rows = computed(() => [
 }
 
 .bar-track {
-  height: 7px;
+  height: 6px;
   margin-top: 7px;
-  border-radius: 999px;
+  border-radius: 3px;
   background: #edf1f6;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  border-radius: 999px;
-}
-
-.tag-immediate {
-  color: #8d2a1b;
-  background: #fde6de;
-}
-
-.tier-critical {
-  color: #962c1d;
-  background: #fce8e6;
+  border-radius: 3px;
 }
 
 .bar-critical {
   background: #962c1d;
 }
 
-.tier-high {
-  color: #965800;
-  background: #fff4d6;
-}
-
 .bar-high {
   background: #965800;
-}
-
-.tier-medium {
-  color: #234a76;
-  background: #e8eff8;
 }
 
 .bar-medium {
   background: #234a76;
 }
 
-.tier-low {
-  color: #4a5a6d;
-  background: #eef2f6;
-}
-
 .bar-low {
   background: #4a5a6d;
-}
-
-.tier-unscored {
-  color: #58677a;
-  background: #f1f4f8;
 }
 
 .bar-unscored {

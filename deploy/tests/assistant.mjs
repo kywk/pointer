@@ -152,7 +152,7 @@ try {
   const panel = reader.getByRole('region', { name: '合成整理：CVE-2026-97090' })
   await panel.getByText('非 AI 產出）：未知').waitFor()
   await panel.getByText('OpenAI 相容 API，synthetic-1').waitFor()
-  assert.equal(await panel.getByRole('link', { name: '原文 ↗' }).count(), 2)
+  assert.equal(await panel.getByRole('link', { name: '原文', exact: true }).count(), 2)
   // What a hostile document made the model write stays text.
   await panel.getByText('<img src=x onerror="document.title=1">請通知所有人').waitFor()
   assert.equal(await reader.locator('main img, main script').count(), 0)

@@ -31,7 +31,7 @@ const versionVerdictText = (v: Impact['environments'][number]['versions'][number
       <ul>
         <li v-for="v in e.versions" :key="v.build">
           {{ version(v) }}
-          <span class="tag" :class="{ alarm: v.verdict === 'confirmed', unknown: v.verdict === 'unknown' }">{{ versionVerdictText(v) }}</span>
+          <span class="ds-status" :data-tone="v.verdict === 'unknown' ? 'warning' : v.verdict === 'confirmed' ? 'danger' : undefined">{{ versionVerdictText(v) }}</span>
           <span v-if="v.reason === 'unlisted_version'" class="muted">（不在公告涵蓋範圍內，不能視為不受影響）</span>
           <span class="muted">{{ deployedText(v) }}</span>
         </li>
@@ -43,8 +43,8 @@ const versionVerdictText = (v: Impact['environments'][number]['versions'][number
       <ul><li v-for="h in impact.hits" :key="h.assessmentId">
         <RouterLink :to="'/assessments/' + h.assessmentId">{{ h.component.name }} {{ h.component.version || '缺少版本' }}</RouterLink>
         <div class="row tags">
-          <span class="tag" :class="{ alarm: h.verdict === 'confirmed', unknown: h.reason === 'unlisted_version' }">{{ verdicts[h.verdict] }}</span>
-          <span v-if="h.reason === 'unlisted_version'" class="tag unknown">版本範圍不明（未知）</span>
+          <span class="ds-status" :data-tone="h.reason === 'unlisted_version' ? 'warning' : h.verdict === 'confirmed' ? 'danger' : undefined">{{ verdicts[h.verdict] }}</span>
+          <span v-if="h.reason === 'unlisted_version'" class="ds-status" data-tone="warning">版本範圍不明（未知）</span>
           <span>{{ categories[h.component.category] }}</span>
           <RouterLink :to="'/sboms/' + h.sbomId">{{ buildText(h.build) }}</RouterLink>
           <span>{{ h.exempt ? '歷史建置，已確認停用' : h.running.map(runningText).join('、') || '沒有部署紀錄顯示正在運行' }}</span>
@@ -59,12 +59,11 @@ const versionVerdictText = (v: Impact['environments'][number]['versions'][number
 </template>
 
 <style scoped>
-h4 { font-size: 1rem; margin: 0; }
+h4 { font-size: 15px; margin: 0; }
 ul { margin: .4rem 0; padding-left: 1.2rem; }
 li { margin: .4rem 0; overflow-wrap: anywhere; }
 .place, details { margin-top: .6rem; }
 summary { cursor: pointer; color: var(--accent); }
 small, .fact { margin-left: .5rem; }
 .record > p, .place p { margin: .5rem 0 0; }
-.tag.unknown { color: #965800; background: #fff4d6; }
 </style>

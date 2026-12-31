@@ -30,7 +30,7 @@ function send() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2 id="test">測試管道</h2>
     <p v-if="!open.length">儲存並啟用電子郵件或 Slack 後，可在這裡寄送測試訊息。</p>
     <form v-else aria-labelledby="test" @submit.prevent="send">

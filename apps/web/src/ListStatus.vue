@@ -7,7 +7,7 @@ defineEmits<{ retry: [] }>()
 </script>
 
 <template>
-  <div class="row spread">
+  <div class="row spread status">
     <p class="muted" role="status">
       <template v-if="busy">載入中…</template>
       <template v-else-if="page">
@@ -22,3 +22,8 @@ defineEmits<{ retry: [] }>()
   </div>
   <SkeletonBlock v-if="busy && !page" :rows="6" aria-hidden="true" />
 </template>
+
+<style scoped>
+.status { min-height: 24px; }
+.status > p { margin: 0; }
+</style>

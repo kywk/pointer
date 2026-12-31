@@ -34,14 +34,14 @@ onMounted(search)
 </script>
 
 <template>
-  <form class="row filters" @submit.prevent="search">
+  <form class="ds-toolbar filters" @submit.prevent="search">
     <label>搜尋{{ kindNames[kind] }}<input v-model.trim="query" type="search" /></label>
     <label>狀態<select v-model="state" @change="search"><option value="active">啟用中</option><option value="disabled">已停用</option></select></label>
     <button class="quiet" :disabled="busy">搜尋</button>
   </form>
   <p v-if="error || failure" role="alert">{{ error || failure }}</p>
   <SkeletonBlock v-if="busy && !page" :rows="2" />
-  <p v-if="page && !page.total">沒有符合的{{ kindNames[kind] }}。</p>
+  <p v-if="page && !page.total" class="ds-empty">沒有符合的{{ kindNames[kind] }}。</p>
   <template v-for="item in items" :key="item.id">
     <article class="record row spread">
       <div><strong :id="kind + '-' + item.id">{{ item.name }}</strong> <small>#{{ item.id }}</small>

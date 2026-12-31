@@ -29,9 +29,9 @@ function save() {
 </script>
 
 <template>
-  <h1>登入安全</h1>
-  <section v-if="session.user?.oidc"><p>企業帳號的密碼與驗證器由公司的身分服務管理。</p></section>
-  <section v-else>
+  <header class="ds-head"><h1 class="ds-title">登入安全</h1></header>
+  <section v-if="session.user?.oidc" class="ds-panel"><p>企業帳號的密碼與驗證器由公司的身分服務管理。</p></section>
+  <section v-else class="ds-panel">
     <form @submit.prevent="save">
       <label>要變更的項目<select v-model="change">
         <option value="password">密碼</option><option value="totp">驗證器（TOTP）</option>
@@ -45,7 +45,7 @@ function save() {
       </template>
       <small>變更後，所有裝置都必須重新登入。</small>
       <p v-if="error" role="alert">{{ error }}</p>
-      <div class="row"><button :disabled="busy">變更</button></div>
+      <div class="row"><button class="primary" :disabled="busy">變更</button></div>
     </form>
   </section>
 </template>

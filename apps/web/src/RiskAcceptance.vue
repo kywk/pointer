@@ -42,7 +42,7 @@ function decide(approve: boolean) {
 </script>
 
 <template>
-  <section v-if="alert.requests.length || alert.actions.includes('request')">
+  <section v-if="alert.requests.length || alert.actions.includes('request')" class="ds-panel">
     <h2 id="risk">接受風險</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="r in alert.requests" :key="r.id" class="record">
@@ -71,8 +71,6 @@ function decide(approve: boolean) {
 </template>
 
 <style scoped>
-fieldset { margin: 0; padding: .9rem; border: 1px solid var(--rule); border-radius: .4rem; min-width: 0; }
-legend { font-size: .94rem; font-weight: 550; }
 .text { margin: .3rem 0; white-space: pre-line; overflow-wrap: anywhere; }
 form { margin-top: 1rem; }
 </style>

@@ -9,7 +9,7 @@ export const scrollBehavior: RouterScrollBehavior = (to, from, saved) =>
 export const routes: RouteRecordRaw[] = [
   { path: '/', meta: { section: 'overview' }, component: () => import('./OverviewPage.vue') },
   { path: '/news', meta: { section: 'intelligence' }, component: () => import('./NewsPage.vue') },
-  { path: '/daily/:id(\\d+)?', meta: { section: 'intelligence', list: '/daily' }, component: () => import('./DailyDigestPage.vue') },
+  { path: '/daily/:id(\\d+)?', meta: { section: 'intelligence', list: '/daily', keepPages: true }, component: () => import('./DailyDigestPage.vue') },
   { path: '/vulnerabilities', meta: { section: 'intelligence' }, component: () => import('./VulnerabilityPage.vue') },
   { path: '/kev', meta: { section: 'intelligence' }, props: { exploited: true }, component: () => import('./VulnerabilityPage.vue') },
   { path: '/vulnerabilities/:key', meta: { section: 'intelligence' }, component: () => import('./VulnerabilityDetailPage.vue') },

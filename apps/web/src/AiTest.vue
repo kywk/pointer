@@ -28,7 +28,7 @@ function send() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>測試供應端</h2>
     <p class="muted">以一篇虛構報導測試已儲存的設定，不計入篇數上限。</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -44,5 +44,5 @@ function send() {
 </template>
 
 <style scoped>
-blockquote { margin: .6rem 0 1rem; padding: .2rem 1rem; border-left: 3px solid var(--rule); overflow-wrap: anywhere; }
+blockquote { margin: .6rem 0 1rem; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--color-background); overflow-wrap: anywhere; }
 </style>

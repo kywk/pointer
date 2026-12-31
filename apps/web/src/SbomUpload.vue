@@ -54,7 +54,7 @@ function changed() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2 id="upload">匯入 CycloneDX 清冊</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="progress" role="status">{{ progress }}</p>
@@ -79,13 +79,13 @@ function changed() {
           </select></label>
         </div>
       </details>
-      <div><button :disabled="busy">匯入清冊</button></div>
+      <div><button class="primary" :disabled="busy">匯入清冊</button></div>
     </form>
   </section>
 </template>
 
 <style scoped>
 .coords { border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 10px 12px; }
-.coords summary { cursor: pointer; font-weight: 550; }
+.coords summary { cursor: pointer; font-weight: 600; }
 .coords-grid { margin-top: .75rem; }
 </style>

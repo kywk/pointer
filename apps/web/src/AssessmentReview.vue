@@ -25,10 +25,10 @@ function save() {
 </script>
 
 <template>
-  <section v-if="allowed || assessment.reviews.length">
+  <section v-if="allowed || assessment.reviews.length" class="ds-panel">
     <h2>資安覆核</h2>
     <div v-for="r in assessment.reviews" :key="r.id" class="record">
-      <strong>{{ verdicts[r.conclusion] }}</strong> <span v-if="!r.applies" class="tag">公告範圍已變更，不再適用</span>
+      <strong>{{ verdicts[r.conclusion] }}</strong> <span v-if="!r.applies" class="ds-status">公告範圍已變更，不再適用</span>
       <p class="rationale">{{ r.rationale }}</p>
       <small>帳號 #{{ r.reviewedBy }} 於 {{ time(r.reviewedAt) }} 覆核</small>
     </div>
@@ -38,7 +38,7 @@ function save() {
       <label>結論<select v-model="conclusion" required><option value="" disabled>請選擇</option>
         <option value="confirmed">確認命中</option><option value="not_affected">確認不受影響</option></select></label>
       <label>依據<textarea v-model.trim="rationale" required maxlength="2000" rows="3" /></label>
-      <button :disabled="busy">{{ busy ? '處理中' : '送出覆核' }}</button>
+      <button class="primary" :disabled="busy">{{ busy ? '處理中' : '送出覆核' }}</button>
     </form>
   </section>
 </template>

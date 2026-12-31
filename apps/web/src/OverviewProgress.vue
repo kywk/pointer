@@ -20,7 +20,7 @@ const ring = computed(() => {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>修復及部署進度</h2>
     <div v-if="total" class="summary">
       <div class="ring" :style="{ background: 'conic-gradient(' + ring + ')' }">
@@ -35,7 +35,7 @@ const ring = computed(() => {
     <p v-else>沒有未結案的告警。</p>
     <article v-for="a in progress.items" :key="a.id" class="record">
       <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
-      <div class="row tags"><span class="tag">{{ states[a.state] }}</span><span>{{ a.environment ? '正式環境 ' + a.environment : '建置版本預警' }}</span>
+      <div class="row tags"><span class="ds-status">{{ states[a.state] }}</span><span>{{ a.environment ? '正式環境 ' + a.environment : '建置版本預警' }}</span>
         <span v-if="a.affected.length">仍受影響 {{ a.affected.join('、') }}</span><span v-else>已無受影響版本</span>
         <span v-if="a.exited.length">已退出 {{ a.exited.join('、') }}</span></div>
     </article>
@@ -46,10 +46,10 @@ const ring = computed(() => {
 .summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; margin: 20px 0; }
 .ring { width: 144px; height: 144px; border-radius: 50%; padding: 16px; }
 .ring div { display: grid; place-content: center; text-align: center; height: 100%; background: white; border-radius: 50%; }
-.ring strong { font-size: 28px; }
+.ring strong { font-size: 24px; }
 dl { flex: 1 0 132px; margin: 0; }
 dl div { display: flex; justify-content: space-between; padding-block: 6px; }
 dt { font-size: 14px; }
-dd { font-weight: 650; }
+dd { font-weight: 700; }
 i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 </style>

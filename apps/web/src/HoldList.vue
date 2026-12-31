@@ -37,7 +37,7 @@ const ended = (h: Hold) => h.releasedAt !== null || h.expiresAt !== null && new 
 </script>
 
 <template>
-  <section aria-labelledby="holds">
+  <section class="ds-panel" aria-labelledby="holds">
     <h2 id="holds">稽核保留</h2>
     <p class="muted">調查或稽核期間，保留指定服務的清冊與已結案告警，不受期限影響。</p>
     <p v-if="error || failure" role="alert">{{ error || failure }}</p>
@@ -53,7 +53,7 @@ const ended = (h: Hold) => h.releasedAt !== null || h.expiresAt !== null && new 
       <div class="row spread"><strong>{{ h.service.name }}{{ h.build ? ' ' + h.build.name : '' }}</strong>
         <button v-if="!ended(h)" type="button" class="quiet" :disabled="busy" @click="release(h)">解除保留</button></div>
       <p>{{ h.reason }}</p>
-      <div class="row tags"><span class="tag">{{ h.releasedAt ? '已解除' : ended(h) ? '已到期' : '保留中' }}</span><span>{{ day(h.createdAt) }} 由 {{ h.createdBy }} 建立</span>
+      <div class="row tags"><span class="ds-status">{{ h.releasedAt ? '已解除' : ended(h) ? '已到期' : '保留中' }}</span><span>{{ day(h.createdAt) }} 由 {{ h.createdBy }} 建立</span>
         <span v-if="h.expiresAt">保留至 {{ day(h.expiresAt) }}</span><span v-if="h.releasedAt">{{ day(h.releasedAt) }} 由 {{ h.releasedBy }} 解除</span></div>
     </article>
     <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="loading" @click="more">載入更多</button>

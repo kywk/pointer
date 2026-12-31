@@ -17,7 +17,7 @@ const { project, service, page } = defineProps<{ project?: Named; service?: Name
 </template>
 
 <style scoped>
-.trail { margin-bottom: .6rem; font-size: .92rem; }
+.trail { margin-bottom: .6rem; font-size: 13px; }
 ol { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .55rem; margin: 0; padding: 0; list-style: none; }
 li { overflow-wrap: anywhere; }
 a { display: inline-block; min-height: 24px; line-height: 24px; }

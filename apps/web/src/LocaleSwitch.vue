@@ -47,7 +47,8 @@ const { locale, setLocale, t } = useI18n()
   color: var(--color-text-primary);
 }
 .locale-btn.active {
-  background: var(--color-brand-primary);
-  color: #ffffff;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border);
+  color: var(--color-text-primary);
 }
 </style>

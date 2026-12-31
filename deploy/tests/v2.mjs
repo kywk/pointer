@@ -457,7 +457,7 @@ assert.equal(unreviewedCdxVex.vulnerabilities[0].analysis.state, 'exploitable')
     const ctx = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, storageState: await shipOwner.browserState() })
     const page = await ctx.newPage()
     page.setDefaultTimeout(15000)
-    await page.goto('/alerts/' + shipAlertBefore.id)
+    await page.goto('/alerts/' + shipAlertBefore.id + '?tab=code')
     const usagePanel = page.locator('.usage-panel').first()
     await usagePanel.getByText('AI 研判，待人工確認').first().waitFor()
     await usagePanel.getByRole('button', { name: '確認未使用', exact: true }).click()
@@ -912,11 +912,13 @@ try {
 
       // Alert detail two-stage check + Markdown/PDF/VEX downloads.
       await page.goto('/alerts/' + payAlert.id)
-      await page.getByRole('heading', { name: '區塊一：版本與部署影響', level: 2 }).waitFor()
-      await page.getByRole('heading', { name: '區塊二：受影響功能面與程式碼使用分析', level: 2 }).waitFor()
+      await page.getByRole('heading', { name: '版本與部署影響', level: 2 }).waitFor()
+      await page.getByRole('tab', { name: '程式碼使用', exact: true }).click()
+      await page.getByRole('heading', { name: '受影響功能面與程式碼使用分析', level: 2 }).waitFor()
       await page.getByText('src/PayHandler.java:42:12').first().waitFor()
       await page.getByText('JSONParser.parsePayload').first().waitFor()
       if (width === 1440) {
+        await page.getByRole('button', { name: '匯出', exact: true }).click()
         const [mdDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '匯出 Markdown', exact: true }).click()])
         assert.equal(mdDl.suggestedFilename(), `pointer-alert-${payAlert.id}-CVE-2026-99001-report.md`)
         const [pdfDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '匯出 PDF', exact: true }).click()])
@@ -930,9 +932,11 @@ try {
 
       // Vulnerability detail two-stage + unlisted_version check.
       await page.goto('/vulnerabilities/CVE-2026-99001')
-      await page.getByRole('heading', { name: '區塊一：版本與部署影響', level: 2 }).waitFor()
-      await page.getByRole('heading', { name: '區塊二：受影響功能面與程式碼使用分析', level: 2 }).waitFor()
-      await page.getByText('版本範圍不明（未知）').first().waitFor()
+      await page.getByRole('tab', { name: '公司影響', exact: true }).click()
+      await page.getByRole('heading', { name: '版本與部署影響', level: 2 }).waitFor()
+      await page.getByRole('tabpanel').getByText('版本範圍不明（未知）').first().waitFor()
+      await page.getByRole('tab', { name: '程式碼使用', exact: true }).click()
+      await page.getByRole('heading', { name: '受影響功能面與程式碼使用分析', level: 2 }).waitFor()
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `overflow on vuln detail at ${width}`)
 
       // 5 severity tier badges on /vulnerabilities and /assessments.

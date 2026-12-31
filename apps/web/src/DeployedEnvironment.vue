@@ -8,12 +8,12 @@ const note = computed(() => stateText(environment))
 </script>
 
 <template>
-  <section :aria-labelledby="'environment-' + environment.id">
-    <div class="row spread">
+  <section class="ds-panel" :aria-labelledby="'environment-' + environment.id">
+    <div class="ds-panel-head">
       <h2 :id="'environment-' + environment.id">{{ environment.name }}</h2>
       <div class="row tags">
-        <span v-if="environment.production" class="tag">正式環境</span>
-        <span class="tag" :class="{ alarm: environment.state === 'unconfirmed' }">{{ stateNames[environment.state] }}</span>
+        <span v-if="environment.production" class="ds-status">正式環境</span>
+        <span class="ds-status" :data-tone="environment.state === 'unconfirmed' ? 'danger' : undefined">{{ stateNames[environment.state] }}</span>
         <span v-if="environment.completeAt">{{ time(environment.completeAt) }}</span>
       </div>
     </div>
@@ -28,13 +28,13 @@ const note = computed(() => stateText(environment))
         <strong>{{ v.count === null ? '數量未回報' : v.count + ' 個執行個體' }}</strong>
       </div>
       <div class="row tags">
-        <span v-if="v.status === 'removal_reported'" class="tag">已回報移除，待快照確認</span>
-        <span v-if="v.historical" class="tag">歷史補登</span>
+        <span v-if="v.status === 'removal_reported'" class="ds-status">已回報移除，待快照確認</span>
+        <span v-if="v.historical" class="ds-status">歷史補登</span>
         <template v-if="v.risks">
-          <span v-if="v.risks.immediate" class="tag alarm">立即處理 {{ v.risks.immediate }}</span>
-          <span v-if="v.risks.daily" class="tag">每日摘要 {{ v.risks.daily }}</span>
+          <span v-if="v.risks.immediate" class="ds-status" data-tone="danger">立即處理 {{ v.risks.immediate }}</span>
+          <span v-if="v.risks.daily" class="ds-status">每日摘要 {{ v.risks.daily }}</span>
           <span v-if="v.risks.watch">持續觀察 {{ v.risks.watch }}</span>
-          <span v-if="v.risks.suspected" class="tag">疑似 {{ v.risks.suspected }}</span>
+          <span v-if="v.risks.suspected" class="ds-status">疑似 {{ v.risks.suspected }}</span>
         </template>
         <span>{{ time(v.observedAt) }} 觀測</span>
         <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="'建置 ' + v.buildId + ' 的清冊'">清冊</RouterLink>

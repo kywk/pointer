@@ -54,12 +54,12 @@ async function clean() {
 </script>
 
 <template>
-  <h1>資料保存</h1>
+  <header class="ds-head"><h1 class="ds-title">資料保存</h1></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-else-if="!current"><SkeletonBlock :rows="6" /></section>
+  <section v-else-if="!current" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <p v-if="progress" role="status">{{ progress }}</p>
   <SuccessNotice v-model="notice" />
-  <section v-if="current" aria-labelledby="limits">
+  <section v-if="current" class="ds-panel" aria-labelledby="limits">
     <form @submit.prevent="save">
       <h2 id="limits">保存天數</h2>
       <p class="muted">系統每天清理超過期限的資料。漏洞紀錄、最新清冊與部署紀錄不設期限。仍在部署、告警未結案或列入稽核保留的清冊也不清除。</p>
@@ -68,12 +68,12 @@ async function clean() {
         <details v-if="sources.length"><summary>個別來源的新聞原文天數</summary>
           <p class="muted">來源授權的保存時間較短時填寫。留空則使用上方的天數。</p>
           <div class="grid"><label v-for="s in sources" :key="s.id">{{ s.name }}<input v-model.number="s.articles" type="number" min="1" :max="form.digests"></label></div></details>
-        <div v-if="session.admin" class="row"><button>儲存</button><button type="button" class="quiet" @click="clean">立即清理</button></div>
+        <div v-if="session.admin" class="row"><button class="primary">儲存</button><button type="button" class="quiet" @click="clean">立即清理</button></div>
       </fieldset>
     </form>
     <p>下次清理 {{ time(current.nextRun) }}。</p>
     <p v-if="current.last">上次清理：{{ runStates[current.last.state] }}，{{ time(current.last.finishedAt) }}。<template v-if="current.last.result">{{ removedText(current.last.result) }}。</template>
-      <template v-if="current.last.result && Object.keys(current.last.result.kept).length">逾期但保留的清冊：<span v-for="(n, why) in current.last.result.kept" :key="why" class="tag">{{ keptReasons[why] }} {{ n }}</span></template></p>
+      <template v-if="current.last.result && Object.keys(current.last.result.kept).length">逾期但保留的清冊：<span v-for="(n, why) in current.last.result.kept" :key="why" class="ds-status">{{ keptReasons[why] }} {{ n }}</span></template></p>
   </section>
   <HoldList v-if="session.security" />
 </template>

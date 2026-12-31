@@ -49,7 +49,7 @@ function onBackdropClick(e: MouseEvent) {
         <button ref="cancelBtn" type="button" class="quiet" @click="settleConfirm(false)">
           {{ activeConfirm.cancelText || t('confirm.cancel') }}
         </button>
-        <button type="button" :class="{ danger: activeConfirm.danger !== false }" @click="settleConfirm(true)">
+        <button type="button" class="primary" :class="{ danger: activeConfirm.danger !== false }" @click="settleConfirm(true)">
           {{ activeConfirm.confirmText || t('confirm.proceed') }}
         </button>
       </div>
@@ -71,6 +71,6 @@ function onBackdropClick(e: MouseEvent) {
 .confirm-body h2 { margin: 0; font-size: 18px; }
 .confirm-body p { margin: 0; color: var(--color-text-secondary); line-height: 1.55; }
 .confirm-actions { justify-content: flex-end; margin-top: 8px; }
-.danger { background: #8d2a1b; border-color: #8d2a1b; color: #ffffff; }
-.danger:hover { background: #742114; border-color: #742114; }
+.primary.danger { background: #8d2a1b; border-color: #8d2a1b; color: #ffffff; }
+.primary.danger:hover { background: #742114; border-color: #742114; }
 </style>

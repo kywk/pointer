@@ -14,6 +14,8 @@ const {
   compact?: boolean
 }>()
 
+// Lists name the verdict in words. A record shows it as a status.
+const statusTones = { danger: 'danger', warn: 'warning', safe: 'success', neutral: undefined }
 const tone = computed(() => codeUsageTone(verdict))
 const label = computed(() => codeUsageLabel(verdict))
 const confidenceText = computed(() =>
@@ -30,7 +32,7 @@ const suffix = computed(() => {
 </script>
 
 <template>
-  <span class="tag usage-badge" :class="'tone-' + tone">
+  <span class="usage-badge" :class="['tone-' + tone, compact ? 'compact' : 'ds-status']" :data-tone="compact ? undefined : statusTones[tone]">
     <span>{{ label }}</span>
     <span v-if="confidenceText" class="usage-conf">{{ confidenceText }}</span>
     <span v-if="suffix" class="usage-note">（{{ suffix }}）</span>
@@ -38,38 +40,11 @@ const suffix = computed(() => {
 </template>
 
 <style scoped>
-.usage-badge {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.usage-conf {
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-note {
-  font-weight: 500;
-}
-
-.tone-danger {
-  color: #8d2a1b;
-  background: #fde6de;
-}
-
-.tone-warn {
-  color: #965800;
-  background: #fff4d6;
-}
-
-.tone-safe {
-  color: #166d42;
-  background: #e6f5ec;
-}
-
-.tone-neutral {
-  color: #58677a;
-  background: #f1f4f8;
-}
+.usage-conf { font-variant-numeric: tabular-nums; }
+.usage-note { font-weight: 400; }
+.compact { font-weight: 600; }
+.compact.tone-danger { color: #962c1d; }
+.compact.tone-warn { color: #8a5200; }
+.compact.tone-safe { color: #166d42; }
+.compact.tone-neutral { color: var(--color-text-secondary); }
 </style>

@@ -15,8 +15,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section v-if="latest">
-    <div class="row spread"><div class="row name"><h2>每日公開情資</h2><span class="tag">AI 產出</span></div><RouterLink :to="'/daily/' + latest.id">查看主題與來源</RouterLink></div>
+  <section v-if="latest" class="ds-panel">
+    <div class="ds-panel-head"><div class="row name"><h2>每日公開情資</h2><span class="ds-status">AI 產出</span></div><RouterLink :to="'/daily/' + latest.id">查看主題與來源</RouterLink></div>
     <p class="muted">{{ dayName(latest.day) }}</p>
     <p><strong>{{ latest.title }}</strong></p>
     <p class="text">{{ latest.summary }}</p>

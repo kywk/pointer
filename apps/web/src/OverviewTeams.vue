@@ -7,7 +7,7 @@ const change = (now: number, before: number) => now === before ? '持平' : now 
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>各團隊未修復告警</h2>
     <p v-if="!teams.length">目前沒有未修復的告警。</p>
     <div v-else class="scroll" tabindex="0" role="region" aria-label="各團隊未修復告警"><table>

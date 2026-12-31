@@ -2,6 +2,8 @@
 
 企業內網的漏洞情資與影響分析系統：Vue 3 前端、Go 模組化單體、PostgreSQL。本檔為主規範，與細則衝突時以本檔為準。
 
+> **共用設計以 [DogStack](https://github.com/kywk/DogStack) 為準。** 任何介面、版型或樣式工作開始前，必須先讀 DogStack 的 [DESIGN.md](https://github.com/kywk/DogStack/blob/main/DESIGN.md)（本機位於 `~/workspace/DogStack`）。嚴格共用層與本檔衝突時，以 DogStack 為準。本專案的 `apps/web/src/dogstack.css` 由 DogStack 同步，禁止直接修改；共用元件的異動先改 DogStack，再同步回來。主色由本專案的 `--color-brand-*` 覆寫。
+
 ## 不變量
 
 - **未知不等於安全**：比對中、失敗、缺清冊、公告未涵蓋版本與無法判定，都要明示，不得顯示為不受影響或零風險。
@@ -16,7 +18,7 @@
 | 工作 | 先讀 |
 | --- | --- |
 | 改行為或重建產品 | [第一版規格](docs/requirements/spec.md) → [第二版規格](docs/requirements/v2-spec.md)，用語見 [GLOSSARY.md](GLOSSARY.md) |
-| 改畫面 | [DESIGN.md](DESIGN.md)。共用設計與側欄異動有跨專案聯動規則 |
+| 改畫面 | DogStack 的 DESIGN.md → [DESIGN.md](DESIGN.md)。側欄異動有跨專案聯動規則 |
 | 改後端或資料模型 | [模組地圖](.agent-rules/project-structure.md)、[技術選型](.agent-rules/tech-stack.md)、[機制](docs/architecture/mechanisms.md)、[第二版機制](docs/architecture/v2-mechanisms.md) |
 | 驗證與結案 | [verification.md](.agent-rules/verification.md)、[tracking.md](.agent-rules/tracking.md) |
 | 部署、設定、復原 | [docs/guides/](docs/guides/README.md)、[deploy/README.md](deploy/README.md) |

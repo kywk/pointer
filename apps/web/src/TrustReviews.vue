@@ -23,7 +23,7 @@ function decide(review: Review, approve: boolean) {
 </script>
 
 <template>
-  <section v-if="pending.length || error">
+  <section v-if="pending.length || error" class="ds-panel">
     <h2>待審的信任等級</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-for="r in pending" :key="r.id" class="record row spread">

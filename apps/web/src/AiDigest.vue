@@ -19,8 +19,8 @@ watch(() => subject, async path => {
 </script>
 
 <template>
-  <section v-if="shown && status" aria-labelledby="ai-digest">
-    <div class="row"><h2 id="ai-digest">{{ status.digest?.title ?? '繁體中文重點' }}</h2><span class="tag">AI 產出</span></div>
+  <section v-if="shown && status" class="ds-panel" aria-labelledby="ai-digest">
+    <div class="row"><h2 id="ai-digest">{{ status.digest?.title ?? '繁體中文重點' }}</h2><span class="ds-status">AI 產出</span></div>
     <p v-if="!status.digest">{{ status.state === 'waiting' ? 'AI 整理中，完成後重新開啟本頁即可查看。' : 'AI 目前無法整理這份內容，請閱讀下方原文。' }}</p>
     <template v-else>
       <p v-if="status.outdated" role="status" class="warning">整理之後來源已有更新，請以下方最新原文為準。</p>

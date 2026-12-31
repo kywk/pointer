@@ -83,10 +83,10 @@ function send() {
 </script>
 
 <template>
-  <h1>離線匯入</h1>
+  <header class="ds-head"><h1 class="ds-title">離線匯入</h1></header>
   <p v-if="error || failure" role="alert">{{ error || failure }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
-  <section aria-labelledby="current">
+  <section class="ds-panel" aria-labelledby="current">
     <h2 id="current">目前資料</h2>
     <SkeletonBlock v-if="!page && !error && !failure" :rows="2" />
     <p v-else-if="page && !current">尚未匯入離線情資包。無法連線到公開來源時，請在連網主機以 <code>pointer-cli</code> 製作資料包，再從這裡匯入。</p>
@@ -98,15 +98,15 @@ function send() {
     </dl>
     <small v-if="current">涵蓋日期取所有來源中最早的一個。各來源的日期請見下方明細或<RouterLink to="/sources">情資來源</RouterLink>。</small>
   </section>
-  <section v-if="session.admin">
+  <section v-if="session.admin" class="ds-panel">
     <form aria-labelledby="upload" @submit.prevent="send">
       <h2 id="upload">匯入資料包</h2>
       <label>離線情資包<input ref="file" type="file" accept=".zip,application/zip" required aria-describedby="upload-help" @change="changed" /></label>
       <small id="upload-help">系統會先驗證簽署者、內容與版本，全部通過後才更新。未通過時，原有資料與涵蓋日期不變。</small>
-      <div><button :disabled="busy || following !== undefined">驗證並匯入</button></div>
+      <div><button class="primary" :disabled="busy || following !== undefined">驗證並匯入</button></div>
     </form>
   </section>
-  <section aria-labelledby="history">
+  <section class="ds-panel" aria-labelledby="history">
     <h2 id="history">匯入紀錄</h2>
     <SkeletonBlock v-if="!page && !error && !failure" :rows="2" />
     <p v-if="page && !items.length">尚無匯入紀錄。</p>
@@ -114,7 +114,7 @@ function send() {
       <div class="row spread">
         <div><strong>{{ i.name }}</strong>
           <div class="row tags">
-            <span class="tag" :class="{ alarm: i.state === 'failed' }">{{ i.state === 'failed' ? '未匯入' : i.repeats ? '重複，未變更' : runStates[i.state] }}</span>
+            <span class="ds-status" :data-tone="i.state === 'failed' ? 'danger' : undefined">{{ i.state === 'failed' ? '未匯入' : i.repeats ? '重複，未變更' : runStates[i.state] }}</span>
             <span v-if="i.bundle">版本 {{ i.bundle.version }}，{{ i.bundle.base ? '接續版本 ' + i.bundle.base : '完整包' }}</span>
             <span>{{ time(i.createdAt) }} 由 {{ i.createdBy }} 上傳</span>
             <span v-if="i.result && !i.repeats">新增 {{ i.result.added }}、修訂 {{ i.result.revised }}、未變 {{ i.result.unchanged }}</span>

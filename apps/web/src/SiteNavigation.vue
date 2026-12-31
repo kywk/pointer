@@ -28,11 +28,13 @@ const visible = computed(() => visibleSections(session.admits))
 const current = computed(() => visible.value.find(s => s.id === route.meta.section))
 // A record keeps the mark of the list that it belongs to.
 const mark = (to: string) => isPageActive(to, route.path, route.meta.list)
-const subpageName = computed(() => {
+const subpage = computed(() => {
   if (!current.value || current.value.pages.length <= 1) return undefined
-  const active = current.value.pages.find(p => mark(p.to))
-  return active ? pageLabel(active.to, active.name) : undefined
+  return current.value.pages.find(p => mark(p.to))
 })
+const subpageName = computed(() => subpage.value && pageLabel(subpage.value.to, subpage.value.name))
+// One row of tabs per screen: a record shows its own, and the path in the bar leads back.
+const onRecord = computed(() => !route.meta.keepPages && subpage.value && mark(subpage.value.to) === 'true')
 const inboxLabel = computed(() =>
   inbox.unread ? `未讀通知 ${inbox.unread > 99 ? '99+' : inbox.unread} 則` : '未讀通知',
 )
@@ -315,7 +317,7 @@ onUnmounted(() => {
             <template v-else>{{ sectionLabel(current.id, current.name) }}</template>
           </template>
           <template v-if="subpageName">
-            <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ subpageName }}
+            <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span><RouterLink v-if="onRecord && subpage" :to="subpage.to" class="topbar-crumb" :aria-label="t('nav.backToSection', { name: subpageName })">{{ subpageName }}</RouterLink><template v-else>{{ subpageName }}</template>
           </template>
           <template v-else-if="heading && heading !== (current ? sectionLabel(current.id, current.name) : '')">
             <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ heading }}
@@ -328,15 +330,13 @@ onUnmounted(() => {
         </RouterLink>
       </header>
 
-      <nav v-if="current && current.pages.length > 1" class="pages" :aria-label="sectionLabel(current.id, current.name)">
-        <ul>
-          <li v-for="p in current.pages" :key="p.to">
-            <RouterLink :to="p.to" custom v-slot="{ href, navigate }">
-              <a :href="href" :class="{ current: mark(p.to) }" :aria-current="mark(p.to)" @click="navigate">{{ pageLabel(p.to, p.name) }}</a>
-            </RouterLink>
-          </li>
-        </ul>
-      </nav>
+      <div v-if="current && current.pages.length > 1 && !onRecord" class="pages">
+        <nav class="ds-tabs" :aria-label="sectionLabel(current.id, current.name)">
+          <RouterLink v-for="p in current.pages" :key="p.to" :to="p.to" custom v-slot="{ href, navigate }">
+            <a class="ds-tab" :href="href" :aria-current="mark(p.to)" @click="navigate"><UiIcon :name="p.icon" :size="16" />{{ pageLabel(p.to, p.name) }}</a>
+          </RouterLink>
+        </nav>
+      </div>
 
       <slot />
     </div>
@@ -402,8 +402,7 @@ onUnmounted(() => {
 }
 .rail #personal :focus-visible,
 .rail-drawer #personal :focus-visible,
-.topbar :focus-visible,
-.pages :focus-visible {
+.topbar :focus-visible {
   outline: 3px solid #245fba;
   outline-offset: 2px;
 }
@@ -492,7 +491,7 @@ onUnmounted(() => {
   background: #ffffff25;
   box-shadow: inset 0 0 0 1px #ffffff38;
   color: #ffffff;
-  font-weight: 650;
+  font-weight: 600;
 }
 .compact .side-link {
   justify-content: center;
@@ -516,7 +515,7 @@ onUnmounted(() => {
   border-radius: var(--radius-sm);
   background: transparent;
   color: #ffffff;
-  font-weight: 550;
+  font-weight: 600;
   text-align: left;
 }
 .utility-trigger:hover,
@@ -590,7 +589,7 @@ onUnmounted(() => {
   background: transparent;
   color: var(--color-text-primary);
   text-decoration: none;
-  font-weight: 500;
+  font-weight: 400;
   text-align: left;
 }
 .utility-panel button {
@@ -598,7 +597,7 @@ onUnmounted(() => {
   border-top: 1px solid var(--rule);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   margin-top: 4px;
-  font-weight: 550;
+  font-weight: 600;
 }
 .utility-panel a:hover,
 .utility-panel button:hover {
@@ -615,7 +614,7 @@ onUnmounted(() => {
   background: var(--color-text-primary);
   color: #ffffff;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
@@ -678,7 +677,7 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 700;
   color: var(--color-text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -705,39 +704,17 @@ onUnmounted(() => {
   background: var(--color-brand-subtle);
   color: var(--color-brand-hover);
 }
+/* The section's pages belong to the frame, so their line spans the window. */
 .pages {
   background: var(--color-surface);
   border-bottom: 1px solid var(--rule);
   padding-inline: var(--gutter);
   min-width: 0;
 }
-.pages ul {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0 20px;
-  margin: auto;
+.pages .ds-tabs {
   max-width: var(--content);
-  padding: 0;
-  list-style: none;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.pages a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  white-space: nowrap;
-  border-bottom: 3px solid transparent;
-}
-.pages .current,
-.pages a:hover {
-  color: var(--accent);
-  border-color: currentColor;
-}
-.pages .current {
-  font-weight: 650;
+  margin: 0 auto;
+  border-bottom: 0;
 }
 @media (max-width: 960px) {
   .app-shell {

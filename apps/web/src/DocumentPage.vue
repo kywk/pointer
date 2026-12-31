@@ -9,6 +9,7 @@ import { vulnerabilityPath } from './reading'
 import { severityTier } from './severity'
 import AiDigest from './AiDigest.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import UiIcon from './UiIcon.vue'
 
 type Score = { base: number; cvss: string; vector: string; origin: string; package: string | null }
 type Detail = {
@@ -33,17 +34,18 @@ watch(() => route.params.id, id => run(async () => {
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-else-if="!item"><SkeletonBlock :rows="8" /></section>
+  <section v-else-if="!item" class="ds-panel"><SkeletonBlock :rows="8" /></section>
   <article v-if="item">
-    <h1>{{ item.title }}</h1>
-    <div class="row tags">
-      <span class="tag">{{ documentKinds[item.kind] }}</span><span v-if="item.withdrawn" class="tag">已撤回</span>
-      <span>{{ item.source.name }} · {{ item.source.trust }} 級</span>
-      <span>發布 {{ day(item.publishedAt) }}</span><span>修訂 {{ time(item.modifiedAt) }}</span>
-      <a :href="item.url" target="_blank" rel="noopener noreferrer">開啟原文 ↗</a>
-    </div>
+    <header class="ds-head"><h1 class="ds-title">{{ item.title }}</h1>
+      <div class="row tags">
+        <span class="ds-status">{{ documentKinds[item.kind] }}</span><span v-if="item.withdrawn" class="ds-status">已撤回</span>
+        <span>{{ item.source.name }} · {{ item.source.trust }} 級</span>
+        <span>發布 {{ day(item.publishedAt) }}</span><span>修訂 {{ time(item.modifiedAt) }}</span>
+        <a :href="item.url" target="_blank" rel="noopener noreferrer">開啟原文<UiIcon name="external" :size="14" class="external" /></a>
+      </div>
+    </header>
     <AiDigest v-if="item.kind === 'article'" :subject="'articles/' + item.id" />
-    <section>
+    <section class="ds-panel">
       <h2 v-if="item.kind === 'article'">原文</h2>
       <p class="body">{{ item.body || '沒有保存內文。來源未提供，或已超過保存期限。請開啟原文。' }}</p>
       <p v-if="item.vulnerabilities.length">相關漏洞
@@ -51,7 +53,7 @@ watch(() => route.params.id, id => run(async () => {
           :title="v.aliases.join('、')">{{ v.key }}</RouterLink>
       </p>
     </section>
-    <section v-if="item.affected.length">
+    <section v-if="item.affected.length" class="ds-panel">
       <h2>公告所列範圍</h2>
       <div class="scroll" tabindex="0" role="region" aria-label="公告所列範圍">
         <table><thead><tr><th>套件或產品</th><th>發行版</th><th>版本範圍</th><th>其他版本</th></tr></thead>
@@ -62,15 +64,15 @@ watch(() => route.params.id, id => run(async () => {
           </tr></tbody></table>
       </div>
     </section>
-    <section>
+    <section class="ds-panel">
       <h2>修訂與評分紀錄</h2>
       <div v-for="r in item.revisions" :key="r.id" class="record">
-        <strong>修訂 #{{ r.id }}</strong> <span v-if="r.current" class="tag">目前有效</span> <span v-if="r.withdrawn" class="tag">撤回</span>
+        <strong>修訂 #{{ r.id }}</strong> <span v-if="r.current" class="ds-status">目前有效</span> <span v-if="r.withdrawn" class="ds-status">撤回</span>
         <div class="muted">來源修訂 {{ time(r.modifiedAt) }} · 取得 {{ time(r.fetchedAt) }} · 摘要值 <code>{{ r.digest.slice(0, 12) }}</code></div>
         <div v-for="(s, i) in r.scores" :key="i">CVSS {{ s.cvss }} <strong>{{ s.base.toFixed(1) }} · {{ severityTier(s.base).label }}</strong> <small>{{ s.vector }} · 評分者 {{ s.origin }}</small></div>
       </div>
     </section>
-    <section v-if="item.origins.length || item.related.length">
+    <section v-if="item.origins.length || item.related.length" class="ds-panel">
       <h2>證據來源</h2>
       <p v-if="item.origins.length">引用的原始公告</p>
       <ul><li v-for="o in item.origins" :key="o"><a :href="o" target="_blank" rel="noopener noreferrer">{{ o }}</a></li></ul>

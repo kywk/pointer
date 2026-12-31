@@ -31,7 +31,7 @@ function send() {
     <div class="row tags">
       <span>{{ noticeKinds[item.kind] }}{{ item.vulnerability ? ' ' + item.vulnerability : '' }}</span>
       <span>{{ item.dueAt ? '原定 ' + time(item.dueAt) + ' 送出' : '備份時正在派送' }}</span>
-      <span v-if="item.state === 'held' && item.obstacle" class="tag">目前已失效：{{ problemOf(item.obstacle) }}</span>
+      <span v-if="item.state === 'held' && item.obstacle" >目前已失效：{{ problemOf(item.obstacle) }}</span>
     </div>
     <p v-if="item.decision">{{ item.decision.decision === 'resend' ? '補送' : '略過' }}：{{ item.decision.reason }}（依據：{{ item.decision.evidence }}）
       <small>{{ item.decision.decidedBy }}，{{ time(item.decision.decidedAt) }}</small></p>

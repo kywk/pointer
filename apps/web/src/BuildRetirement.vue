@@ -21,7 +21,7 @@ function save(retired: boolean) {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>停止運行證據</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="build.retiredAt">

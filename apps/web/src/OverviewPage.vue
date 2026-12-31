@@ -45,20 +45,20 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <h1>總覽</h1>
+  <header class="ds-head"><h1 class="ds-title">總覽</h1></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-if="!home && !error"><SkeletonBlock :rows="6" /></section>
+  <section v-if="!home && !error" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <template v-if="home">
     <OverviewHealth :health="home.health" :inventory="home.inventory" :sources="home.sources" />
 
-    <div class="layer-1">
+    <div class="layer-1 ds-panel">
       <OverviewFunnel :funnel="home.funnel" :comparison="home.inventory.comparison" />
       <OverviewSeverity :bands="home.severityBands" />
     </div>
 
-    <div class="layer-2">
-      <section class="priority-alerts">
-        <div class="row spread">
+    <div class="layer-2 ds-grid">
+      <section class="ds-panel priority-alerts">
+        <div class="ds-panel-head">
           <h2>{{ home.role === 'security' ? '全公司嚴重與已遭利用告警' : '待處理告警' }}</h2>
           <RouterLink :to="home.role === 'security' ? '/alerts?urgency=immediate' : '/alerts'">查看全部</RouterLink>
         </div>
@@ -73,10 +73,10 @@ onUnmounted(() => {
         <AlertLines :items="home.alerts.items" />
       </section>
 
-      <div class="layer-2-side">
+      <div class="layer-2-side ds-grid">
         <template v-if="home.role === 'security'">
           <OverviewTeams v-if="home.teams" :teams="home.teams" />
-          <section v-if="home.expiring">
+          <section v-if="home.expiring" class="ds-panel">
             <h2>14 天內到期的接受風險</h2>
             <p v-if="!home.expiring.total">沒有即將到期的項目。</p>
             <AlertLines :items="home.expiring.items" />
@@ -90,12 +90,12 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div class="layer-3">
+    <div class="layer-3 ds-grid">
       <DailyBrief />
       <OverviewNews :news="home.news" :unconfirmed="home.unconfirmed" />
       <details v-if="home.health.status !== 'healthy'" class="health-details">
         <summary>檢視異常細節（清冊完整度與情資來源狀態）</summary>
-        <div class="layer-3-extra">
+        <div class="layer-3-extra ds-grid">
           <OverviewInventory v-if="home.role === 'security' || home.inventory.services" :inventory="home.inventory" />
           <OverviewSources :sources="home.sources" />
         </div>
@@ -105,31 +105,38 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.layer-1,
-.layer-2,
-.layer-2-side,
-.layer-3,
-.layer-3-extra {
-  display: grid;
-  gap: 16px;
-}
-
-.layer-1,
 .layer-2,
 .layer-3 {
   margin-top: 16px;
 }
 
-.layer-1 :deep(section),
-.layer-2 :deep(section),
-.layer-3 :deep(section) {
-  margin: 0;
+.ds-grid > :deep(.ds-panel) {
   container-type: inline-size;
+}
+
+/* Both views read the same alerts, so they share one surface. */
+.layer-1 {
+  display: grid;
+  gap: 24px;
+}
+
+.layer-1 > * {
+  min-width: 0;
 }
 
 @media (min-width: 960px) {
   .layer-1 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 0;
+  }
+
+  .layer-1 > :first-child {
+    padding-right: 24px;
+  }
+
+  .layer-1 > :last-child {
+    padding-left: 24px;
+    border-left: 1px solid var(--rule);
   }
 }
 
@@ -163,8 +170,8 @@ onUnmounted(() => {
 }
 
 .alert-strip dd {
-  font-size: 20px;
-  font-weight: 650;
+  font-size: 18px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 

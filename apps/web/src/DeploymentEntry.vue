@@ -60,7 +60,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2 id="entry">手動登錄部署</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <SuccessNotice v-model="notice" />
@@ -82,14 +82,12 @@ onMounted(async () => {
       <label><input v-model="complete" type="checkbox" aria-describedby="complete-help" /> 以上是此環境當時的全部版本</label>
       <small id="complete-help">勾選後，未列出的版本會視為已退出。與 CD 回報不一致時，會標為部署待確認。</small>
       <label>證據與查證方式<textarea v-model.trim="evidence" rows="2" maxlength="1000" required></textarea></label>
-      <div><button :disabled="busy">登錄部署紀錄</button></div>
+      <div><button class="primary" :disabled="busy">登錄部署紀錄</button></div>
     </form>
   </section>
 </template>
 
 <style scoped>
-fieldset { display: grid; gap: .8rem; margin: 0; padding: .9rem; border: 1px solid var(--rule); border-radius: .4rem; min-width: 0; }
-legend { font-size: .94rem; font-weight: 550; }
 .member { align-items: end; }
 .member label { flex: 1 1 10rem; }
 </style>

@@ -66,11 +66,11 @@ function save() {
 </script>
 
 <template>
-  <h1>程式碼分析代理</h1>
+  <header class="ds-head"><h1 class="ds-title">程式碼分析代理</h1></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-else-if="!saved"><SkeletonBlock :rows="6" /></section>
+  <section v-else-if="!saved" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <SuccessNotice v-model="notice" />
-  <section v-if="saved">
+  <section v-if="saved" class="ds-panel">
     <form aria-label="受控分析代理設定" @submit.prevent="save">
       <p class="muted">
         受控分析代理只在第二階段程式碼使用分析時存取授權服務的原始碼座標與執行點資訊，與<RouterLink to="/ai">公開情資 AI 助理</RouterLink>完全隔離。
@@ -105,7 +105,7 @@ function save() {
         <label>分析逾時上限（秒）<input v-model.number="form.timeoutSeconds" type="number" min="30" max="7200" required /></label>
         <small>介於 30 至 7200 秒之間。逾時將自動標記為「無法判定」，不會冒充未受影響。</small>
       </template>
-      <div><button :disabled="busy">儲存設定</button></div>
+      <div><button class="primary" :disabled="busy">儲存設定</button></div>
     </form>
   </section>
 </template>

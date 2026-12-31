@@ -40,7 +40,7 @@ onMounted(check)
 </template>
 
 <style scoped>
-.connection { font-size: .9rem; color: #546278; }
+.connection { font-size: 12px; color: #546278; }
 .ready { color: #02775e; }
-.ready::before { content: '●'; margin-right: .5em; }
+.ready::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
 </style>

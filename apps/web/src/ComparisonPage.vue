@@ -9,6 +9,7 @@ import { buildText, runningText, type ComparedSbom, type Comparison, type Servic
 import ComparedComponents from './ComparedComponents.vue'
 import ComparedVulnerabilities from './ComparedVulnerabilities.vue'
 import ServiceTrail from './ServiceTrail.vue'
+import ServiceTabs from './ServiceTabs.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -57,18 +58,19 @@ function notes(s: ComparedSbom) {
 
 <template>
   <ServiceTrail :project="service?.project" :service="service" :page="{ to: route.fullPath, name: '比較清冊' }" />
-  <h1>{{ service ? service.name + ' · ' : '' }}比較清冊</h1>
+  <header class="ds-head"><h1 class="ds-title">{{ service ? service.name + ' · ' : '' }}比較清冊</h1></header>
+  <ServiceTabs :service-id="id" :tokens="service?.canDeploy" />
   <p v-if="loadError || error" role="alert">{{ loadError || error }}</p>
   <p v-if="sboms && sboms.length < 2">至少需要兩份匯入完成的清冊才能比較。</p>
-  <section v-else-if="sboms">
-    <form class="row filters" @submit.prevent>
+  <section v-else-if="sboms" class="ds-panel">
+    <form class="ds-toolbar filters" @submit.prevent>
       <label>比較基準<select v-model="from"><option v-for="s in sboms" :key="s.id" :value="String(s.id)">{{ name(s) }}</option></select></label>
       <label>與它比較<select v-model="to"><option v-for="s in sboms" :key="s.id" :value="String(s.id)">{{ name(s) }}</option></select></label>
     </form>
     <p v-if="from === to">請選擇兩份不同的清冊。</p>
   </section>
   <template v-if="result">
-    <section>
+    <section class="ds-panel">
       <h2>摘要</h2>
       <div class="grid">
         <div v-for="(s, i) in [result.from, result.to]" :key="s.sbomId">
@@ -89,7 +91,7 @@ function notes(s: ComparedSbom) {
 </template>
 
 <style scoped>
-h3 { font-size: 1rem; margin: 1rem 0 .3rem; }
+h3 { font-size: 15px; margin: 1rem 0 .3rem; }
 .note { margin: .3rem 0 0; color: #7a4d00; }
 dl { margin: 1.2rem 0 0; }
 .filters label { flex-basis: 18rem; }

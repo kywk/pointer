@@ -109,7 +109,7 @@ function login() {
           <label>{{ t('login.username') }}<span class="field"><UiIcon name="user" /><input v-model.trim="name" autocomplete="username" required /></span></label>
           <label>{{ t('login.password') }}<span class="field"><UiIcon name="lock" /><input v-model="password" type="password" autocomplete="current-password" required /></span></label>
         </template>
-        <button :disabled="busy || !options">{{ challenge ? t('login.verify') : t('login.submit') }}</button>
+        <button class="primary" :disabled="busy || !options">{{ challenge ? t('login.verify') : t('login.submit') }}</button>
         <button v-if="challenge" type="button" class="quiet" @click="run(prepare)">{{ t('login.backToLogin') }}</button>
         <a v-else-if="options?.oidc" class="quiet" href="/api/v1/oidc/start"><UiIcon name="office" />{{ t('login.oidc') }}</a>
       </form>
@@ -122,7 +122,7 @@ function login() {
 .login { display: grid; grid-template-columns: 55% 45%; min-height: calc(100svh - 56px); }
 .poster {
   display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px;
-  background: linear-gradient(145deg, #fcf8f8, var(--color-brand-subtle)); color: var(--ink); font-size: 18px;
+  background: var(--color-brand-subtle); color: var(--ink); font-size: 18px;
 }
 .poster img { width: 100%; max-width: 670px; height: min(50svh, 430px); object-fit: contain; mix-blend-mode: multiply; }
 .poster strong { font: 700 54px/1.1 var(--font-sans); letter-spacing: -0.03em; }

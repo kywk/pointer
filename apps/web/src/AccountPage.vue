@@ -61,9 +61,9 @@ function reset(account: RecordAccount) {
 </script>
 
 <template>
-  <h1>團隊與帳號</h1>
+  <header class="ds-head"><h1 class="ds-title">團隊與帳號</h1></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section>
+  <section class="ds-panel">
     <form class="row" @submit.prevent="createTeam">
       <input v-model.trim="team" required aria-label="團隊名稱" placeholder="團隊名稱" />
       <button :disabled="busy">新增團隊</button>
@@ -72,8 +72,8 @@ function reset(account: RecordAccount) {
   </section>
   <AccountEditor v-if="editing !== undefined" :key="editing?.id" :account="editing" :teams="teams"
     @close="editing = undefined" @saved="run(load)" @reset="editing && reset(editing)" />
-  <section>
-    <div class="row spread"><h2>帳號清單</h2><button @click="editing = null">新增帳號</button></div>
+  <section class="ds-panel">
+    <div class="ds-panel-head"><h2>帳號清單</h2><button :class="{ primary: editing === undefined }" @click="editing = null">新增帳號</button></div>
     <SuccessNotice v-model="notice" />
     <SkeletonBlock v-if="busy && !accounts.length" :rows="6" />
     <div v-else class="scroll" tabindex="0" role="region" aria-label="帳號">

@@ -26,5 +26,5 @@ const production = (s: Service) => !s.running ? '正式環境尚無部署紀錄'
 
 <style scoped>
 .tags { margin-top: .35rem; }
-.links { margin-top: .35rem; gap: .3rem 1rem; font-size: .92rem; }
+.links { margin-top: .35rem; gap: .3rem 1rem; font-size: 13px; }
 </style>

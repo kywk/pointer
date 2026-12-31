@@ -60,10 +60,10 @@ onServerPrefetch(() => initialLoad)
 </script>
 
 <template>
-  <section class="surface-section" aria-labelledby="surface-section-title">
-    <div class="row spread">
+  <section class="ds-panel surface-section" aria-labelledby="surface-section-title">
+    <div class="ds-panel-head">
       <h3 id="surface-section-title">公開情資 AI 萃取：受影響功能面</h3>
-      <span class="tag">公開情資 AI</span>
+      <span class="ds-status">公開情資 AI</span>
     </div>
 
     <p v-if="error" role="alert">{{ error }}</p>
@@ -88,7 +88,7 @@ onServerPrefetch(() => initialLoad)
           <div class="row spread">
             <strong><code>{{ item.packageKey }}</code></strong>
             <div class="row tags">
-              <span class="tag" :class="{ warn: item.status === 'insufficient' }">
+              <span class="ds-status" :data-tone="item.status === 'insufficient' ? 'warning' : undefined">
                 {{ item.status === 'insufficient' ? '功能面資訊不足' : '已萃取功能面' }}
               </span>
               <span v-if="typeof item.confidence === 'number'" class="num">
@@ -144,17 +144,12 @@ onServerPrefetch(() => initialLoad)
 
 <style scoped>
 h3 {
-  font-size: 1rem;
+  font-size: 15px;
   margin: 0;
 }
 
 .num {
   font-variant-numeric: tabular-nums;
-}
-
-.tag.warn {
-  color: #965800;
-  background: #fff4d6;
 }
 
 .summary {

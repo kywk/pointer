@@ -11,8 +11,8 @@ defineExpose({ load: () => load() })
 </script>
 
 <template>
-  <section>
-    <div class="row spread"><h2>活動歷程</h2><span v-if="page" class="muted">共 {{ page.total }} 筆</span></div>
+  <section class="ds-panel">
+    <div class="ds-panel-head"><h2>活動歷程</h2><span v-if="page" class="muted">共 {{ page.total }} 筆</span></div>
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="a in items" :key="a.id" class="record">
       <strong>{{ actionText(a) }}</strong><span v-if="a.from && a.to" class="muted">{{ ' · ' + states[a.from] + ' → ' + states[a.to] }}</span>

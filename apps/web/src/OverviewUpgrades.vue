@@ -8,7 +8,7 @@ const target = (u: Item) => !u.target ? '修補版本未知' : '建議升級至 
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>待升級元件</h2>
     <p v-if="!upgrades.total">未結案告警中沒有需要升級的元件。</p>
     <article v-for="u in upgrades.items" :key="u.package + u.name + u.version" class="record">

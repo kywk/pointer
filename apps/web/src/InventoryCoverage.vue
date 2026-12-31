@@ -25,7 +25,7 @@ const gaps = computed(() => latest.value?.coverage.filter(c => c.gaps.length) ??
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2>清冊完整度</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!sboms.total">尚未匯入清冊，風險尚未評估，不能視為安全。</p>

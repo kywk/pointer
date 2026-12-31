@@ -7,6 +7,7 @@ import App from './App.vue'
 import { preloadPages } from './chunks'
 import { routes, scrollBehavior } from './routes'
 import './main.css'
+import './dogstack.css'
 
 const params = new URLSearchParams(location.search)
 const preview = window.parent !== window && params.has('preview')

@@ -35,11 +35,11 @@ function save() {
 </script>
 
 <template>
-  <h1>AI 助理</h1>
+  <header class="ds-head"><h1 class="ds-title">AI 助理</h1></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-else-if="!saved"><SkeletonBlock :rows="6" /></section>
+  <section v-else-if="!saved" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <SuccessNotice v-model="notice" />
-  <section v-if="saved">
+  <section v-if="saved" class="ds-panel">
     <form aria-label="AI 供應端" @submit.prevent="save">
       <p class="muted">AI 只收到公開公告與新聞的文字，用於翻譯、摘要與分類。公司的清冊、服務、版本及告警不會送出。比對、告警與通知不使用 AI，停用或中斷都不受影響。</p>
       <p class="muted">第二階段程式碼使用分析採用獨立的受控環境與設定，請前往<RouterLink to="/code-analysis">程式碼分析代理</RouterLink>管理。</p>
@@ -57,10 +57,10 @@ function save() {
         <label>24 小時內最多整理篇數<input v-model.number="form.dailyLimit" type="number" min="1" max="5000" required /></label>
         <small>系統從近 7 天的公開新聞、嚴重及已遭利用的漏洞挑選，最新的優先。</small>
       </template>
-      <div><button :disabled="busy">儲存設定</button></div>
+      <div><button class="primary" :disabled="busy">儲存設定</button></div>
     </form>
   </section>
-  <section v-if="saved && saved.mode !== 'off'">
+  <section v-if="saved && saved.mode !== 'off'" class="ds-panel">
     <h2>處理狀況</h2>
     <dl class="grid">
       <div><dt>近 24 小時完成</dt><dd>{{ saved.usage.done }} 篇（開始 {{ saved.usage.started }}，上限 {{ saved.dailyLimit }}）</dd></div>

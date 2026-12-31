@@ -23,10 +23,10 @@ function outcome(result: string) {
 </script>
 
 <template>
-  <div class="row spread"><h1>稽核紀錄</h1><button :disabled="busy" @click="load()">載入最新紀錄</button></div>
+  <header class="ds-head"><h1 class="ds-title">稽核紀錄</h1><button :disabled="busy" @click="load()">載入最新紀錄</button></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-if="busy && !page"><SkeletonBlock :rows="6" /></section>
-  <section v-else-if="page">
+  <section v-if="busy && !page" class="ds-panel"><SkeletonBlock :rows="6" /></section>
+  <section v-else-if="page" class="ds-panel">
     <div class="scroll" tabindex="0" role="region" aria-label="稽核紀錄">
       <table>
         <thead>

@@ -220,11 +220,12 @@ try {
   await narrow(mine)
   await mine.goto('/vulnerabilities/CVE-2026-95001')
   await mine.getByRole('heading', { name: '已知遭利用' }).waitFor()
+  await mine.getByRole('tab', { name: '公司影響', exact: true }).click()
   await mine.getByRole('link', { name: '情報付款服務', exact: true }).waitFor()
   await narrow(mine)
 
   const theirs = await open(shipper)
-  await theirs.goto('/vulnerabilities/CVE-2026-95001')
+  await theirs.goto('/vulnerabilities/CVE-2026-95001?tab=impact')
   await theirs.getByText('你可查看的服務沒有命中這個漏洞。').waitFor()
   assert.equal(await theirs.getByText('情報付款服務').count(), 0)
 

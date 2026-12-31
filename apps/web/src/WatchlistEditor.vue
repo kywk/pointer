@@ -43,7 +43,7 @@ function save() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2 id="editor">{{ list ? '修改關注清單' : '新增關注清單' }}</h2>
     <form aria-labelledby="editor" @submit.prevent="save">
       <label>名稱<input v-model.trim="name" required maxlength="160" autocomplete="off" /></label>
@@ -55,7 +55,7 @@ function save() {
           <li v-for="t in terms" :key="t.kind + t.value">{{ termText(t) }}
             <button type="button" class="quiet" :aria-label="'移除 ' + termText(t)" @click="terms = terms.filter(x => x !== t)">移除</button></li>
         </ul>
-        <div class="row filters">
+        <div class="ds-toolbar filters">
           <label>類型<select v-model="kind" @change="value = ''"><option v-for="(text, code) in termKinds" :key="code" :value="code">{{ text }}</option></select></label>
           <label v-if="kind === 'category'">分類<select v-model="value"><option value="">請選擇</option>
             <option v-for="(text, code) in techCategories" :key="code" :value="code">{{ text }}</option></select></label>
@@ -68,15 +68,13 @@ function save() {
       <small id="severity-help">設定後只列出達到此等級或已遭利用的情資，CVSS 未評分的不列入。只設定嚴重度也可以。</small>
       <label><input v-model="notify" type="checkbox" /> 有新情資時通知{{ owner || list?.team ? '團隊成員' : '我' }}（站內通知，最多每小時一則）</label>
       <p v-if="error" role="alert">{{ error }}</p>
-      <div class="row"><button :disabled="busy">儲存清單</button><button type="button" class="quiet" @click="emit('close')">取消</button></div>
+      <div class="row"><button class="primary" :disabled="busy">儲存清單</button><button type="button" class="quiet" @click="emit('close')">取消</button></div>
     </form>
   </section>
 </template>
 
 <style scoped>
-fieldset { display: grid; gap: .8rem; margin: 0; padding: .9rem; border: 1px solid var(--rule); border-radius: .4rem; min-width: 0; }
-legend { font-size: .94rem; font-weight: 550; }
 ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
 li { display: flex; align-items: center; gap: .5rem; padding: .25rem .3rem .25rem .8rem; border: 1px solid var(--rule); border-radius: .4rem; overflow-wrap: anywhere; }
-li button { padding: .2rem .6rem; font-size: .88rem; }
+li button { padding: .2rem .6rem; font-size: 12px; }
 </style>

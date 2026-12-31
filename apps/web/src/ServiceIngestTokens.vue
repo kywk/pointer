@@ -126,7 +126,7 @@ async function copyToken() {
 </script>
 
 <template>
-  <section class="ingest-tokens">
+  <section class="ds-panel ingest-tokens">
     <h2>CI/CD 推送權杖</h2>
     <p class="muted">供 Husky 或 CI/CD 流水線自動推送此服務的 CycloneDX 清冊與原始碼座標，僅限此服務使用。</p>
     <SuccessNotice v-model="notice" />
@@ -137,7 +137,7 @@ async function copyToken() {
         <label>權杖名稱<input v-model.trim="name" maxlength="160" placeholder="例如 github-actions" autocorrect="off" spellcheck="false" required /></label>
         <label>有效天數（選填）<input v-model="days" type="number" min="1" max="3650" step="1" placeholder="留空表示無期限" /></label>
       </div>
-      <div><button :disabled="busy">建立推送權杖</button></div>
+      <div><button class="primary" :disabled="busy">建立推送權杖</button></div>
     </form>
 
     <div v-if="created" ref="secretPanel" class="secret-panel" role="status" tabindex="-1">
@@ -161,7 +161,7 @@ async function copyToken() {
           <div class="row tags">
             <strong>{{ item.name }}</strong>
             <code class="mono">{{ item.tokenPrefix }}</code>
-            <span class="tag" :class="{ alarm: tokenStatus(item).alarm }">{{ tokenStatus(item).label }}</span>
+            <span class="ds-status" :data-tone="tokenStatus(item).alarm ? 'danger' : undefined">{{ tokenStatus(item).label }}</span>
           </div>
           <div class="row tags meta-line">
             <span>建立者 {{ item.createdBy.name }}</span>
@@ -196,7 +196,7 @@ async function copyToken() {
   max-width: 100%;
   min-width: 0;
 }
-.secret-warning { margin: .4rem 0 .6rem; color: #6b4300; font-weight: 550; }
+.secret-warning { margin: .4rem 0 .6rem; color: #6b4300; font-weight: 600; }
 .token-box {
   display: flex;
   flex-wrap: wrap;
@@ -222,7 +222,7 @@ async function copyToken() {
   border: 1px solid var(--rule);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
-  font-size: .85rem;
+  font-size: 12px;
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;

@@ -14,13 +14,13 @@ const change = (c: ComparedComponent) => c.change === 'changed' ? versions(c.fro
 </script>
 
 <template>
-  <section>
-    <div class="row spread"><h2>元件差異</h2>
+  <section class="ds-panel">
+    <div class="ds-panel-head"><h2>元件差異</h2>
       <label class="pick">顯示<select v-model="filter" @change="search"><option value="">所有差異</option><option v-for="(name, value) in componentChanges" :key="value" :value="value">{{ name }}</option></select></label></div>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="page && !page.total">沒有符合的元件。</p>
+    <p v-if="page && !page.total" class="ds-empty">沒有符合的元件。</p>
     <article v-for="c in items" :key="c.id" class="record row spread">
-      <div><strong>{{ c.name }}</strong><div class="row tags"><span class="tag">{{ componentChanges[c.change] }}</span><span>{{ categories[c.category] }}</span></div></div>
+      <div><strong>{{ c.name }}</strong><div class="row tags"><span class="ds-status">{{ componentChanges[c.change] }}</span><span>{{ categories[c.category] }}</span></div></div>
       <span>{{ change(c) }}</span>
     </article>
     <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
@@ -29,5 +29,5 @@ const change = (c: ComparedComponent) => c.change === 'changed' ? versions(c.fro
 
 <style scoped>
 .pick { display: flex; align-items: center; gap: .6rem; }
-.pick select { width: auto; margin: 0; }
+.pick select { width: 180px; margin: 0; }
 </style>

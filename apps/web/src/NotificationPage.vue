@@ -26,22 +26,22 @@ function readAll() {
 </script>
 
 <template>
-  <h1>通知中心</h1>
+  <header class="ds-head"><h1 class="ds-title">通知中心</h1></header>
   <p v-if="failure" role="alert">{{ failure }}</p>
   <PopupPermission />
-  <section>
-    <div class="row spread">
+  <section class="ds-panel">
+    <div class="ds-panel-head">
       <label><input v-model="unread" type="checkbox" /> 只看未讀</label>
       <button v-if="inbox.unread && items.length" type="button" class="quiet" :disabled="marking" @click="readAll">全部標為已讀</button>
     </div>
     <p class="muted">已讀只影響你的清單。告警仍需有人接手。</p>
     <ListStatus v-bind="status" unit="則通知" />
-    <p v-if="page && !page.total">{{ unread ? '沒有未讀通知。' : '還沒有通知。' }}</p>
+    <p v-if="page && !page.total" class="ds-empty">{{ unread ? '沒有未讀通知。' : '還沒有通知。' }}</p>
     <article v-for="n in items" :key="n.id" class="record">
       <RouterLink :to="'/notifications/' + n.id" :class="{ unread: !n.readAt }">{{ titleOf(n) }}</RouterLink>
       <div class="row tags">
-        <span class="tag" :class="{ alarm: n.kind === 'alert' || n.kind === 'reminder' || n.kind === 'warning' || n.kind === 'channel' }">{{ noticeKinds[n.kind] }}</span>
-        <span v-if="!n.readAt" class="tag">未讀</span>
+        <span class="ds-status" :data-tone="n.kind === 'alert' || n.kind === 'reminder' || n.kind === 'warning' || n.kind === 'channel' ? 'danger' : undefined">{{ noticeKinds[n.kind] }}</span>
+        <span v-if="!n.readAt" class="ds-status">未讀</span>
         <span v-if="n.hours">{{ n.hours }} 小時未接手</span>
         <span v-if="n.alerts">{{ n.alerts }} 筆告警</span><span>{{ time(n.createdAt) }}</span>
       </div>

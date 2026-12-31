@@ -223,7 +223,7 @@ async function submitConfirm() {
                 <div class="row tags">
                   <code class="mono">{{ site.file }}:{{ site.line }}{{ site.column ? ':' + site.column : '' }}</code>
                   <code v-if="site.symbol">{{ site.symbol }}</code>
-                  <span v-if="site.kind" class="tag">{{ callSiteKinds[site.kind] ?? site.kind }}</span>
+                  <span v-if="site.kind" class="ds-status">{{ callSiteKinds[site.kind] ?? site.kind }}</span>
                 </div>
                 <pre v-if="site.snippet" class="snippet" tabindex="0" role="region" :aria-label="site.file + ' 程式片段'"><code>{{ site.snippet }}</code></pre>
               </li>
@@ -340,7 +340,7 @@ async function submitConfirm() {
   background: #f6f9fc;
   border: 1px solid var(--rule);
   overflow-x: auto;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .audit-block {
@@ -369,17 +369,11 @@ async function submitConfirm() {
   gap: 6px;
 }
 
-.radio-group legend {
-  font-size: 0.92rem;
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-
 .radio-option {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 450;
+  font-weight: 400;
 }
 
 @media (max-width: 640px) {

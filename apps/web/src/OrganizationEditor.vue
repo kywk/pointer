@@ -35,12 +35,12 @@ async function disable() {
 </script>
 
 <template>
-  <section>
-    <div class="row spread"><h2>維護{{ kindNames[kind] }} · {{ item.name }}</h2><button type="button" class="quiet" @click="emit('close')">關閉</button></div>
+  <section class="ds-panel">
+    <div class="ds-panel-head"><h2>維護{{ kindNames[kind] }} · {{ item.name }}</h2><button type="button" class="quiet" @click="emit('close')">關閉</button></div>
     <p v-if="error" role="alert">{{ error }}</p>
     <form v-if="manages" @submit.prevent="send('', 'PUT', { name }, true)">
       <label>名稱<input v-model.trim="name" required maxlength="160" /></label>
-      <div class="row"><button :disabled="busy || name === item.name">儲存名稱</button></div>
+      <div class="row"><button class="primary" :disabled="busy || name === item.name">儲存名稱</button></div>
     </form>
     <form v-if="kind !== 'teams'" @submit.prevent="transfer">
       <h3>移轉{{ kind === 'services' ? '主要團隊' : '所屬團隊' }}</h3>
@@ -70,5 +70,5 @@ async function disable() {
 form { margin-top: 1rem; }
 form + form { padding-top: 1rem; border-top: 1px solid var(--rule); }
 h3, p, ul { margin: 0; }
-h3 { font-size: 1rem; }
+h3 { font-size: 15px; }
 </style>

@@ -101,7 +101,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
 
-  await page.goto('/services/' + service)
+  await page.goto('/services/' + service + '?view=tokens')
   await page.getByRole('heading', { name: 'CI/CD 推送權杖' }).waitFor()
   await page.getByLabel('權杖名稱').fill('husky-ci')
   await page.getByRole('button', { name: '建立推送權杖' }).click()
@@ -156,7 +156,7 @@ try {
     await ci.dispose()
   }
 
-  await page.goto('/services/' + service)
+  await page.goto('/services/' + service + '?view=tokens')
   await page.locator('.ingest-tokens .record', { hasText: 'husky-ci' }).getByRole('button', { name: '撤銷' }).click()
   await page.locator('dialog[open]').getByRole('button', { name: '撤銷權杖' }).click()
   await page.locator('.ingest-tokens .record', { hasText: 'husky-ci' }).getByText('已撤銷').waitFor()

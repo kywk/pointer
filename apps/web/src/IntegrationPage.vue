@@ -63,9 +63,9 @@ async function revoke(item: Integration) {
 </script>
 
 <template>
-  <div class="row spread"><h1>整合憑證</h1><button @click="edit(null)">新增憑證</button></div>
+  <header class="ds-head"><h1 class="ds-title">整合憑證</h1><button :class="{ primary: editing === undefined }" @click="edit(null)">新增憑證</button></header>
   <p v-if="error" role="alert">{{ error }}</p>
-  <section v-if="editing !== undefined">
+  <section v-if="editing !== undefined" class="ds-panel">
     <form @submit.prevent="save">
       <h2 v-if="editing">輪替 {{ editing.name }}</h2>
       <template v-else>
@@ -82,11 +82,11 @@ async function revoke(item: Integration) {
       </template>
       <label>新密鑰<input v-model="secret" type="password" autocomplete="new-password" :minlength="kind === 'cd' || kind === 'agent' ? 32 : 1" :pattern="kind === 'cd' || kind === 'agent' ? '\\S+' : undefined" required /></label>
       <small>儲存後無法查看密鑰。CD 與 AGENT 請使用至少 32 字元且不可包含空白的隨機值。</small>
-      <div class="row"><button :disabled="busy">儲存憑證</button>
+      <div class="row"><button class="primary" :disabled="busy">儲存憑證</button>
         <button type="button" class="quiet" @click="edit()">取消</button></div>
     </form>
   </section>
-  <section>
+  <section class="ds-panel">
     <p v-if="!busy && !items.length">尚未設定整合憑證。</p>
     <div v-for="item in items" :key="item.id" class="record row spread">
       <div><strong>{{ item.name }}</strong> <small>#{{ item.id }} · {{ item.kind.toUpperCase() }} · v{{ item.version }}</small>

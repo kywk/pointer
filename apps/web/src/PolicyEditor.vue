@@ -47,7 +47,7 @@ function inherit() {
 </script>
 
 <template>
-  <section>
+  <section class="ds-panel">
     <h2 id="policy">{{ scopes[scope] }} {{ policy?.name }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <form v-if="policy" aria-labelledby="policy" @submit.prevent="save">
@@ -64,14 +64,9 @@ function inherit() {
       <label v-if="mail">共用信箱（選填，每行一個）<textarea v-model="mailboxes" rows="2" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea></label>
       <label>Slack 頻道編號（選填，例如 C0123456789）<input v-model.trim="slack" pattern="[CGDU][A-Z0-9]{2,30}" aria-describedby="slack-help" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
       <small id="slack-help">可在 Slack 頻道的詳細資料中找到編號。{{ policy.channels.slack ? '' : '系統管理者尚未啟用 Slack，設定會先保留。' }}</small>
-      <div class="row"><button :disabled="busy">儲存設定</button>
+      <div class="row"><button class="primary" :disabled="busy">儲存設定</button>
         <button v-if="scope === 'service' && !policy.inherited" type="button" class="quiet" :disabled="busy" @click="inherit">恢復沿用團隊設定</button>
         <button type="button" class="quiet" @click="emit('close')">取消</button></div>
     </form>
   </section>
 </template>
-
-<style scoped>
-fieldset { display: grid; gap: .5rem; margin: 0; padding: .9rem; border: 1px solid var(--rule); border-radius: .4rem; min-width: 0; max-height: 18rem; overflow: auto; }
-legend { font-size: .94rem; font-weight: 550; }
-</style>

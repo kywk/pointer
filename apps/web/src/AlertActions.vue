@@ -33,13 +33,13 @@ function send(action: string, extra: { note?: string; assigneeId?: number } = {}
 </script>
 
 <template>
-  <section v-if="alert.actions.some(name => name !== 'request' && name !== 'decide')">
+  <section v-if="alert.actions.some(name => name !== 'request' && name !== 'decide')" class="ds-panel">
     <h2 id="work">處理</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <form aria-labelledby="work" @submit.prevent="send('note', { note })">
       <label>備註（選填，會記入活動歷程）<textarea v-model.trim="note" rows="2" maxlength="2000"></textarea></label>
       <div class="row">
-        <button v-for="name in steps" :key="name" type="button" :disabled="busy" @click="send(name, note ? { note } : {})">{{ buttons[name] }}</button>
+        <button v-for="(name, i) in steps" :key="name" type="button" :class="{ primary: !i }" :disabled="busy" @click="send(name, note ? { note } : {})">{{ buttons[name] }}</button>
         <button v-if="can('note')" class="quiet" :disabled="busy || !note">只留備註</button>
       </div>
     </form>

@@ -197,6 +197,7 @@ try {
   await mine.getByText('共 1 筆告警').waitFor()
   await mine.getByRole('link', { name: 'CVE-2026-93002 · 告警付款服務' }).click()
   await mine.getByText('仍有受影響版本：pay-1.4、pay-1.5').waitFor()
+  await mine.getByRole('tab', { name: '處理與歷程', exact: true }).click()
   await mine.getByLabel('備註').fill('先確認呼叫路徑')
   await mine.getByRole('button', { name: '接手' }).click()
   await mine.getByRole('button', { name: '開始處理' }).click()
@@ -214,6 +215,7 @@ try {
 
   await theirs.goto('/alerts?pending=1')
   await theirs.getByRole('link', { name: 'CVE-2026-93002 · 告警付款服務' }).click()
+  await theirs.getByRole('tab', { name: '處理與歷程', exact: true }).click()
   await theirs.getByLabel('核准或拒絕的依據').fill('已核對設定')
   await theirs.getByRole('button', { name: '核准' }).click()
   await theirs.getByText(/^已接受風險至/).waitFor()

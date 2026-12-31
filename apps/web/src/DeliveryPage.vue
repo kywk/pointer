@@ -34,10 +34,10 @@ async function retry(d: Delivery) {
 </script>
 
 <template>
-  <h1>派送紀錄</h1>
+  <header class="ds-head"><h1 class="ds-title">派送紀錄</h1></header>
   <p v-if="failure" role="alert">{{ failure }}</p>
-  <section>
-    <form class="row filters" @submit.prevent="search">
+  <section class="ds-panel">
+    <form class="ds-toolbar filters" @submit.prevent="search">
       <label>結果<select v-model="form.state"><option value="">全部</option><option value="problem">需要處理</option>
         <option v-for="(name, value) in deliveryStates" :key="value" :value="value">{{ name }}</option></select></label>
       <label>管道<select v-model="form.channel"><option value="">全部</option><option v-for="(name, value) in channels" :key="value" :value="value">{{ name }}</option></select></label>
@@ -53,7 +53,7 @@ async function retry(d: Delivery) {
         </div>
       </div>
       <div class="row tags">
-        <span class="tag" :class="{ alarm: d.state === 'failed' || d.state === 'unknown' }">{{ deliveryStates[d.state] }}</span>
+        <span class="ds-status" :data-tone="d.state === 'failed' || d.state === 'unknown' ? 'danger' : undefined">{{ deliveryStates[d.state] }}</span>
         <span>{{ noticeKinds[d.kind] }}{{ d.vulnerability ? ' ' + d.vulnerability : '' }}</span>
         <span>已嘗試 {{ d.attempts }} 次</span><span v-if="d.error">{{ problemOf(d.error) }}</span>
         <span v-if="d.nextAt">下次 {{ time(d.nextAt) }}</span><span>{{ time(d.createdAt) }} 建立</span>
