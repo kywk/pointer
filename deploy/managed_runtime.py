@@ -90,10 +90,10 @@ def check_mounts(item, bindings, tmpfs=None):
     require(seen - temporary == bindings.keys() and temporary == ({tmpfs} if tmpfs else set()), "容器掛載清單")
 
 
-def check_db_mounts(item, data):
+def check_db_mounts(item, data, *, require_bootstrap=False):
     bindings = {PGDATA: (data, True)}
-    # Accept both Compose revisions during the bundled bootstrap transition.
-    if any(mount["Destination"] == BOOTSTRAP for mount in item["mounts"] or []):
+    # Before upgrade, managed_db may inspect a legacy container without the script.
+    if require_bootstrap or any(mount["Destination"] == BOOTSTRAP for mount in item["mounts"] or []):
         bindings[BOOTSTRAP] = (DEPLOY/"postgres-bootstrap.sh", False)
     check_mounts(item, bindings)
 
@@ -121,7 +121,7 @@ def containers(run, host, env, index):
         if name == "worker":
             require(item["command"] == ["worker"], "Worker 模式")
         if name == "db":
-            check_db_mounts(item, env["PGDATA_DIR"])
+            check_db_mounts(item, env["PGDATA_DIR"], require_bootstrap=True)
         else:
             mounts = bindings.get(name, {})
             if env.get("PG_CA_FILE") and name in ("api", "worker", "migrate", "backup"):

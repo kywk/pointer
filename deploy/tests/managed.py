@@ -29,15 +29,16 @@ def utc(instant):
     return instant.isoformat().replace("+00:00", "Z")
 
 
+def bind(target, source, rw=False):
+    return dict(Type="bind", Destination=target, Source=str(source), RW=rw)
+
+
 class RuntimeTests(unittest.TestCase):
     def verify_project(self, database, mode, change=None):
         host = dict(project="fixture", topology=f"{database}-{mode}")
         env = dict(TLS_DIR="/fixture/tls", BACKUP_DIR="/fixture/backup", PGDATA_DIR="/fixture/data")
         if database == "external":
             env["PG_CA_FILE"] = "/fixture/ca.crt"
-
-        def bind(target, source, rw=False):
-            return dict(Type="bind", Destination=target, Source=str(source), RW=rw)
 
         def item(service, image, command=None, mounts=(), one_shot=False, tmpfs=None):
             return dict(id=f"{len(items):064x}", project="fixture", service=service, oneoff="False",
@@ -59,7 +60,10 @@ class RuntimeTests(unittest.TestCase):
         if database == "bundled":
             items["roles"] = item("roles", "postgres", mounts=[bind("/roles.sh", gate.DEPLOY/"roles.sh")],
                                   one_shot=True, tmpfs={runtime.PGDATA: ""})
-            items["db"] = item("db", "postgres", mounts=[bind(runtime.PGDATA, env["PGDATA_DIR"], True)])
+            items["db"] = item("db", "postgres", mounts=[
+                bind(runtime.PGDATA, env["PGDATA_DIR"], True),
+                bind("/docker-entrypoint-initdb.d/10-pointer.sh", gate.DEPLOY/"postgres-bootstrap.sh"),
+            ])
         if change:
             change(items)
 
@@ -77,13 +81,14 @@ class RuntimeTests(unittest.TestCase):
             with self.subTest(database=database, mode=mode):
                 self.verify_project(database, mode)
 
-    def test_bundled_bootstrap_mount_is_optional_and_read_only(self):
-        mount = dict(Type="bind", Destination=runtime.BOOTSTRAP,
-                     Source=str(gate.DEPLOY/"postgres-bootstrap.sh"), RW=False)
-        self.verify_project("bundled", "all", lambda rows: rows["db"]["mounts"].append(mount))
-        mount["RW"] = True
-        with self.assertRaises(SystemExit):
-            self.verify_project("bundled", "all", lambda rows: rows["db"]["mounts"].append(mount))
+    def test_bundled_requires_read_only_bootstrap_after_apply(self):
+        for change in (
+            lambda rows: rows["db"]["mounts"].pop(),
+            lambda rows: rows["db"]["mounts"][1].update(Source="/wrong/bootstrap.sh"),
+            lambda rows: rows["db"]["mounts"][1].update(RW=True),
+        ):
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                self.verify_project("bundled", "all", change)
 
     def test_unknown_or_wrong_runtime_signals(self):
         for change in (
@@ -172,11 +177,14 @@ class MaintenanceTests(unittest.TestCase):
         sha = hashlib.sha256(data).hexdigest()
         path.with_suffix(".dump.sha256").write_text(f"{sha}  {name}\n")
         receipt = dict(self.receipt, database="stopped-backed-up", stoppedAt=utc(self.at),
-                       backup=dict(file=name, sha256=sha), externalCapacity=self.sample)
+                       backup=dict(file=name, sha256=sha))
         row = dict(file=name, digest=sha, state="succeeded", size=len(data),
                    started=self.at.timestamp()+1, finished=self.at.timestamp()+2)
         sql = dict(instance=INSTANCE, now=self.at.timestamp()+3, quiet=True, backup=row, versions=["1"], failed=False)
         stopped = dict(api=dict(status="exited", finished=utc(self.at)), backup=dict(status="exited"))
+        legacy = dict(status="running", tmpfs=None, mounts=[bind(runtime.PGDATA, self.data, True)])
+        self.assertEqual(self.check("bundled", receipt, dict(stopped, db=legacy), sql), INSTANCE)
+        receipt["externalCapacity"] = self.sample
         self.assertEqual(self.check("external", receipt, stopped, sql), INSTANCE)
         for invalid in (dict(stopped, backup=dict(status="running")),
                         dict(stopped, api=dict(status="exited", finished=utc(self.at+timedelta(seconds=1))))):

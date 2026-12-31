@@ -88,7 +88,7 @@ func TestSourcePackageComesFromPURLOrTool(t *testing.T) {
 		"Syft apk": {"pkg:apk/alpine/libssl3@3.3.2-r1?distro=alpine-3.20", property("syft:metadata:originPackage", "openssl"),
 			"apk/alpine/openssl", "3.3.2-r1", listed},
 		"none": {"pkg:deb/debian/libssl3@3.0.15-1?distro=debian-12", "", "deb/debian/libssl3", "3.0.15-1", missing},
-		"rpm":  {"pkg:rpm/redhat/openssl-libs@3.0.7-1?distro=rhel-9&epoch=1", "", "rpm/redhat/openssl-libs", "1:3.0.7-1", "os=partial/missing_release"},
+		"rpm":  {"pkg:rpm/redhat/openssl-libs@3.0.7-1?distro=rhel-9&epoch=1", "", "rpm/redhat/openssl-libs", "1:3.0.7-1", listed},
 	} {
 		d, err := parse([]byte(fmt.Sprintf(`{"bomFormat":"CycloneDX","specVersion":"1.6","components":[{"type":"library","name":"libssl3","purl":%q,"properties":[%s]}]}`,
 			c.purl, c.properties)))

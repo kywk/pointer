@@ -275,6 +275,12 @@ func TestIngestV201AndCoordinates(t *testing.T) {
 	poll(bearer, 401)
 	newBearer := "Bearer " + rotated["token"].(string)
 	expect(poll(newBearer, 200), "status", "completed")
-	owner.Do("DELETE", tokenPath, nil, 200)
+	interrupted := testapi.Upload{Type: "application/json", Body: envBody, During: func() {
+		if n := db.Stat().AcquiredConns(); n != 0 {
+			t.Fatalf("ingest holds %d connections while reading", n)
+		}
+		owner.Do("DELETE", tokenPath, nil, 200)
+	}}
+	ci.Do("POST", ingestPath, interrupted, 401, "Authorization", newBearer, "User-Agent", "husky-cli/2.0", "Idempotency-Key", "ingest-key-0001")
 	poll(newBearer, 401)
 }

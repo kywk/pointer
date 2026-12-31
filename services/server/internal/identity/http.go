@@ -99,6 +99,22 @@ func (s *Server) Route(m *http.ServeMux, method, path, access string, limit int6
 	s.route(m, method, path, access, limit, 12*time.Second, func(c *Call) (any, error) { return c.Transact(fn) })
 }
 
+// PreparedUpload checks access before reading a large POST. Preparation gets
+// only the request, with no transaction open. The returned action must recheck
+// resource permissions in the write transaction, including on replay.
+func (s *Server) PreparedUpload(m *http.ServeMux, path, access string, limit int64, check Action, prepare func(*http.Request) (Action, error)) {
+	s.route(m, "POST", path, access, limit, 12*time.Second, func(c *Call) (any, error) {
+		if denied, err := c.Transact(check); err != nil || denied != nil {
+			return denied, err
+		}
+		write, err := prepare(c.Req)
+		if err != nil {
+			return nil, err
+		}
+		return c.Transact(write)
+	})
+}
+
 // slow registers an action that waits for others. It runs after the caller was
 // checked but holds no connection and no lock, so the account can be signed out
 // or disabled meanwhile. Transact checks the caller again before anything is

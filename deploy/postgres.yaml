@@ -8,12 +8,24 @@ services:
     shm_size: 1gb
     environment:
       POSTGRES_DB: ${PGDATABASE:-pointer}
-      POSTGRES_USER: ${PGUSER:-pointer}
-      POSTGRES_PASSWORD: ${PGPASSWORD}
+      POSTGRES_USER: postgres
+      # Satisfy the image's initdb password requirement with a one-use value.
+      # The init script clears it before the server starts accepting TCP connections.
+      POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
+      POSTGRES_INITDB_ARGS: --auth-local=peer --auth-host=scram-sha-256
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      OWNER_PGUSER: ${PGUSER:-pointer}
+      OWNER_PGPASSWORD: ${PGPASSWORD:?set PGPASSWORD}
+      APP_PGUSER: ${APP_PGUSER:?set APP_PGUSER}
+      APP_PGPASSWORD: ${APP_PGPASSWORD:?set APP_PGPASSWORD}
+      BACKUP_PGUSER: ${BACKUP_PGUSER:?set BACKUP_PGUSER}
+      BACKUP_PGPASSWORD: ${BACKUP_PGPASSWORD:?set BACKUP_PGPASSWORD}
     volumes:
       - ${PGDATA_DIR:?set PGDATA_DIR}:/var/lib/postgresql/data
+      - ./postgres-bootstrap.sh:/docker-entrypoint-initdb.d/10-pointer.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      # The temporary init server only listens on a Unix socket.
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$OWNER_PGPASSWORD\" psql -Xw -h 127.0.0.1 -U \"$$OWNER_PGUSER\" -d \"$$POSTGRES_DB\" -c 'SELECT 1' >/dev/null"]
       interval: 2s
       timeout: 3s
       retries: 30

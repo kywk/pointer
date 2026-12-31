@@ -44,7 +44,7 @@ def check_tls(directory, hostname):
     raise SystemExit("TLS 握手未完成")
 
 
-INPUTS = ("compose.yaml", "postgres.yaml", "split.yaml", "private-ca.yaml", "roles.sh", "backup.sh", "release.py", "verify.py")
+INPUTS = ("compose.yaml", "postgres.yaml", "postgres-bootstrap.sh", "split.yaml", "private-ca.yaml", "roles.sh", "backup.sh", "release.py", "verify.py")
 
 
 def manifest(version, env):

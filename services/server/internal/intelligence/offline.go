@@ -316,6 +316,8 @@ func importSource(ctx context.Context, tx pgx.Tx, job int64, b *bundle.Reader, s
 		return n, refuse("source_online", map[string]any{"source": s.Name})
 	case covered != nil && s.CoveredTo.Before(*covered):
 		return n, refuse("source_outdated", map[string]any{"source": s.Name, "coveredTo": *covered})
+	case b.Manifest.Base > 0 && covered != nil && !s.CoveredFrom.IsZero() && s.CoveredFrom.After(*covered):
+		return n, refuse(errGap.Code, map[string]any{"source": s.Name, "coveredTo": covered.UTC()})
 	}
 	var run int64
 	if err = tx.QueryRow(ctx, "INSERT INTO fetch_run(source_id,job_id) VALUES($1,$2) RETURNING id", id, job).Scan(&run); err != nil {

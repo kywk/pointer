@@ -58,7 +58,15 @@ type position struct {
 	Index   int            `json:"index,omitempty"`
 	Total   int            `json:"total,omitempty"`
 	Retry   map[string]int `json:"retry,omitempty"`
+	NVDPage *nvdPageRetry  `json:"nvdPage,omitempty"`
 	Gap     *gap           `json:"gap,omitempty"`
+}
+
+// An unnamed record can only be retried in the original page and time window.
+// A shorter response must not silently resolve the last missing offset.
+type nvdPageRetry struct {
+	Attempts int `json:"attempts"`
+	Last     int `json:"last"`
 }
 
 // gap is a time whose changes the source no longer lists. It stays until a
@@ -613,7 +621,7 @@ func maxTime(a, b time.Time) time.Time {
 // nvd first pages through the whole database across several runs, then asks
 // for modifications since the time that first pass began.
 func (r *run) nvd(ctx context.Context) error {
-	if at := r.source.Position; !at.Through.IsZero() && at.Index == 0 {
+	if at := r.source.Position; !at.Through.IsZero() && at.Index == 0 && at.NVDPage == nil {
 		if err := r.nvdRetries(ctx); err != nil {
 			return err
 		}
@@ -646,19 +654,20 @@ func (r *run) nvd(ctx context.Context) error {
 			return errFormat
 		}
 		var records []record
+		lastBad := -1
 		for i, item := range result.Vulnerabilities {
 			each, err := parseNVD(compactJSON(item.CVE))
 			if err != nil {
 				var named struct{ ID string }
 				if json.Unmarshal(item.CVE, &named); !isCVE(named.ID) {
-					// Without a number nothing can ask for the record again.
+					lastBad = i
 					r.reject(fmt.Sprintf("index %d", next.Index+i))
 				} else if !slices.Contains(r.rejected, named.ID) {
 					r.reject(named.ID)
 					if next.Retry == nil {
 						next.Retry = map[string]int{}
 					}
-					next.Retry[named.ID] = 1
+					next.Retry[named.ID] = max(1, next.Retry[named.ID])
 				}
 				continue
 			}
@@ -668,20 +677,42 @@ func (r *run) nvd(ctx context.Context) error {
 				r.from = each.Published
 			}
 		}
-		next.Index += len(result.Vulnerabilities)
-		next.Total = result.TotalResults
-		done := next.Index >= result.TotalResults
-		if !done && len(result.Vulnerabilities) == 0 {
+		size := len(result.Vulnerabilities)
+		attempts := 1
+		if pending := next.NVDPage; pending != nil {
+			attempts += pending.Attempts
+			if pending.Last >= size {
+				lastBad = pending.Last
+				r.reject(fmt.Sprintf("index %d", next.Index+lastBad))
+			}
+		}
+		if size == 0 && next.Index < result.TotalResults {
 			return errFormat
 		}
-		if done {
-			r.to = end
-			next = position{Through: end, Retry: next.Retry}
-		}
+		next.Total = result.TotalResults
 		for part := range slices.Chunk(records, batchSize*2) {
 			if err := r.commit(ctx, part, r.source.Position); err != nil {
 				return err
 			}
+		}
+		if lastBad >= 0 {
+			if attempts < retryLimit {
+				next.NVDPage = &nvdPageRetry{Attempts: attempts, Last: lastBad}
+				return r.commit(ctx, nil, next)
+			}
+			// Keep collecting later pages without claiming continuous coverage.
+			from := next.Through
+			if next.Gap != nil {
+				from = next.Gap.From
+			}
+			next.Gap = &gap{From: from, To: end}
+		}
+		next.NVDPage = nil
+		next.Index += size
+		done := next.Index >= result.TotalResults
+		if done {
+			r.to = end
+			next = position{Through: end, Retry: next.Retry, Gap: next.Gap}
 		}
 		if err := r.commit(ctx, nil, next); err != nil {
 			return err
@@ -705,7 +736,19 @@ func pause(ctx context.Context) error {
 
 type nvdResult struct {
 	StartIndex, TotalResults int
-	Vulnerabilities          []struct{ CVE json.RawMessage }
+	Vulnerabilities          []nvdItem
+}
+
+// Decode each envelope independently so a scalar in the array cannot discard
+// valid siblings or prevent the page retry budget from taking effect.
+type nvdItem struct{ CVE json.RawMessage }
+
+func (item *nvdItem) UnmarshalJSON(raw []byte) error {
+	type envelope nvdItem
+	if json.Unmarshal(raw, (*envelope)(item)) != nil {
+		item.CVE = nil
+	}
+	return nil
 }
 
 func (r *run) nvdPage(ctx context.Context, query url.Values, limit int64) (result nvdResult, err error) {

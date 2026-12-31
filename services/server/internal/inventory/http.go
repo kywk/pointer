@@ -49,9 +49,13 @@ func Limit() (int64, error) {
 // Register adds the inventory endpoints. Every query starts from the services
 // that the caller may see, and answers 404 outside of them.
 func Register(m *http.ServeMux, auth *identity.Server, limit int64) {
-	auth.Route(m, "POST", "services/{id}/sboms", "member", maxSize, func(c *identity.Call) (any, error) { return upload(c, limit) })
+	auth.PreparedUpload(m, "services/{id}/sboms", "member", maxSize,
+		func(c *identity.Call) (any, error) { return nil, c.Manage() },
+		func(r *http.Request) (identity.Action, error) { return upload(r, limit) })
 	auth.Route(m, "GET", "services/{id}/sboms/ingest/jobs/{jobId}", "ingest", 0, ingestJob)
-	auth.Route(m, "POST", "services/{id}/sboms/ingest", "ingest", maxSize, func(c *identity.Call) (any, error) { return ingest(c, limit) })
+	auth.PreparedUpload(m, "services/{id}/sboms/ingest", "ingest", maxSize,
+		func(c *identity.Call) (any, error) { return c.CheckIngest("sbom:ingest") },
+		func(r *http.Request) (identity.Action, error) { return ingest(r, limit) })
 	auth.Route(m, "GET", "services/{id}/sboms", "member", 0, history)
 	auth.Route(m, "GET", "sboms/{id}", "member", 0, inventory)
 	auth.Route(m, "GET", "sboms/{id}/components", "member", 0, components)
@@ -365,11 +369,8 @@ func (in *form) artifactKey() any {
 	return [2]string{in.artifactType, in.artifactDigest}
 }
 
-func upload(c *identity.Call, limit int64) (any, error) {
-	if err := c.Manage(); err != nil {
-		return nil, err
-	}
-	in, err := readForm(c.Req, limit)
+func upload(r *http.Request, limit int64) (identity.Action, error) {
+	in, err := readForm(r, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +380,12 @@ func upload(c *identity.Call, limit int64) (any, error) {
 	}
 	digest := sha256.Sum256(in.file)
 	content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.artifactKey(), in.historical, in.retirement, in.repoURL, in.commitSHA, in.branch, in.sourceProvider})
-	return c.Once("sbom.import", content, func() (int64, map[string]any, error) { return accept(c, in, d, digest[:], nil) })
+	return func(c *identity.Call) (any, error) {
+		if err := c.Manage(); err != nil {
+			return nil, err
+		}
+		return c.Once("sbom.import", content, func() (int64, map[string]any, error) { return accept(c, in, d, digest[:], nil) })
+	}, nil
 }
 
 // Import commits the revision before the worker acknowledges the job.
@@ -415,12 +421,8 @@ func ingestJob(c *identity.Call) (any, error) {
 	return data, err
 }
 
-func ingest(c *identity.Call, limit int64) (any, error) {
-	tokenID, denied, err := c.AuthorizeIngest("sbom:ingest")
-	if err != nil || denied != nil {
-		return denied, err
-	}
-	mediaType, _, err := mime.ParseMediaType(c.Req.Header.Get("Content-Type"))
+func ingest(r *http.Request, limit int64) (identity.Action, error) {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		return nil, identity.Invalid
 	}
@@ -428,7 +430,7 @@ func ingest(c *identity.Call, limit int64) (any, error) {
 	switch mediaType {
 	case "application/json", "application/vnd.cyclonedx+json":
 		capLimit := min(maxSize, limit+formSpace)
-		raw, err := io.ReadAll(io.LimitReader(c.Req.Body, capLimit+1))
+		raw, err := io.ReadAll(io.LimitReader(r.Body, capLimit+1))
 		if err != nil {
 			return nil, formError(err)
 		}
@@ -504,7 +506,7 @@ func ingest(c *identity.Call, limit int64) (any, error) {
 			in.historical = env.Historical
 		}
 	case "multipart/form-data":
-		in, err = readIngestForm(c.Req, limit)
+		in, err = readIngestForm(r, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -522,19 +524,29 @@ func ingest(c *identity.Call, limit int64) (any, error) {
 	in.commitSHA = cmp.Or(strings.TrimSpace(in.commitSHA), d.meta.commitSHA)
 	in.branch = cmp.Or(strings.TrimSpace(in.branch), d.meta.branch)
 	in.sourceProvider = cmp.Or(strings.TrimSpace(in.sourceProvider), d.meta.sourceProvider)
-	if err = normalizeForm(in, c.Req.Header.Get("User-Agent"), true); err != nil {
+	if err = normalizeForm(in, r.Header.Get("User-Agent"), true); err != nil {
 		return nil, err
 	}
 	digest := sha256.Sum256(in.file)
-	if c.Req.Header.Get("Idempotency-Key") != "" {
-		content, _ := json.Marshal([]any{digest[:], in.build, in.version, in.artifactKey(), in.historical, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.ingestSource})
-		return c.Once("sbom.ingest", content, func() (int64, map[string]any, error) { return accept(c, in, d, digest[:], &tokenID) })
+	var content []byte
+	if r.Header.Get("Idempotency-Key") != "" {
+		content, _ = json.Marshal([]any{digest[:], in.build, in.version, in.artifactKey(), in.historical, in.repoURL, in.commitSHA, in.branch, in.sourceProvider, in.ingestSource})
 	}
-	job, body, err := accept(c, in, d, digest[:], &tokenID)
-	if err != nil {
-		return nil, err
-	}
-	return c.Accepted(job, body)
+	return func(c *identity.Call) (any, error) {
+		tokenID, denied, err := c.AuthorizeIngest("sbom:ingest")
+		if err != nil || denied != nil {
+			return denied, err
+		}
+		store := func() (int64, map[string]any, error) { return accept(c, in, d, digest[:], &tokenID) }
+		if content != nil {
+			return c.Once("sbom.ingest", content, store)
+		}
+		job, body, err := store()
+		if err != nil {
+			return nil, err
+		}
+		return c.Accepted(job, body)
+	}, nil
 }
 
 func accept(c *identity.Call, in *form, d *document, digest []byte, tokenID *int64) (int64, map[string]any, error) {

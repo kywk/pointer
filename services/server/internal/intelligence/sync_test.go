@@ -36,7 +36,10 @@ func (s *site) set(path, body string) {
 func (s *site) url() string { return strings.Replace(s.URL, "127.0.0.1", "localhost", 1) }
 
 func setup(t *testing.T) (*Collector, *site) {
-	db := testdb.New(t)
+	return setupSite(t, testdb.New(t))
+}
+
+func setupSite(t *testing.T, db *pgxpool.Pool) (*Collector, *site) {
 	s := &site{files: map[string]string{}}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -318,9 +321,13 @@ func TestDamagedNVDRecordIsRetried(t *testing.T) {
 		return fmt.Sprintf(`{"startIndex":0,"totalResults":%d,"vulnerabilities":[%s]}`, len(items), strings.Join(items, ","))
 	}
 	const damaged = `{"cve":{"id":"CVE-2026-0003","published":7}}`
-	s.set("/nvd", page(`{"cve":{"id":7}}`, good("CVE-2026-0001"), damaged, `{"cve":{"id":8}}`))
-	want(t, c.sync(t, id), "partial 1/0/0/3")
-	want(t, testdb.Value[string](t, c.db, "SELECT array_to_string(rejected_ids,',') FROM fetch_run"), "index 0,CVE-2026-0003,index 3")
+	s.set("/nvd", page(`{"cve":{"id":7}}`, good("CVE-2026-0001"), damaged))
+	want(t, c.sync(t, id), "partial 1/0/0/2")
+	want(t, testdb.Value[string](t, c.db, "SELECT array_to_string(rejected_ids,',') FROM fetch_run"), "index 0,CVE-2026-0003")
+
+	// Repair the unnamed entry without losing the separate CVE retry.
+	s.set("/nvd", page(good("CVE-2026-0002"), good("CVE-2026-0001"), damaged))
+	want(t, c.sync(t, id), "partial 1/0/1/1")
 
 	// The second try still fails, the third one finds the repaired record.
 	s.set("/nvd", page())
@@ -329,6 +336,54 @@ func TestDamagedNVDRecordIsRetried(t *testing.T) {
 	want(t, testdb.Value[string](t, c.db, "SELECT position#>>'{retry,CVE-2026-0003}' FROM source WHERE id=$1", id), "2")
 	s.set("/nvd?cveId=CVE-2026-0003", page(good("CVE-2026-0003")))
 	want(t, c.sync(t, id), "succeeded 1/0/0/0")
+}
+
+type nvdSink struct {
+	sink
+	ids map[string]bool
+}
+
+func (s nvdSink) save(_ context.Context, _ *run, records []record, _ position) (tally, error) {
+	for _, each := range records {
+		s.ids[each.ID] = true
+	}
+	return tally{}, nil
+}
+
+func TestNVDUnnamedPageRetry(t *testing.T) {
+	c, site := setupSite(t, nil)
+	store := nvdSink{ids: map[string]bool{}}
+	at := position{Through: time.Now().UTC().Add(-time.Hour), Index: 12}
+	read := func(body string, rejected string) {
+		t.Helper()
+		site.set("/nvd", body)
+		r := run{Collector: c, sink: store, source: source{URL: site.url() + "/nvd", Position: at}}
+		if err := r.nvd(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		want(t, strings.Join(r.rejected, ","), rejected)
+		at = r.source.Position
+	}
+	const broken = `{"startIndex":12,"totalResults":15,"vulnerabilities":[7,{"cve":{"id":"CVE-2026-0001"}},{"cve":{"id":8}}]}`
+	read(broken, "index 12,index 14")
+	if !store.ids["CVE-2026-0001"] || at.Index != 12 || at.NVDPage == nil {
+		t.Fatalf("lost valid sibling or page position: %+v", at)
+	}
+	end := at.Started
+	read(`{"startIndex":12,"totalResults":13,"vulnerabilities":[{"cve":{"id":"CVE-2026-0002"}}]}`, "index 14")
+	read(`{"startIndex":12,"totalResults":15,"vulnerabilities":[{"cve":{"id":"CVE-2026-0002"}},{"cve":{"id":"CVE-2026-0001"}},{"cve":{"id":"CVE-2026-0003"}}]}`, "")
+	if len(store.ids) != 3 || at.NVDPage != nil || at.Gap != nil || !at.Through.Equal(end) || site.asked[0] != site.asked[1] || site.asked[1] != site.asked[2] {
+		t.Fatalf("page recovery: %+v, requests %v", at, site.asked)
+	}
+
+	at = position{Index: 12}
+	for range retryLimit {
+		read(broken, "index 12,index 14")
+	}
+	read(`{"startIndex":0,"totalResults":0,"vulnerabilities":[]}`, "")
+	if at.NVDPage != nil || at.Through.IsZero() || at.Gap == nil || !(&run{to: at.Through}).reached(at).IsZero() {
+		t.Fatalf("exhausted page must leave a gap and allow progress: %+v", at)
+	}
 }
 
 func TestReparseCorrectsStoredRecords(t *testing.T) {

@@ -40,6 +40,7 @@ func TestVerdicts(t *testing.T) {
 		"fixed version":                 {ledger("1.5"), []statement{says(1, below("1.5"))}, notAffected, "version_fixed", false},
 		"before the range":              {ledger("1.0"), []statement{says(1, []coordinate.Span{{From: "1.2", Before: "1.5", Status: coordinate.Affected}})}, notAffected, "version_excluded", false},
 		"missing version":               {ledger(""), []statement{says(1, below("1.5"))}, suspected, "missing_version", false},
+		"wildcard version":              {ledger("2.x"), []statement{says(1, below("1.5"))}, suspected, "incomparable_version", false},
 		"unlisted is unknown":           {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown })}, undetermined, "unlisted_version", false},
 		"unlisted cannot exclude":       {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown }), says(2, below("1.5"))}, undetermined, "unlisted_version", false},
 		"unlisted with missing release": {ledger("1.6"), []statement{with(says(1, below("1.5")), func(s *statement) { s.Otherwise = coordinate.Unknown }), with(says(2, below("1.5")), func(s *statement) { s.Release = "3.20" })}, suspected, "missing_release", false},

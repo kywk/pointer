@@ -134,6 +134,11 @@ def verify(external, split, subnet):
     def compose(*command, **options):
         return run(*args, *command, **options)
 
+    # The bundled initdb administrator authenticates via a local peer socket.
+    # The owner can migrate and restore, but cannot SET ROLE to app or backup.
+    admin_exec = ('exec', '-T', db) if external else ('exec', '-T', '-u', 'postgres', db)
+    admin_login = ('-U', user if external else 'postgres', '-d', user)
+
     def scenario(file, **payload):
         for line in run('node', f'tests/{file}.mjs', input=json.dumps(payload)).splitlines():
             say(line)
@@ -149,10 +154,11 @@ def verify(external, split, subnet):
             return set(error) == {'code', 'requestId', 'message'} and error['code'] == 'not_ready'
 
     def direct(text, **options):
-        return run(*args, 'exec', '-T', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', user, '-qAt', input=text, **options)
+        return run(*args, *admin_exec, 'psql', '-v', 'ON_ERROR_STOP=1', *admin_login, '-qAt', input=text, **options)
 
     def check_accounts():
-        used = set(direct('SELECT DISTINCT usename FROM pg_stat_activity WHERE datname=current_database() AND client_addr IS NOT NULL').split())
+        # The database health check uses the owner on loopback.
+        used = set(direct("SELECT DISTINCT usename FROM pg_stat_activity WHERE datname=current_database() AND client_addr NOT IN ('127.0.0.1','::1')").split())
         assert used - {accounts.get('BACKUP_PGUSER')} == {accounts.get('APP_PGUSER', owner)}, used
         for role, statement in (('app', 'UPDATE audit_event SET actor=actor'), ('app', 'DELETE FROM audit_event'), ('app', 'CREATE TABLE x(id int)'),
                                 ('app', 'DELETE FROM flyway_schema_history'), ('backup', 'DELETE FROM audit_event'), ('backup', 'UPDATE account SET name=name')):
@@ -202,7 +208,7 @@ def verify(external, split, subnet):
         copy.write_bytes(content)
         said = compose(*restore)
         fails(*restore)
-        # This also creates the accounts, which a copy does not contain.
+        # The accounts already exist on the fresh cluster. Reapply object grants.
         compose('run', '--rm', '-T', 'migrate')
         env['MASTER_KEY'] = base64.b64encode(secrets.token_bytes(32)).decode()
         recover = ('run', '--rm', '--no-deps', '-T', 'api', 'recover', '--stopped-at', interrupted.isoformat())
@@ -333,7 +339,7 @@ def verify(external, split, subnet):
         scenario('identity', keys=keys, mode=mode, issuer=address, **shared)
         if synthetic:
             scenario('inventory', **shared)
-        sql = [*args, 'exec', '-T', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', user, '-qAtc']
+        sql = [*args, *admin_exec, 'psql', '-v', 'ON_ERROR_STOP=1', *admin_login, '-qAtc']
         judged = dict(feeds=str(feeds), sql=sql, snapshot=str(WORK / f'evidence/{name}-judgements.json'), **shared)
         if isolated:
             scenario('offline', mirror=[*args, 'run', '--rm', '--no-deps', '-T', 'mirror'], bundles=str(bundles), **judged)
@@ -362,7 +368,7 @@ def verify(external, split, subnet):
             if item and item in logs:
                 raise RuntimeError('Sensitive log output')
         if mode == 'full':
-            snapshot = compose('exec', '-T', db, 'pg_dump', '--data-only', '-U', user, user)
+            snapshot = compose(*admin_exec, 'pg_dump', '--data-only', *admin_login)
             for item in (*keys, admin['totp'], admin['password'], master, 'xoxb-', 'aikey-'):
                 if item in snapshot or item.encode().hex() in snapshot:
                     raise RuntimeError('Unexpected plaintext in database')
