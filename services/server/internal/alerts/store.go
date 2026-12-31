@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"maps"
+	"os"
 	"slices"
 	"time"
 
@@ -43,6 +44,11 @@ func Reconcile(ctx context.Context, tx pgx.Tx, change Change) error {
   AND (o.environment_id=a.environment_id OR o.build_id=a.build_id) AND (w.merged_into IS NULL OR o.id<a.id))`, change.Services); err != nil {
 		return err
 	}
+	// Take alert locks after the service locks, in the same order as manual changes.
+	if _, err = tx.Exec(ctx, `SELECT id FROM alert WHERE service_id=ANY($1) AND environment_id IS NOT NULL AND closed_at IS NULL
+ AND ($2::bigint[] IS NULL OR vulnerability_id=ANY($2)) ORDER BY id FOR NO KEY UPDATE`, active, change.Vulnerabilities); err != nil {
+		return err
+	}
 	f, err := load(ctx, tx, change)
 	if err != nil {
 		return err
@@ -56,7 +62,10 @@ func Reconcile(ctx context.Context, tx pgx.Tx, change Change) error {
 		}
 	}
 	changed, refreshed := f.evaluate()
-	return save(ctx, tx, changed, refreshed)
+	if err = save(ctx, tx, changed, refreshed); err != nil {
+		return err
+	}
+	return captureHits(ctx, tx, change)
 }
 
 func lock(ctx context.Context, tx pgx.Tx, services []int64) error {
@@ -73,19 +82,27 @@ func collect[T any](ctx context.Context, tx pgx.Tx, scan func(pgx.Rows, *T) erro
 }
 
 func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
-	f := &facts{hits: map[key]hit{}, builds: map[int64]build{}, places: map[int64]*place{}}
+	f := &facts{automatic: os.Getenv("AUTO_REMEDIATION") == "true", hits: map[key]hit{}, builds: map[int64]build{}, places: map[int64]*place{}}
 	type running struct {
 		place
+		deployed
 		name  *string
 		build *int64
 		gap   *string
 		count *int
 	}
 	versions, err := collect(ctx, tx, func(r pgx.Rows, v *running) error {
-		return r.Scan(&v.ID, &v.Service, &v.Production, &v.State, &v.CompleteAt, &v.name, &v.build, &v.count, &v.gap)
+		return r.Scan(&v.ID, &v.Service, &v.Production, &v.State, &v.CompleteAt, &v.name, &v.build, &v.count, &v.gap,
+			&v.Report, &v.DeployedAt, &v.Modern, &v.Artifact, &v.Coordinates, &v.Snapshot)
 	}, `SELECT e.id,e.service_id,e.production,e.state,e.complete_at,d.build_name,b.id,d.instances,
- CASE WHEN d.build_name IS NULL THEN NULL WHEN b.revision_id IS NULL THEN 'no_inventory' WHEN (b.artifact_type,b.artifact_digest)<>(d.artifact_type,d.artifact_digest) THEN 'digest_mismatch' END
+ CASE WHEN d.build_name IS NULL THEN NULL WHEN b.revision_id IS NULL THEN 'no_inventory' WHEN (b.artifact_type,b.artifact_digest)<>(d.artifact_type,d.artifact_digest) THEN 'digest_mismatch'
+ WHEN b.artifact_digest IS NULL AND (d.artifact_digest IS NOT NULL OR r.source='cd') THEN 'digest_unverified' END,
+ coalesce(d.report_id,0),d.deployed_at,d.deployed_at IS NOT NULL OR coalesce(d.artifact_type<>'image',false) OR coalesce(b.artifact_type<>'image',false),
+ b.artifact_digest IS NOT NULL AND d.artifact_digest IS NOT NULL,
+ b.repo_url IS NOT NULL AND b.commit_sha IS NOT NULL AND b.branch IS NOT NULL AND b.version<>'',
+ coalesce(r.complete AND r.observed_at=e.complete_at AND d.status='running',false)
  FROM environment e LEFT JOIN deployed_version d ON d.environment_id=e.id LEFT JOIN build b ON b.service_id=e.service_id AND b.name=d.build_name
+ LEFT JOIN deployment_report r ON r.id=d.report_id
  WHERE e.service_id=ANY($1) ORDER BY e.id,d.build_name`, change.Services)
 	if err != nil {
 		return nil, err
@@ -103,7 +120,8 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 		if v.name == nil {
 			continue
 		}
-		d := deployed{Name: *v.name, Build: v.build, Count: v.count}
+		d := v.deployed
+		d.Name, d.Build, d.Count = *v.name, v.build, v.count
 		if v.gap != nil {
 			d.Gap = *v.gap
 		}
@@ -115,9 +133,11 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 	f.alerts, err = collect(ctx, tx, func(r pgx.Rows, a **alert) error {
 		x := &alert{Versions: map[int64]string{}, storedAssessments: map[int64]*int64{}}
 		*a = x
-		return r.Scan(&x.ID, &x.Service, &x.Vulnerability, &x.Environment, &x.Build, &x.State, &x.Standing, &x.Urgency, &x.Score, &x.KEV, &x.Categories, &x.Scope)
+		return r.Scan(&x.ID, &x.Service, &x.Vulnerability, &x.Environment, &x.Build, &x.State, &x.Standing, &x.Urgency, &x.Score, &x.KEV, &x.Categories, &x.Scope, &x.activeRecord, &x.hasHistory)
 	}, `SELECT id,service_id,vulnerability_id,environment_id,build_id,state,standing,urgency,score::float8,kev,categories,
- CASE WHEN state='accepted' THEN (SELECT builds FROM risk_request WHERE alert_id=a.id AND decision='approved' ORDER BY id DESC LIMIT 1) END
+ CASE WHEN state='accepted' THEN (SELECT builds FROM risk_request WHERE alert_id=a.id AND decision='approved' ORDER BY id DESC LIMIT 1) END,
+ coalesce((SELECT id FROM alert_remediation WHERE alert_id=a.id AND invalidated_at IS NULL),0),
+ EXISTS(SELECT FROM alert_remediation WHERE alert_id=a.id)
  FROM alert a WHERE service_id=ANY($1) AND ($2::bigint[] IS NULL OR vulnerability_id=ANY($2)) ORDER BY id`, change.Services, change.Vulnerabilities)
 	if err != nil {
 		return nil, err
@@ -184,7 +204,10 @@ func load(ctx context.Context, tx pgx.Tx, change Change) (*facts, error) {
 	for _, b := range builds {
 		f.builds[b.ID] = b
 	}
-	return f, err
+	if err != nil {
+		return nil, err
+	}
+	return f, f.loadRemediation(ctx, tx)
 }
 
 // save writes new alerts first, since a build warning may refer to the
@@ -214,6 +237,10 @@ func save(ctx context.Context, tx pgx.Tx, changed, refreshed []*alert) error {
  waiting_since=CASE WHEN $2='open' THEN waiting_since END,accepted_until=CASE WHEN $2='accepted' THEN accepted_until END,
  closed_at=CASE WHEN $2='promoted' THEN now() END WHERE id=$1`, a.ID, a.State, a.Standing, a.Urgency, a.Score, a.KEV, a.Categories, successor)
 		}
+		if a.newPeriod {
+			batch.Queue("UPDATE alert_version SET in_period=false,hit_ids=NULL,last_seen=NULL WHERE alert_id=$1", a.ID)
+		}
+		queueRemediation(batch, a)
 		for _, id := range slices.Sorted(maps.Keys(a.Versions)) {
 			batch.Queue(`INSERT INTO alert_version(alert_id,build_id,state,assessment_id) VALUES($1,$2,$3,$4)
  ON CONFLICT(alert_id,build_id) DO UPDATE SET state=excluded.state,assessment_id=coalesce(excluded.assessment_id,alert_version.assessment_id),

@@ -3753,7 +3753,7 @@ components:
       additionalProperties: false
       required: [code, builds]
       properties:
-        code: {type: string, enum: [still_affected, environment_demoted, no_snapshot, deployment_conflict, no_inventory, digest_mismatch, suspected, unlisted_version, not_compared, not_listed], description: 尚不能以修復結案的原因}
+        code: {type: string, enum: [still_affected, environment_demoted, no_snapshot, deployment_conflict, no_inventory, digest_mismatch, digest_unverified, suspected, unlisted_version, not_compared, not_listed, no_instances, incomplete_coordinates, missing_artifact, unknown_deployment_time, missing_component, no_exclusion], description: 尚不能以修復結案的原因}
         builds: {type: array, items: {type: string}}
     RiskRequest:
       type: object

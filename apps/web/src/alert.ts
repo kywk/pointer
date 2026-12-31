@@ -48,6 +48,7 @@ const blockers: Record<string, string> = labelMap({
   environment_demoted: 'alerts.environmentDemoted',
   still_affected: 'alerts.affectedVersionsRemain', no_snapshot: 'alerts.thereIsNoCompleteSnapshot', deployment_conflict: 'alerts.deploymentEvidenceConflictsAndMust',
   no_inventory: 'alerts.theRunningVersionHasNo', digest_mismatch: 'alerts.theRunningImageDiffersFrom', suspected: 'alerts.theRunningVersionIsStill',
+  digest_unverified: 'alerts.digestUnverified',
   unlisted_version: 'alerts.theRunningVersionIsOutside',
   not_compared: 'alerts.theSbomOfTheRunningVersionHas', not_listed: 'alerts.theSbomOfTheRunning',
 })

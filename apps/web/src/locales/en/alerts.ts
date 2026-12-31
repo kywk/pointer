@@ -227,6 +227,7 @@ export const alerts: Record<keyof typeof source, string> = {
   'alerts.theSbomOfTheRunningVersionHas': 'The SBOM of the running version has not been matched yet',
   'alerts.theRunningVersionIsOutside': 'The running version is outside the advisory range (version range unclear, unknown), so it cannot be ruled out',
   'alerts.theRunningVersionIsStill': 'The running version is still a suspected match, waiting for security review',
+  'alerts.digestUnverified': 'The build has no artifact digest to verify the deployed artifact',
   'alerts.theRunningImageDiffersFrom': 'The running artifact differs from the one recorded in the SBOM',
   'alerts.theRunningVersionHasNo': 'The running version has no SBOM',
   'alerts.deploymentEvidenceConflictsAndMust': 'Deployment evidence conflicts and must be resolved first',

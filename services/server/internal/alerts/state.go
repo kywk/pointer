@@ -1,6 +1,6 @@
 // Package alerts follows confirmed risks until they are proven gone. Evidence
 // and people change an alert independently: the evidence decides what is
-// affected, and only people take over, fix, accept or close.
+// affected, and only people can verify and close a fix.
 package alerts
 
 import (
@@ -68,10 +68,13 @@ type build struct {
 
 // deployed is a version that may run in an environment.
 type deployed struct {
-	Name  string
-	Build *int64
-	Gap   string
-	Count *int
+	Name                                    string
+	Build                                   *int64
+	Gap                                     string
+	Count                                   *int
+	Report                                  int64
+	DeployedAt                              *time.Time
+	Modern, Artifact, Coordinates, Snapshot bool
 }
 
 type place struct {
@@ -110,6 +113,12 @@ type alert struct {
 	refreshed         map[int64]*int64
 	successor         *alert
 	notice            string
+	proofData         *remediation
+	activeRecord      int64
+	hasHistory        bool
+	record            bool
+	invalidate        string
+	newPeriod         bool
 	events            []event
 }
 
@@ -125,10 +134,11 @@ func (a *alert) log(action, to string, detail map[string]any) {
 }
 
 type facts struct {
-	hits   map[key]hit
-	builds map[int64]build
-	places map[int64]*place
-	alerts []*alert // Oldest first.
+	automatic bool
+	hits      map[key]hit
+	builds    map[int64]build
+	places    map[int64]*place
+	alerts    []*alert // Oldest first.
 }
 
 // evaluate applies the present evidence to all alerts and returns those that
@@ -138,6 +148,7 @@ func (f *facts) evaluate() ([]*alert, []*alert) {
 	for _, a := range f.alerts {
 		if a.active() {
 			f.revise(a)
+			f.remediate(a)
 		}
 	}
 	keys := slices.SortedFunc(maps.Keys(f.hits), func(a, b key) int {
@@ -209,6 +220,7 @@ func (f *facts) revise(a *alert) {
 	if a.Environment != nil && !f.places[*a.Environment].Production {
 		return
 	}
+	previous := a.Standing
 	moved := map[string][]string{}
 	var returned []int64
 	for _, id := range slices.Sorted(maps.Keys(a.Versions)) {
@@ -253,6 +265,7 @@ func (f *facts) revise(a *alert) {
 		a.log("evidence", "", detail)
 	}
 	if len(returned) > 0 {
+		a.newPeriod = previous == cleared && a.Environment != nil
 		switch {
 		case a.State == fixed:
 			a.log("affected_again", working, nil)
@@ -477,6 +490,9 @@ func (f *facts) blockers(a *alert) []Blocker {
 	for _, code := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[code])
 		out = append(out, Blocker{code, found[code]})
+	}
+	if len(out) == 0 && a.Environment != nil && f.strict(a) {
+		return f.remediationBlockers(a)
 	}
 	return out
 }
