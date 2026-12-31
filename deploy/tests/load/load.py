@@ -30,7 +30,7 @@ def values():
         s.bind(('127.0.0.1', 0))
         port = str(s.getsockname()[1])
     seed = secrets.token_bytes(20)
-    made = dict(port=port, master=base64.b64encode(secrets.token_bytes(32)).decode(), password=secrets.token_hex(24), app=secrets.token_hex(24), copy=secrets.token_hex(24), token=secrets.token_hex(24), seed=seed.hex(),
+    made = dict(port=port, master=base64.b64encode(secrets.token_bytes(32)).decode(), password=secrets.token_hex(24), app=secrets.token_hex(24), copy=secrets.token_hex(24), seed=seed.hex(),
                 subnet=f'198.18.{secrets.randbelow(256)}', admin=dict(name='first', password=secrets.token_hex(24), totp=base64.b32encode(seed).decode()))
     FILE.parent.mkdir(exist_ok=True)
     FILE.write_text(json.dumps(made))
@@ -56,12 +56,13 @@ def query(text):
 
 
 def script(name):
-    run(*sql, '-v', 'token=' + v['token'], '-f', '-', input=(DEPLOY / 'tests/load' / name).read_text())
+    run(*sql, '-f', '-', input=(DEPLOY / 'tests/load' / name).read_text())
 
 
 def scenario(stage, **more):
     subprocess.run(['node', 'tests/load/load.mjs'], env=env, check=True, text=True, input=json.dumps(dict(
-        stage=stage, admin=v['admin'], seed=v['seed'], origin=origin, feeds=str(folders['feeds']), inbox=str(folders['inbox']), sql=[*sql, '-c'], token=v['token'], **more)))
+        stage=stage, admin=v['admin'], seed=v['seed'], origin=origin, feeds=str(folders['feeds']), inbox=str(folders['inbox']), sql=[*sql, '-c'],
+        ca=(folders['tls'] / 'site.crt').read_text(), **more)))
 
 
 def up():
@@ -123,7 +124,7 @@ SELECT json_build_object('at',clock_timestamp(),'activity',(
         print(time.time(), file=host, flush=True)
         machine = subprocess.Popen(['iostat', '-w', '1'], stdout=host)
         try:
-            scenario('run', minutes=float(os.environ.get('MINUTES', '30')), users=int(os.environ.get('USERS', '50')), report=str(evidence / 'load.json'))
+            scenario('run', remote=os.environ.get('LOAD_SSH'), minutes=float(os.environ.get('MINUTES', '30')), users=int(os.environ.get('USERS', '50')), report=str(evidence / 'load.json'))
             assert all(p.poll() is None for p in (watch, containers, machine)), 'load monitor stopped'
         finally:
             for proc in (watch, containers, machine):

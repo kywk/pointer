@@ -11,13 +11,12 @@ CREATE TEMP TABLE t AS SELECT id,row_number() OVER (ORDER BY id) AS n FROM team;
 INSERT INTO project(name,team_id) SELECT '專案 '||n,id FROM t;
 INSERT INTO service(name,project_id,owner_id) SELECT 'service-'||lpad((t.n*10+g)::text,4,'0'),p.id,t.id FROM t JOIN project p ON p.team_id=t.id,generate_series(1,10) g ORDER BY t.n,g;
 CREATE TEMP TABLE s AS SELECT id,row_number() OVER (ORDER BY id) AS n FROM service;
--- Accounts sign in with a session that the load script knows. 10 see everything,
+-- The runner issues temporary sessions. 10 see everything,
 -- 60 work in five teams and the others in one.
 INSERT INTO account(name,roles,email) SELECT 'load-'||lpad(g::text,3,'0'),CASE WHEN g<=10 THEN '{security_admin}'::text[] ELSE '{}' END,'load-'||g||'@company.example' FROM generate_series(1,500) g;
 CREATE TEMP TABLE a AS SELECT id,row_number() OVER (ORDER BY id) AS n FROM account WHERE name LIKE 'load-%';
 INSERT INTO membership(account_id,team_id,role) SELECT a.id,t.id,CASE WHEN g=0 AND a.n%5=0 THEN 'team_owner' WHEN a.n%7=0 THEN 'viewer' ELSE 'developer' END
  FROM a CROSS JOIN LATERAL generate_series(0,CASE WHEN a.n<=70 THEN 4 ELSE 0 END) g JOIN t ON t.n=1+(a.n+g*17)%100 WHERE a.n>10;
-INSERT INTO web_session(digest,account_id,mfa,expires_at) SELECT sha256(convert_to(:'token'||'-'||n,'UTF8')),id,true,now()+interval '2 days' FROM a;
 
 -- 500,000 vulnerabilities from two sources. 1,800 of them name shared software.
 UPDATE source SET enabled=false;

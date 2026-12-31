@@ -14,7 +14,15 @@ export function checks(result) {
       a.reach === [1, 100, 1000][i] && a.services === a.reach && a.expected === a.reach &&
       a.missing === 0 && a.wrong === 0),
     'compared within 5 minutes': arrived.every(a => within(a.matching_seconds, 300)),
-    'first delivery within 1 minute': arrived.every(a => a.deliveries > 0 && a.unsent === 0 &&
+    'first delivery within 1 minute': arrived.every(a => Number.isFinite(Date.parse(a.first_hit)) && Number.isFinite(Date.parse(a.first_attempt)) &&
+      a.deliveries > 0 && a.unsent === 0 &&
       within(a.first_delivery_seconds, 60) && a.undelivered === 0),
   }
+}
+
+// SSH can also point back to the station. Independent hardware still needs review.
+export function referenceCandidate(r) {
+  return r.mode === 'ssh' && r.injectionsInWindow === true && !!r.clientHost && !!r.stationHost && r.clientHost !== r.stationHost &&
+    r.users === 50 && r.minutes === 30 && Number.isFinite(r.elapsedMs) && r.elapsedMs >= 1800000 &&
+    Object.values(checks(r)).every(Boolean)
 }
