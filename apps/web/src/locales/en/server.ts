@@ -5,7 +5,7 @@ export const errors: Record<string, string> = {
   active_services: 'Some services are still enabled. Transfer or disable them first.',
   agent_off: 'Set up and enable the managed analysis agent first.',
   ai_off: 'Save and enable AI first.',
-  build_mismatch: 'This build ID is already registered with a different version, image digest or source coordinates.',
+  build_mismatch: 'This build ID is already registered with a different version, artifact, or source coordinates.',
   challenge_expired: 'The verification timed out. Enter your username and password again.',
   channel_off: 'Save and enable this channel first.',
   conflict: 'The data already exists or has changed. Reload the page.',

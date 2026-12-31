@@ -1,15 +1,15 @@
 # Pointer 開發交接
 
-## Husky 整合｜M13
+## Husky 整合｜M14
 
-M13 已合流。缺摘要時仍能要求結案的反例交由 T29 修正。M14 合流後須以 V31 重驗缺摘要、回滾與人工結案，並處理閱讀頁的瀏覽器驗收。
+M14 已合流。M15 待核對四棧實際容器、CLI 與完整部署回歸。自動回填預設關閉，啟用前須先核對既有告警與人工處理結果。
 
-詳見[實作計畫](../devlog/husky-implementation-plan.md)、[HP01～12](../../requirements/husky-spec.md)、[任務紀錄](../devlog/tasks.md#husky-m13)。Husky 僅供唯讀核對。Pointer 本機驗收不代表 Husky 實機或正式發布通過。
+詳見[實作計畫](../devlog/husky-implementation-plan.md)、[HP01～12](../../requirements/husky-spec.md)、[任務紀錄](../devlog/tasks.md#husky-m14)。Husky 僅供唯讀核對。Pointer 本機驗收不代表 Husky 實機或正式發布通過。
 
 ## 目前狀態
 
 - **第二版（M7～M11｜`T16`～`T24`）已完成**：DogStack 左側欄、統一 CVSS 四級嚴重度、服務層級 CI/CD SBOM 推送、受影響功能面萃取、受控程式碼使用分析、三層聚焦總覽、兩段式 Markdown／PDF 影響報告與 OpenVEX／CycloneDX VEX 匯出均已合併至 `main`，並完成 `V2-01`～`V2-10` 端到端驗收（詳見[第二版實作計畫](../devlog/v2-implementation-plan.md)）。
-- **資料庫遷移**：目前最新為 `V30`（保留 `V19` 空號）。`V28` 加速團隊元件清單。
+- **資料庫遷移**：目前最新為 `V31`（保留 `V19` 空號）。`V28` 加速團隊元件清單。
 - **2026-12-30 全面調校**：相依套件升級、前端載入與清單行為、總覽與搜尋查詢。測量見[任務紀錄](../devlog/tasks.md#polish-20261230)。四種部署的端到端驗收通過，未跑參考負載。
 - **M6 實機發布驗證仍進行中，尚不可正式部署。** 下方為唯一尚未結案的發布續辦事項。
 
