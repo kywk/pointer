@@ -132,7 +132,7 @@ func (f *facts) remediationBlockers(a *alert) []Blocker {
 	if r == nil || len(r.before) == 0 {
 		return []Blocker{{"no_exclusion", []string{}}}
 	}
-	var out []Blocker
+	out := []Blocker{}
 	var report int64
 	var effective time.Time
 	for _, d := range p.Versions {

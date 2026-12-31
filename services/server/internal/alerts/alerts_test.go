@@ -145,8 +145,12 @@ func (c *company) act(who *testapi.Client, id, status int, action string) map[st
 func (c *company) blockers(id int, want string) {
 	c.Helper()
 	view := c.viewer.Do("GET", fmt.Sprintf("alerts/%d", id), nil, 200)
+	blockers, ok := view["blockers"].([]any)
+	if !ok {
+		c.Fatalf("alert %d: expected blockers array, got %v", id, view["blockers"])
+	}
 	words := []string{}
-	for _, b := range view["blockers"].([]any) {
+	for _, b := range blockers {
 		item := b.(map[string]any)
 		words = append(words, item["code"].(string)+fmt.Sprint(item["builds"]))
 	}
@@ -618,6 +622,7 @@ func TestRemediation(t *testing.T) {
 	state("open affected")
 	snapshot(2, 0, 10, "b15")
 	state("open cleared") // Upgrade default.
+	c.blockers(2, "")
 	t.Setenv("AUTO_REMEDIATION", "true")
 	// HP07. Change one fact at a time in a rollback-only transaction.
 	for _, tc := range []struct{ code, change string }{
@@ -680,6 +685,7 @@ func TestRemediation(t *testing.T) {
 		}
 	}
 	state("fixed cleared")
+	c.blockers(2, "")
 	snapshot(3, 0, 10, "b15")
 	snapshot(0, 10, 0, "b15")
 	state("fixed cleared")
