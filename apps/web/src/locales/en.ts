@@ -1,100 +1,13 @@
 import type { LocaleKey } from './zh-TW'
+import { administration } from './en/administration'
+import { alerts } from './en/alerts'
+import { assets } from './en/assets'
+import { common } from './en/common'
+import { intelligence } from './en/intelligence'
+import { notifications } from './en/notifications'
+import { overview } from './en/overview'
+import { shell } from './en/shell'
 
-export const en: Record<LocaleKey, string> = {
-  'app.name': 'Pointer',
-  'app.tagline': 'Threat Intelligence & Software Assets',
-  'app.loading': 'Loading…',
-  'app.pageMissing': 'This page could not be loaded. Check your connection and reload.',
-  'app.skipToContent': 'Skip to main content',
-  'app.noAdminPermission': 'Administrator permission required.',
-  'app.backToOverview': 'Back to Overview',
-
-  'locale.label': 'Language',
-  'locale.zhTW': '繁體中文',
-  'locale.en': 'English',
-  'theme.label': 'Theme',
-  'theme.system': 'System',
-  'theme.light': 'Light',
-  'theme.dark': 'Dark',
-  'theme.open': 'Display settings',
-
-  'nav.primary': 'Primary navigation',
-  'nav.currentPage': 'Current page',
-  'nav.expandSidebar': 'Expand sidebar',
-  'nav.collapseSidebar': 'Collapse sidebar',
-  'nav.closeNav': 'Close navigation',
-  'nav.moreTools': 'More actions',
-  'nav.personal': 'Personal',
-  'nav.security': 'Sign-in Security',
-  'nav.notifications': 'Notifications',
-  'nav.signOut': 'Sign out',
-  'nav.backToSection': 'Back to {name}',
-
-  'section.overview': 'Overview',
-  'section.intelligence': 'Threat Intel',
-  'section.inventory': 'Software Assets',
-  'section.alerts': 'Alerts & Triage',
-  'section.notifications': 'Notifications',
-  'section.administration': 'Administration',
-
-  'page./': 'Overview',
-  'page./news': 'Security News',
-  'page./daily': 'Daily Brief',
-  'page./vulnerabilities': 'Vulnerabilities',
-  'page./kev': 'Known Exploited',
-  'page./watchlists': 'Watchlists',
-  'page./intelligence': 'Raw Documents',
-  'page./sources': 'Intel Sources',
-  'page./imports': 'Offline Imports',
-  'page./services': 'Projects & Services',
-  'page./components': 'Components',
-  'page./alerts': 'Alerts',
-  'page./assessments': 'Assessments',
-  'page./notifications': 'Inbox',
-  'page./notification-policies': 'Notification Policies',
-  'page./accounts': 'Teams & Accounts',
-  'page./integrations': 'Credentials',
-  'page./notification-settings': 'Notification Settings',
-  'page./ai': 'AI Assistant',
-  'page./code-analysis': 'Code Analysis Agent',
-  'page./deliveries': 'Delivery Logs',
-  'page./recovery': 'Backup & Recovery',
-  'page./retention': 'Data Retention',
-  'page./audit': 'Audit Log',
-
-  'login.title': 'Sign in to Pointer',
-  'login.mfaTitle': 'Two-step Verification',
-  'login.username': 'Username',
-  'login.password': 'Password',
-  'login.totpCode': '6-digit authenticator code',
-  'login.submit': 'Sign in',
-  'login.verify': 'Verify',
-  'login.backToLogin': 'Back to sign in',
-  'login.oidc': 'Sign in with Enterprise SSO',
-  'login.reconnect': 'Reconnect',
-
-  'status.checking': 'Checking connection…',
-  'status.ready': 'API Ready',
-  'status.unavailable': 'Temporarily unavailable',
-  'status.retryHint': '. Please retry or verify frontend/backend version parity.',
-  'status.recheck': 'Recheck',
-
-  'confirm.defaultTitle': 'Confirm Action',
-  'confirm.cancel': 'Cancel',
-  'confirm.proceed': 'Confirm',
-
-  'severity.critical': 'Critical',
-  'severity.high': 'High',
-  'severity.medium': 'Medium',
-  'severity.low': 'Low',
-  'severity.unscored': 'Unscored',
-  'severity.cvssUnscored': 'CVSS Unscored',
-  'severity.immediate': 'Immediate',
-  'severity.kev': 'KEV',
-
-  'common.loading': 'Loading',
-  'common.noRecord': 'None',
-  'common.unspecified': 'Unspecified',
-  'common.copy': 'Copy',
-  'common.copied': 'Copied',
-}
+// Loaded on demand as one file, with the English of the server messages.
+export { errors, issues } from './en/server'
+export const en: Record<LocaleKey, string> = { ...administration, ...alerts, ...assets, ...common, ...intelligence, ...notifications, ...overview, ...shell }

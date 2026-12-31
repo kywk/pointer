@@ -4,6 +4,7 @@ import { useSession } from './session'
 import { useTask } from './useTask'
 import { time } from './labels'
 import type { AlertDetail } from './alert'
+import { labelMap, t } from './i18n'
 
 const { alert } = defineProps<{ alert: AlertDetail }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -15,7 +16,7 @@ const until = shallowRef('')
 const reason = shallowRef('')
 const affected = computed(() => alert.versions.filter(v => v.state === 'affected'))
 const pending = computed(() => alert.requests.find(r => !r.decision))
-const decisions: Record<string, string> = { approved: '已核准', rejected: '已拒絕', withdrawn: '已失效' }
+const decisions: Record<string, string> = labelMap({ approved: 'alerts.approved', rejected: 'alerts.rejected', withdrawn: 'alerts.noLongerValid' })
 const day = (offset: number) => {
   const date = new Date()
   date.setDate(date.getDate() + offset)
@@ -43,29 +44,29 @@ function decide(approve: boolean) {
 
 <template>
   <section v-if="alert.requests.length || alert.actions.includes('request')" class="ds-panel">
-    <h2 id="risk">接受風險</h2>
+    <h2 id="risk">{{ t('alerts.riskAcceptance') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="r in alert.requests" :key="r.id" class="record">
-      <strong>{{ r.decision ? decisions[r.decision] : '等待核准' }}</strong> · 至 {{ time(r.expiresAt) }}
+      <strong>{{ r.decision ? decisions[r.decision] : t('alerts.waitingForApproval') }}</strong> {{ t('alerts.until', { expiresAt: time(r.expiresAt) }) }}
       <p class="text">{{ r.rationale }}</p>
-      <small>範圍 {{ r.builds.join('、') }} · {{ r.requestedBy.name }} 於 {{ time(r.requestedAt) }} 申請</small>
-      <template v-if="r.decidedBy"><p class="text">{{ r.reason }}</p><small>{{ r.decidedBy.name }} 於 {{ time(r.decidedAt) }} 決定</small></template>
+      <small>{{ t('alerts.scopeRequestedByOn', { list: r.builds.join(t('common.separator')), requestedByName: r.requestedBy.name, requestedAt: time(r.requestedAt) }) }}</small>
+      <template v-if="r.decidedBy"><p class="text">{{ r.reason }}</p><small>{{ t('alerts.decidedByOn', { decidedByName: r.decidedBy.name, decidedAt: time(r.decidedAt) }) }}</small></template>
     </article>
-    <form v-if="pending && alert.actions.includes('decide')" aria-label="核准接受風險" @submit.prevent="decide(true)">
-      <label>核准或拒絕的依據<textarea v-model.trim="reason" rows="2" maxlength="2000" required></textarea></label>
-      <div class="row"><button :disabled="busy">核准</button>
-        <button type="button" class="quiet" :disabled="busy || !reason" @click="decide(false)">拒絕</button></div>
+    <form v-if="pending && alert.actions.includes('decide')" :aria-label="t('alerts.approveRiskAcceptance')" @submit.prevent="decide(true)">
+      <label>{{ t('alerts.rationaleForApprovingOrRejecting') }}<textarea v-model.trim="reason" rows="2" maxlength="2000" required></textarea></label>
+      <div class="row"><button :disabled="busy">{{ t('alerts.approve') }}</button>
+        <button type="button" class="quiet" :disabled="busy || !reason" @click="decide(false)">{{ t('alerts.reject') }}</button></div>
     </form>
-    <p v-else-if="pending" class="muted">由申請人以外的資安管理者核准。</p>
+    <p v-else-if="pending" class="muted">{{ t('alerts.aSecurityAdministratorOtherThan') }}</p>
     <form v-if="alert.actions.includes('request')" aria-labelledby="risk" @submit.prevent="request">
-      <p class="muted">漏洞仍然存在。期限內若新列入已知遭利用漏洞或升為嚴重，會立即要求重新審查。</p>
+      <p class="muted">{{ t('alerts.theVulnerabilityIsStillPresent') }}</p>
       <fieldset>
-        <legend>適用範圍（需涵蓋所有受影響版本）</legend>
-        <label v-for="v in affected" :key="v.id"><input v-model="scope" type="checkbox" :value="v.id" /> 版本 {{ v.version }} · 建置 {{ v.name }}</label>
+        <legend>{{ t('alerts.scopeMustCoverAllAffected') }}</legend>
+        <label v-for="v in affected" :key="v.id"><input v-model="scope" type="checkbox" :value="v.id" /> {{ t('alerts.versionBuild2', { version: v.version, build: v.name }) }}</label>
       </fieldset>
-      <label>到期日（最長一年）<input v-model="until" type="date" :min="day(0)" :max="day(364)" required /></label>
-      <label>理由<textarea v-model.trim="rationale" rows="2" maxlength="2000" required></textarea></label>
-      <div><button :disabled="busy || !scope.length">申請接受風險</button></div>
+      <label>{{ t('alerts.expiresOnOneYearAt') }}<input v-model="until" type="date" :min="day(0)" :max="day(364)" required /></label>
+      <label>{{ t('alerts.rationale2') }}<textarea v-model.trim="rationale" rows="2" maxlength="2000" required></textarea></label>
+      <div><button :disabled="busy || !scope.length">{{ t('alerts.requestRiskAcceptance') }}</button></div>
     </form>
   </section>
 </template>

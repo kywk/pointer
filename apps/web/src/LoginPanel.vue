@@ -8,11 +8,11 @@ import { useTask } from './useTask'
 
 const demoMode = import.meta.env.VITE_DEMO_MODE === '1'
 const demoIdentities = [
-  { id: 'system_admin', label: 'System Admin (系統管理者)', name: 'alex.admin', password: 'demo-password' },
-  { id: 'security_admin', label: 'Security Admin (資安管理者)', name: 'claire.sec', password: 'demo-password' },
-  { id: 'team_owner', label: 'Team Owner (團隊負責人)', name: 'mei.owner', password: 'demo-password' },
-  { id: 'developer', label: 'Developer (開發人員)', name: 'ken.dev', password: 'demo-password' },
-  { id: 'viewer', label: 'Viewer (檢視者)', name: 'pat.viewer', password: 'demo-password' },
+  { id: 'system_admin', get label() { return t('ui.systemAdministrator') }, name: 'alex.admin', password: 'demo-password' },
+  { id: 'security_admin', get label() { return t('ui.securityAdministrator') }, name: 'claire.sec', password: 'demo-password' },
+  { id: 'team_owner', get label() { return t('ui.teamLead') }, name: 'mei.owner', password: 'demo-password' },
+  { id: 'developer', get label() { return t('ui.developer') }, name: 'ken.dev', password: 'demo-password' },
+  { id: 'viewer', get label() { return t('ui.viewer') }, name: 'pat.viewer', password: 'demo-password' },
 ] as const
 
 const session = useSession()
@@ -51,7 +51,7 @@ async function prepare() {
 function expire() {
   run(async () => {
     await prepare()
-    throw Error('驗證已逾時，請重新輸入帳號與密碼。')
+    throw Error(t('ui.theVerificationTimedOutEnter'))
   })
 }
 onMounted(() => run(prepare))
@@ -100,7 +100,7 @@ function login() {
         </template>
         <template v-else>
           <label v-if="demoMode" class="demo-picker">
-            {{ locale === 'en' ? 'Demo Role / Identity' : '示範角色 / 身分' }}
+            {{ t('ui.demoRoleIdentity') }}
             <select id="demo-identity" v-model="selectedDemoIdentity">
               <option v-for="item in demoIdentities" :key="item.id" :value="item.id">{{ item.label }}</option>
             </select>

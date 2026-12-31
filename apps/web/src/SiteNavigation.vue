@@ -13,9 +13,10 @@ import { useSession } from './session'
 import UiIcon from './UiIcon.vue'
 import DisplayPrefs from './DisplayPrefs.vue'
 import { t, type LocaleKey } from './i18n'
+import { useTabInView } from './useTabInView'
 
-const sectionLabel = (id: string, fallback: string) => t(('section.' + id) as LocaleKey) || fallback
-const pageLabel = (to: string, fallback: string) => t(('page.' + to) as LocaleKey) || fallback
+const sectionLabel = (id: string) => t(('section.' + id) as LocaleKey)
+const pageLabel = (to: string) => t(('page.' + to) as LocaleKey)
 
 const { heading = '' } = defineProps<{ heading?: string }>()
 const emit = defineEmits<{ signOut: [] }>()
@@ -32,11 +33,12 @@ const subpage = computed(() => {
   if (!current.value || current.value.pages.length <= 1) return undefined
   return current.value.pages.find(p => mark(p.to))
 })
-const subpageName = computed(() => subpage.value && pageLabel(subpage.value.to, subpage.value.name))
+const subpageName = computed(() => subpage.value && pageLabel(subpage.value.to))
 // One row of tabs per screen: a record shows its own, and the path in the bar leads back.
 const onRecord = computed(() => !route.meta.keepPages && subpage.value && mark(subpage.value.to) === 'true')
+useTabInView(useTemplateRef<HTMLElement>('pages'), () => route.path)
 const inboxLabel = computed(() =>
-  inbox.unread ? `未讀通知 ${inbox.unread > 99 ? '99+' : inbox.unread} 則` : '未讀通知',
+  inbox.unread ? t('ui.unreadNotification', { unread: inbox.unread > 99 ? '99+' : inbox.unread }) : t('ui.unreadNotifications'),
 )
 
 const mobileRail = matchMedia('(max-width: 960px)')
@@ -214,7 +216,7 @@ onUnmounted(() => {
       :is="mobile ? 'dialog' : 'div'"
       ref="railHost"
       :class="mobile ? 'rail-drawer' : 'rail-host'"
-      :aria-label="mobile ? '主要導覽' : undefined"
+      :aria-label="mobile ? t('ui.primaryNavigation') : undefined"
       @cancel="onDrawerCancel"
       @close="onDrawerClose"
       @click="onBackdropClick"
@@ -237,13 +239,13 @@ onUnmounted(() => {
               class="side-link"
               :class="{ current: s === current }"
               :href="href"
-              :aria-label="sectionLabel(s.id, s.name)"
-              :title="compact ? sectionLabel(s.id, s.name) : undefined"
+              :aria-label="sectionLabel(s.id)"
+              :title="compact ? sectionLabel(s.id) : undefined"
               :aria-current="s !== current ? undefined : s.pages.length > 1 ? 'true' : mark(s.pages[0]!.to) ?? 'true'"
               @click="onNavClick($event, navigate)"
             >
               <UiIcon :name="s.id" :size="compact ? 22 : 20" />
-              <span v-if="!compact" class="side-label">{{ sectionLabel(s.id, s.name) }}</span>
+              <span v-if="!compact" class="side-label">{{ sectionLabel(s.id) }}</span>
             </a>
           </RouterLink>
         </nav>
@@ -308,17 +310,17 @@ onUnmounted(() => {
         <nav class="topbar-title" :aria-label="t('nav.currentPage')">
           <template v-if="current">
             <RouterLink
-              v-if="current.pages[0] && route.path !== current.pages[0].to && (subpageName || (heading && heading !== sectionLabel(current.id, current.name)))"
+              v-if="current.pages[0] && route.path !== current.pages[0].to && (subpageName || (heading && heading !== sectionLabel(current.id)))"
               :to="current.pages[0].to"
-              :aria-label="t('nav.backToSection', { name: sectionLabel(current.id, current.name) })"
+              :aria-label="t('nav.backToSection', { name: sectionLabel(current.id) })"
               class="topbar-crumb"
-            >{{ sectionLabel(current.id, current.name) }}</RouterLink>
-            <template v-else>{{ sectionLabel(current.id, current.name) }}</template>
+            >{{ sectionLabel(current.id) }}</RouterLink>
+            <template v-else>{{ sectionLabel(current.id) }}</template>
           </template>
           <template v-if="subpageName">
             <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span><RouterLink v-if="onRecord && subpage" :to="subpage.to" class="topbar-crumb" :aria-label="t('nav.backToSection', { name: subpageName })">{{ subpageName }}</RouterLink><template v-else>{{ subpageName }}</template>
           </template>
-          <template v-else-if="heading && heading !== (current ? sectionLabel(current.id, current.name) : '')">
+          <template v-else-if="heading && heading !== (current ? sectionLabel(current.id) : '')">
             <span v-if="current" class="topbar-sep" aria-hidden="true"> / </span>{{ heading }}
           </template>
         </nav>
@@ -330,9 +332,9 @@ onUnmounted(() => {
       </header>
 
       <div v-if="current && current.pages.length > 1 && !onRecord" class="pages">
-        <nav class="ds-tabs" :aria-label="sectionLabel(current.id, current.name)">
+        <nav ref="pages" class="ds-tabs" :aria-label="sectionLabel(current.id)">
           <RouterLink v-for="p in current.pages" :key="p.to" :to="p.to" custom v-slot="{ href, navigate }">
-            <a class="ds-tab" :href="href" :aria-current="mark(p.to)" @click="navigate"><UiIcon :name="p.icon" :size="16" />{{ pageLabel(p.to, p.name) }}</a>
+            <a class="ds-tab" :href="href" :aria-current="mark(p.to)" @click="navigate"><UiIcon :name="p.icon" :size="16" />{{ pageLabel(p.to) }}</a>
           </RouterLink>
         </nav>
       </div>

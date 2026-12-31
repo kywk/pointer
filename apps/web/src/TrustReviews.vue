@@ -3,6 +3,7 @@ import { onMounted, shallowRef } from 'vue'
 import { useSession, type Page } from './session'
 import { useTask } from './useTask'
 import { time } from './labels'
+import { t } from './i18n'
 
 type Review = { id: number; sourceName: string; url: string; currentLevel: string; level: string; reason: string; requestedBy: number; requestedAt: string }
 const emit = defineEmits<{ decided: [] }>()
@@ -24,17 +25,17 @@ function decide(review: Review, approve: boolean) {
 
 <template>
   <section v-if="pending.length || error" class="ds-panel">
-    <h2>待審的信任等級</h2>
+    <h2>{{ t('intelligence.trustLevelsUnderReview') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-for="r in pending" :key="r.id" class="record row spread">
-      <div><strong>{{ r.sourceName }}</strong> {{ r.currentLevel }} 級 → {{ r.level }} 級
+      <div><strong>{{ r.sourceName }}</strong> {{ t('intelligence.levelLevel', { currentLevel: r.currentLevel, level: r.level }) }}
         <div>{{ r.reason }}</div>
-        <small>{{ r.url }} · 帳號 #{{ r.requestedBy }} 於 {{ time(r.requestedAt) }} 提出</small></div>
+        <small>{{ t('intelligence.requestedByAccountOn', { url: r.url, requestedBy: r.requestedBy, requestedAt: time(r.requestedAt) }) }}</small></div>
       <div v-if="session.security" class="row">
-        <button type="button" :disabled="busy" @click="decide(r, true)">核准</button>
-        <button type="button" class="quiet" :disabled="busy" @click="decide(r, false)">駁回</button>
+        <button type="button" :disabled="busy" @click="decide(r, true)">{{ t('intelligence.approve') }}</button>
+        <button type="button" class="quiet" :disabled="busy" @click="decide(r, false)">{{ t('intelligence.reject') }}</button>
       </div>
-      <span v-else class="muted">等待資安管理者審核</span>
+      <span v-else class="muted">{{ t('intelligence.waitingForASecurityAdministrator') }}</span>
     </div>
   </section>
 </template>

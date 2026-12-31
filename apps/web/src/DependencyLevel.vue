@@ -4,6 +4,7 @@ import { usePaged } from './usePaged'
 import type { Dependency } from './exposure'
 import SeverityBadge from './SeverityBadge.vue'
 import UiIcon from './UiIcon.vue'
+import { t } from './i18n'
 
 // One level of the tree. Lower levels load when somebody opens them. The same
 // package may appear in several places, and a circle never opens by itself.
@@ -16,18 +17,18 @@ onMounted(() => load({ parent: parent?.id, risk: risk ? '1' : undefined }))
 
 <template>
   <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="page && !page.total" class="muted">{{ risk ? '沒有通往漏洞的分支。' : '沒有下層套件。' }}</p>
-  <ul :aria-label="parent ? parent.name + ' 的相依套件' : '應用程式的直接相依'">
+  <p v-if="page && !page.total" class="muted">{{ risk ? t('assets.noBranchesLeadToVulnerabilities') : t('assets.noChildPackages') }}</p>
+  <ul :aria-label="parent ? t('assets.dependenciesOf', { parentName: parent.name }) : t('assets.directDependenciesOfTheApplication')">
     <li v-for="d in items" :key="d.id">
-      <button v-if="d.children" type="button" class="quiet" :aria-expanded="open.has(d.id)" :aria-label="d.name + ' 的相依套件'" @click="toggle(d.id)"><UiIcon :name="open.has(d.id) ? 'down' : 'right'" :size="16" /></button><span v-else class="leaf" />
-      <span class="name"><strong>{{ d.name }}</strong> {{ d.version || '缺少版本' }}</span>
-      <SeverityBadge v-if="d.risk.confirmed" :score="d.risk.score" :kev="d.risk.kev" :prefix="d.risk.confirmed + ' 個漏洞，' + (d.risk.score === null ? '' : '最高 ')" />
-      <span v-if="d.risk.suspected" class="ds-status">{{ d.risk.suspected }} 個疑似</span>
-      <small v-if="d.leads && !d.risk.confirmed && !d.risk.suspected">下層有漏洞</small>
+      <button v-if="d.children" type="button" class="quiet" :aria-expanded="open.has(d.id)" :aria-label="t('assets.dependenciesOf2', { name: d.name })" @click="toggle(d.id)"><UiIcon :name="open.has(d.id) ? 'down' : 'right'" :size="16" /></button><span v-else class="leaf" />
+      <span class="name"><strong>{{ d.name }}</strong> {{ d.version || t('common.noVersion') }}</span>
+      <SeverityBadge v-if="d.risk.confirmed" :score="d.risk.score" :kev="d.risk.kev" :prefix="t('assets.vulnerability2', { confirmed: d.risk.confirmed, detail: d.risk.score === null ? '' : t('assets.highest') })" />
+      <span v-if="d.risk.suspected" class="ds-status">{{ t('assets.suspected3', { suspected: d.risk.suspected }) }}</span>
+      <small v-if="d.leads && !d.risk.confirmed && !d.risk.suspected">{{ t('assets.vulnerableBelow') }}</small>
       <DependencyLevel v-if="open.has(d.id)" :sbom-id="sbomId" :risk="risk" :parent="d" />
     </li>
   </ul>
-  <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+  <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
 </template>
 
 <style scoped>

@@ -6,6 +6,7 @@ import { useFilters } from './useFilters'
 import { usePaged } from './usePaged'
 import { day, documentKinds } from './labels'
 import SeverityBadge from './SeverityBadge.vue'
+import { t } from './i18n'
 
 type Document = {
   id: number; kind: string; externalId: string; title: string; excerpt: string; publishedAt: string | null
@@ -18,35 +19,35 @@ watch(() => route.query, () => load({ ...form, vulnerability: read('vulnerabilit
 </script>
 
 <template>
-  <header class="ds-head"><h1 class="ds-title">原始文件</h1></header>
+  <header class="ds-head"><h1 class="ds-title">{{ t('intelligence.sourceDocuments') }}</h1></header>
   <search>
     <form class="ds-toolbar filters" @submit.prevent="search">
-      <label>關鍵字或 CVE<input v-model.trim="form.q" type="search" name="q" maxlength="200" autocorrect="off" spellcheck="false" /></label>
-      <label>類型<select v-model="form.kind" name="kind">
-        <option value="">全部</option>
+      <label>{{ t('intelligence.keywordOrCve') }}<input v-model.trim="form.q" type="search" name="q" maxlength="200" autocorrect="off" spellcheck="false" /></label>
+      <label>{{ t('common.type') }}<select v-model="form.kind" name="kind">
+        <option value="">{{ t('common.all') }}</option>
         <option v-for="(name, value) in documentKinds" :key="value" :value="value">{{ name }}</option>
       </select></label>
-      <button :disabled="busy">搜尋</button>
+      <button :disabled="busy">{{ t('intelligence.search') }}</button>
     </form>
   </search>
   <section class="ds-panel">
-    <p class="muted">各來源的公告、已遭利用紀錄與報導原文，由新到舊。</p>
-    <p v-if="route.query.vulnerability">僅列出 {{ route.query.vulnerability }} 的情資。<RouterLink to="/intelligence">顯示全部</RouterLink></p>
-    <ListStatus v-bind="status" unit="筆情資" />
-    <p v-if="page && !page.total" class="ds-empty">{{ filtered ? '找不到符合的情資。' : '尚未取得情資，請系統管理者啟用來源。' }}</p>
+    <p class="muted">{{ t('intelligence.advisoriesExploitationRecordsAndArticles') }}</p>
+    <p v-if="route.query.vulnerability">{{ t('intelligence.showingOnlyIntelOn', { vulnerability: String(route.query.vulnerability) }) }}<RouterLink to="/intelligence">{{ t('intelligence.showAll') }}</RouterLink></p>
+    <ListStatus v-bind="status" unit="documents" />
+    <p v-if="page && !page.total" class="ds-empty">{{ filtered ? t('intelligence.noMatchingIntel') : t('intelligence.noIntelYetAskA') }}</p>
     <article v-for="item in items" :key="item.id" class="record">
       <RouterLink :to="'/intelligence/' + item.id"><strong>{{ item.title }}</strong></RouterLink>
       <p class="excerpt">{{ item.excerpt }}</p>
       <div class="row tags">
         <span class="ds-status">{{ documentKinds[item.kind] }}</span>
-        <span v-if="item.withdrawn" class="ds-status">已撤回</span>
+        <span v-if="item.withdrawn" class="ds-status">{{ t('intelligence.withdrawn') }}</span>
         <SeverityBadge v-if="item.kind !== 'article' || item.score !== null" :score="item.score" :kev="item.kind === 'kev'" :show-unscored="item.kind !== 'article'" />
-        <span>{{ item.vulnerabilities.slice(0, 3).join('、') }}</span>
-        <span>{{ item.source.name }} · {{ item.source.trust }} 級</span>
+        <span>{{ item.vulnerabilities.slice(0, 3).join(t('common.separator')) }}</span>
+        <span>{{ t('intelligence.level', { sourceName: item.source.name, trust: item.source.trust }) }}</span>
         <span>{{ day(item.publishedAt) }}</span>
       </div>
     </article>
-    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
   </section>
 </template>
 

@@ -1,0 +1,27 @@
+import type { common as source } from '../zh-TW/common'
+
+export const common: Record<keyof typeof source, string> = {
+  'common.cancel': 'Cancel',
+  'common.separator': ', ',
+  'common.select': 'Select',
+  'common.owner': 'Owner: {assigneeName}',
+  'common.noOwner': 'No owner',
+  'common.loadMore': 'Load more',
+  'common.buildWarning': 'Build warning',
+  'common.all': 'All',
+  'common.type': 'Type',
+  'common.filter': 'Filter',
+  'common.cvssUnscored': 'CVSS unscored',
+  'common.new': 'New',
+  'common.versionRangeUnclearUnknown': 'Version range unclear (unknown)',
+  'common.service': 'Service',
+  'common.noVersion': 'No version',
+  'common.exploited': 'Exploited',
+  'common.updated': 'Updated {updatedAt}',
+  'common.other': 'Other',
+  'common.remove': 'Remove',
+  'common.affected': 'Affected',
+  'common.name': 'Name',
+  'common.revoked': 'Revoked',
+  'common.revoke': 'Revoke',
+}

@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { actionText, activityFacts, states, type Activity } from './alert'
+import { t } from './i18n'
 
 const { alertId } = defineProps<{ alertId: number }>()
 const { page, items, busy, error, load, more } = usePaged<Activity>('alerts/' + alertId + '/activities')
@@ -12,15 +13,15 @@ defineExpose({ load: () => load() })
 
 <template>
   <section class="ds-panel">
-    <div class="ds-panel-head"><h2>活動歷程</h2><span v-if="page" class="muted">共 {{ page.total }} 筆</span></div>
+    <div class="ds-panel-head"><h2>{{ t('alerts.activityHistory') }}</h2><span v-if="page" class="muted">{{ t('alerts.entry', { total: page.total }) }}</span></div>
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="a in items" :key="a.id" class="record">
       <strong>{{ actionText(a) }}</strong><span v-if="a.from && a.to" class="muted">{{ ' · ' + states[a.from] + ' → ' + states[a.to] }}</span>
       <div v-if="activityFacts(a)">{{ activityFacts(a) }}</div>
       <p v-if="a.note" class="note">{{ a.note }}</p>
-      <small>{{ a.actor?.name ?? '系統' }} · {{ time(a.at) }}</small>
+      <small>{{ a.actor?.name ?? t('alerts.system') }} · {{ time(a.at) }}</small>
     </article>
-    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
   </section>
 </template>
 

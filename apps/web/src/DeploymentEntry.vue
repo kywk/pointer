@@ -4,6 +4,7 @@ import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useSession } from './session'
 import { useTask } from './useTask'
 import type { Sbom } from './inventory'
+import { t } from './i18n'
 
 type Row = { key: number; buildId: string; count: number | '' }
 const { serviceId, environments } = defineProps<{ serviceId: number; environments: string[] }>()
@@ -41,14 +42,14 @@ function changed() {
 function send() {
   run(async () => {
     const members = rows.value.map(r => ({ buildId: r.buildId, count: Number(r.count) }))
-    if (!members.length && !complete.value) throw Error('請至少列出一個版本，或勾選這是全部版本。')
+    if (!members.length && !complete.value) throw Error(t('assets.listAtLeastOneVersion'))
     await session.api('services/' + serviceId + '/deployments/manual', 'POST', {
       environment: environment.value, observedAt: new Date(observed.value).toISOString(), complete: complete.value,
       evidence: evidence.value, members,
     }, undefined, key)
     key = crypto.randomUUID()
     reset()
-    notice.value = '已登錄部署紀錄。'
+    notice.value = t('assets.deploymentRecorded')
     emit('saved')
   })
 }
@@ -61,28 +62,28 @@ onMounted(async () => {
 
 <template>
   <section class="ds-panel">
-    <h2 id="entry">手動登錄部署</h2>
+    <h2 id="entry">{{ t('assets.recordADeployment') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <SuccessNotice v-model="notice" />
     <form aria-labelledby="entry" @submit.prevent="send" @input="changed">
-      <label>環境<input v-model.trim="environment" list="environments" maxlength="160" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required /></label>
+      <label>{{ t('assets.environment') }}<input v-model.trim="environment" list="environments" maxlength="160" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required /></label>
       <datalist id="environments"><option v-for="name in environments" :key="name" :value="name" /></datalist>
-      <label>觀測時間<input v-model="observed" type="datetime-local" :max="latest" required @focus="latest = local(new Date())" /></label>
+      <label>{{ t('assets.observedAt') }}<input v-model="observed" type="datetime-local" :max="latest" required @focus="latest = local(new Date())" /></label>
       <fieldset>
-        <legend>當時運行的版本</legend>
+        <legend>{{ t('assets.versionsRunningAtThatTime') }}</legend>
         <div v-for="(row, index) in rows" :key="row.key" class="row member">
-          <label>建置識別碼<input v-model.trim="row.buildId" list="builds" maxlength="160" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required /></label>
-          <label>執行個體數量<input v-model.number="row.count" type="number" min="0" max="1000000" inputmode="numeric" aria-describedby="count-help" required /></label>
-          <button type="button" class="quiet" :aria-label="'移除第 ' + (index + 1) + ' 列'" @click="rows.splice(index, 1); changed()">移除</button>
+          <label>{{ t('assets.buildId') }}<input v-model.trim="row.buildId" list="builds" maxlength="160" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required /></label>
+          <label>{{ t('assets.instances') }}<input v-model.number="row.count" type="number" min="0" max="1000000" inputmode="numeric" aria-describedby="count-help" required /></label>
+          <button type="button" class="quiet" :aria-label="t('assets.removeRow', { index: index + 1 })" @click="rows.splice(index, 1); changed()">{{ t('common.remove') }}</button>
         </div>
-        <datalist id="builds"><option v-for="b in builds" :key="b.id" :value="b.name">版本 {{ b.version }}</option></datalist>
-        <small id="count-help">數量填 0 表示這個版本已停止運行。</small>
-        <div><button type="button" class="quiet" @click="addRow(); changed()">新增版本</button></div>
+        <datalist id="builds"><option v-for="b in builds" :key="b.id" :value="b.name">{{ t('assets.version5', { version: b.version }) }}</option></datalist>
+        <small id="count-help">{{ t('assets.enter0IfThisVersion') }}</small>
+        <div><button type="button" class="quiet" @click="addRow(); changed()">{{ t('assets.addVersion') }}</button></div>
       </fieldset>
-      <label><input v-model="complete" type="checkbox" aria-describedby="complete-help" /> 以上是此環境當時的全部版本</label>
-      <small id="complete-help">勾選後，未列出的版本會視為已退出。與 CD 回報不一致時，會標為部署待確認。</small>
-      <label>證據與查證方式<textarea v-model.trim="evidence" rows="2" maxlength="1000" required></textarea></label>
-      <div><button class="primary" :disabled="busy">登錄部署紀錄</button></div>
+      <label><input v-model="complete" type="checkbox" aria-describedby="complete-help" /> {{ t('assets.theseAreAllVersionsIn') }}</label>
+      <small id="complete-help">{{ t('assets.whenSelectedVersionsNotListed') }}</small>
+      <label>{{ t('assets.evidenceAndHowItWas') }}<textarea v-model.trim="evidence" rows="2" maxlength="1000" required></textarea></label>
+      <div><button class="primary" :disabled="busy">{{ t('assets.recordDeployment') }}</button></div>
     </form>
   </section>
 </template>

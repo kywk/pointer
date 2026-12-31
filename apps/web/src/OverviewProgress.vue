@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { states } from './alert'
 import type { Overview } from './reading'
+import { t } from './i18n'
 
 const { progress } = defineProps<{ progress: NonNullable<Overview['progress']> }>()
 const colors = [
@@ -24,10 +25,10 @@ const ring = computed(() => {
 
 <template>
   <section class="ds-panel">
-    <h2>修復及部署進度</h2>
+    <h2>{{ t('overview.fixAndDeploymentProgress') }}</h2>
     <div v-if="total" class="summary">
       <div class="ring" :style="{ background: 'conic-gradient(' + ring + ')' }">
-        <div><strong>{{ total }}</strong>未結案</div>
+        <div><strong>{{ total }}</strong>{{ t('overview.open2') }}</div>
       </div>
       <dl>
         <div v-for="item in counts" :key="item.key">
@@ -35,12 +36,12 @@ const ring = computed(() => {
         </div>
       </dl>
     </div>
-    <p v-else>沒有未結案的告警。</p>
+    <p v-else>{{ t('overview.thereAreNoOpenAlerts2') }}</p>
     <article v-for="a in progress.items" :key="a.id" class="record">
       <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }} · {{ a.service.name }}</strong></RouterLink>
-      <div class="row tags"><span class="ds-status">{{ states[a.state] }}</span><span>{{ a.environment ? '正式環境 ' + a.environment : '建置版本預警' }}</span>
-        <span v-if="a.affected.length">仍受影響 {{ a.affected.join('、') }}</span><span v-else>已無受影響版本</span>
-        <span v-if="a.exited.length">已退出 {{ a.exited.join('、') }}</span></div>
+      <div class="row tags"><span class="ds-status">{{ states[a.state] }}</span><span>{{ a.environment ? t('overview.production', { environment: a.environment }) : t('common.buildWarning') }}</span>
+        <span v-if="a.affected.length">{{ t('overview.stillAffected', { list: a.affected.join(t('common.separator')) }) }}</span><span v-else>{{ t('overview.noAffectedVersionsLeft') }}</span>
+        <span v-if="a.exited.length">{{ t('overview.retired', { list: a.exited.join(t('common.separator')) }) }}</span></div>
     </article>
   </section>
 </template>

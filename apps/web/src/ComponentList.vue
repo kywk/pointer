@@ -5,6 +5,7 @@ import { useSession } from './session'
 import { useTask } from './useTask'
 import { categories, type Component, type Step } from './inventory'
 import DependencyPaths from './DependencyPaths.vue'
+import { t } from './i18n'
 
 type Detail = Component & { paths: Step[][]; parents: number }
 const { sbomId } = defineProps<{ sbomId: number }>()
@@ -16,7 +17,7 @@ const category = shallowRef('')
 const open = shallowRef<Detail>()
 onMounted(() => load())
 const coordinate = (item: Component) =>
-  item.purl ?? (item.identity.startsWith('name/') ? '缺少套件座標' : item.identity)
+  item.purl ?? (item.identity.startsWith('name/') ? t('assets.noPackageCoordinates') : item.identity)
 function toggle(item: Component) {
   if (open.value?.id === item.id) open.value = undefined
   else run(async () => { open.value = await session.api('sboms/' + sbomId + '/components/' + item.id) })
@@ -25,26 +26,26 @@ function toggle(item: Component) {
 
 <template>
   <section class="ds-panel">
-    <h2>元件</h2>
+    <h2>{{ t('assets.components') }}</h2>
     <p v-if="error || detailError" role="alert">{{ error || detailError }}</p>
     <search>
       <form class="ds-toolbar filters" @submit.prevent="load({ q: query, category })">
-        <label>名稱或套件座標<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
-        <label>類別<select v-model="category"><option value="">全部</option>
+        <label>{{ t('assets.nameOrPackageCoordinates') }}<input v-model.trim="query" type="search" autocorrect="off" spellcheck="false" /></label>
+        <label>{{ t('assets.category') }}<select v-model="category"><option value="">{{ t('common.all') }}</option>
           <option v-for="(name, value) in categories" :key="value" :value="value">{{ name }}</option></select></label>
-        <button :disabled="busy">篩選</button>
+        <button :disabled="busy">{{ t('common.filter') }}</button>
       </form>
     </search>
-    <p v-if="page" class="muted" role="status">共 {{ page.total }} 個元件</p>
+    <p v-if="page" class="muted" role="status">{{ t('assets.component2', { total: page.total }) }}</p>
     <div v-for="item in items" :key="item.id" class="record">
       <div class="row spread">
-        <div><strong>{{ item.name }}</strong> {{ item.version || '缺少版本' }}
+        <div><strong>{{ item.name }}</strong> {{ item.version || t('common.noVersion') }}
           <div class="row tags"><span class="ds-status">{{ categories[item.category] }}</span>
-            <span v-if="item.release">發行版 {{ item.release }}</span><span>{{ coordinate(item) }}</span><RouterLink v-if="item.category !== 'subject'" :to="'/components/' + item.softwareId">其他使用位置</RouterLink></div></div>
-        <button type="button" class="quiet" :aria-expanded="open?.id === item.id" @click="toggle(item)">相依路徑</button>
+            <span v-if="item.release">{{ t('assets.release', { release: item.release }) }}</span><span>{{ coordinate(item) }}</span><RouterLink v-if="item.category !== 'subject'" :to="'/components/' + item.softwareId">{{ t('assets.otherLocations') }}</RouterLink></div></div>
+        <button type="button" class="quiet" :aria-expanded="open?.id === item.id" @click="toggle(item)">{{ t('assets.dependencyPaths') }}</button>
       </div>
       <DependencyPaths v-if="open?.id === item.id" :paths="open.paths" :parents="open.parents" :component="open" />
     </div>
-    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
   </section>
 </template>

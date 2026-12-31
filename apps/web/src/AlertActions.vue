@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
 import { buttons, type AlertDetail } from './alert'
+import { t } from './i18n'
 
 const { alert } = defineProps<{ alert: AlertDetail }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -34,18 +35,18 @@ function send(action: string, extra: { note?: string; assigneeId?: number } = {}
 
 <template>
   <section v-if="alert.actions.some(name => name !== 'request' && name !== 'decide')" class="ds-panel">
-    <h2 id="work">處理</h2>
+    <h2 id="work">{{ t('alerts.actions') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <form aria-labelledby="work" @submit.prevent="send('note', { note })">
-      <label>備註（選填，會記入活動歷程）<textarea v-model.trim="note" rows="2" maxlength="2000"></textarea></label>
+      <label>{{ t('alerts.noteOptionalAddedToThe') }}<textarea v-model.trim="note" rows="2" maxlength="2000"></textarea></label>
       <div class="row">
         <button v-for="(name, i) in steps" :key="name" type="button" :class="{ primary: !i }" :disabled="busy" @click="send(name, note ? { note } : {})">{{ buttons[name] }}</button>
-        <button v-if="can('note')" class="quiet" :disabled="busy || !note">只留備註</button>
+        <button v-if="can('note')" class="quiet" :disabled="busy || !note">{{ t('alerts.addNoteOnly') }}</button>
       </div>
     </form>
-    <form v-if="can('assign')" class="assign" aria-label="指派負責人" @submit.prevent="send('assign', { assigneeId: chosen })">
-      <label>負責人<select v-model="chosen" required><option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
-      <button class="quiet" :disabled="busy || !chosen || chosen === alert.assignee?.id">指派</button>
+    <form v-if="can('assign')" class="assign" :aria-label="t('alerts.assignOwner')" @submit.prevent="send('assign', { assigneeId: chosen })">
+      <label>{{ t('alerts.owner') }}<select v-model="chosen" required><option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+      <button class="quiet" :disabled="busy || !chosen || chosen === alert.assignee?.id">{{ t('alerts.assign') }}</button>
     </form>
   </section>
 </template>

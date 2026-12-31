@@ -1,72 +1,82 @@
 import { shallowRef } from 'vue'
 import { zhTW, type LocaleKey } from './locales/zh-TW'
-import { en } from './locales/en'
 
-export const LOCALE_STORAGE_KEY = 'pointer.locale'
 export const SUPPORTED_LOCALES = ['zh-TW', 'en'] as const
 export type Locale = (typeof SUPPORTED_LOCALES)[number]
 
-const catalogs: Record<Locale, Record<LocaleKey, string>> = {
-  'zh-TW': zhTW,
-  en,
-}
+// Chinese is part of the program. English is fetched when it is first wanted,
+// and `locale` names it only once it is here, so no text is ever missing.
+type English = typeof import('./locales/en')
+let english: English | undefined
+export const serverEnglish = () => english
 
-export function normalizeLocale(raw?: string | null): Locale {
-  if (!raw) return 'zh-TW'
-  const lower = raw.trim().toLowerCase()
-  if (lower === 'en' || lower.startsWith('en-')) return 'en'
-  return 'zh-TW'
-}
+// theme.js applies and keeps the language before the first paint. This only
+// mirrors it. Without a page, as in tests, the value here stands alone.
+type Shared = { readonly value: Locale; set(value: Locale): void }
+const shared = () => typeof window === 'undefined' ? undefined : (window as { dogstackLocale?: Shared }).dogstackLocale
 
-function readStoredLocale(): Locale {
-  if (typeof window === 'undefined') return 'zh-TW'
-  try {
-    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY)
-    if (saved) return normalizeLocale(saved)
-  } catch { /* Storage unavailable in restricted contexts. */ }
-  return 'zh-TW'
-}
+export const locale = shallowRef<Locale>('zh-TW')
+export const localeFailed = shallowRef(false)
 
-function syncDocumentLang(value: Locale) {
-  if (typeof document !== 'undefined' && document.documentElement) {
-    document.documentElement.lang = value
-  }
-}
-
-export const locale = shallowRef<Locale>(readStoredLocale())
-syncDocumentLang(locale.value)
-
-export function setLocale(next: Locale) {
-  const normalized = normalizeLocale(next)
-  locale.value = normalized
-  syncDocumentLang(normalized)
-  if (typeof window !== 'undefined') {
+let latest = 0
+// The last choice wins. After a failure the language on screen stays, and
+// choosing English again tries again.
+async function show(next: Locale): Promise<boolean> {
+  const turn = ++latest
+  localeFailed.value = false
+  if (next === 'en' && !english) {
     try {
-      window.localStorage.setItem(LOCALE_STORAGE_KEY, normalized)
-    } catch { /* Ignore storage quota/privacy errors. */ }
+      english = await import('./locales/en')
+    } catch {
+      if (turn === latest) {
+        localeFailed.value = true
+        if (typeof document !== 'undefined') document.documentElement.lang = locale.value
+      }
+      return false
+    }
+    if (turn !== latest) return false
   }
+  locale.value = next
+  return true
 }
 
-export function toggleLocale() {
-  setLocale(locale.value === 'zh-TW' ? 'en' : 'zh-TW')
+const follow = () => show(shared()?.value ?? 'zh-TW')
+// Settles once the kept language can be shown. The page is mounted after it.
+export const localeReady = follow()
+if (typeof window !== 'undefined') window.addEventListener('dogstack:locale', follow)
+
+export async function setLocale(next: Locale) {
+  if (await show(next)) shared()?.set(next)
 }
 
-export function t(key: LocaleKey, params?: Record<string, string | number>): string {
-  const template = catalogs[locale.value][key] ?? catalogs['zh-TW'][key] ?? key
-  if (!params) return template
-  return template.replace(/\{(\w+)\}/g, (_, name: string) =>
-    params[name] !== undefined ? String(params[name]) : `{${name}}`,
-  )
+const counts = new Intl.NumberFormat('en-US')
+
+type Params = Record<string, string | number | null | undefined>
+
+// Fills in {name}. In English, {name|one|other} picks the form that agrees with
+// the number, and a number counted this way gets thousands separators.
+export function fill(text: string, params: Params): string {
+  return text.replace(/\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g, (whole, name: string, one?: string, other?: string) => {
+    if (!(name in params)) return whole
+    const value = params[name] ?? ''
+    if (one !== undefined) return Number(value) === 1 ? one : other!
+    return typeof value === 'number' && text.includes(`{${name}|`) ? counts.format(value) : String(value)
+  })
+}
+
+export const t = (key: LocaleKey, params: Params = {}) => fill((locale.value === 'en' ? english!.en : zhTW)[key], params)
+
+// Names for codes. Each is looked up when read, so it follows the language.
+export function labelMap<K extends string>(keys: Record<K, LocaleKey>): Record<K, string> {
+  const names = {} as Record<K, string>
+  for (const code of Object.keys(keys) as K[]) {
+    Object.defineProperty(names, code, { enumerable: true, get: () => t(keys[code]) })
+  }
+  return names
 }
 
 export function useI18n() {
-  return {
-    locale,
-    setLocale,
-    toggleLocale,
-    t,
-    supportedLocales: SUPPORTED_LOCALES,
-  }
+  return { locale, setLocale, t, supportedLocales: SUPPORTED_LOCALES }
 }
 
 export type { LocaleKey }

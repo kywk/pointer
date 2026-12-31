@@ -4,6 +4,7 @@ import { useSession, type Page } from './session'
 import { useTask } from './useTask'
 import { categories } from './inventory'
 import { buildText, pathText, runningText, type Occurrence } from './exposure'
+import { t } from './i18n'
 
 const { id, name, versions } = defineProps<{ id: number; name: string; versions: string[] }>()
 const session = useSession()
@@ -25,16 +26,16 @@ onMounted(() => load())
 
 <template>
   <section class="ds-panel">
-    <div class="ds-panel-head"><h2>使用位置</h2>
-      <label class="pick">版本<select v-model="version" :disabled="busy" @change="load()"><option :value="all">全部</option><option v-for="v in versions" :key="v" :value="v">{{ v || '缺少版本' }}</option></select></label></div>
+    <div class="ds-panel-head"><h2>{{ t('assets.whereItIsUsed') }}</h2>
+      <label class="pick">{{ t('assets.version2') }}<select v-model="version" :disabled="busy" @change="load()"><option :value="all">{{ t('common.all') }}</option><option v-for="v in versions" :key="v" :value="v">{{ v || t('common.noVersion') }}</option></select></label></div>
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="o in page?.items" :key="o.id" class="record">
       <RouterLink :to="'/services/' + o.service.id"><strong>{{ o.service.name }}</strong></RouterLink>
-      <div class="row tags"><span class="ds-status" :data-tone="o.risk.confirmed ? 'danger' : undefined">{{ o.version || '缺少版本' }}{{ o.risk.confirmed ? ' · ' + o.risk.confirmed + ' 個漏洞' : '' }}</span>
-        <RouterLink :to="'/sboms/' + o.sbomId">{{ buildText(o.build) }}</RouterLink><span>{{ categories[o.category] }}</span><span>{{ o.running.map(runningText).join('、') || '沒有部署紀錄顯示正在運行' }}</span></div>
-      <div class="path">{{ o.path ? pathText(o.path, { name, version: o.version }) : '相依資料不足，清冊未說明由哪個套件引入。' }}<small v-if="o.parents > 1">共由 {{ o.parents }} 個套件引入</small></div>
+      <div class="row tags"><span class="ds-status" :data-tone="o.risk.confirmed ? 'danger' : undefined">{{ o.version || t('common.noVersion') }}{{ o.risk.confirmed ? t('assets.vulnerability', { confirmed: o.risk.confirmed }) : '' }}</span>
+        <RouterLink :to="'/sboms/' + o.sbomId">{{ buildText(o.build) }}</RouterLink><span>{{ categories[o.category] }}</span><span>{{ o.running.map(runningText).join(t('common.separator')) || t('assets.noDeploymentRecordShowsIt') }}</span></div>
+      <div class="path">{{ o.path ? pathText(o.path, { name, version: o.version }) : t('assets.dependencyDataIsIncompleteThe') }}<small v-if="o.parents > 1">{{ t('assets.introducedByPackage', { parents: o.parents }) }}</small></div>
     </article>
-    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="load(true)">載入更多</button>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="load(true)">{{ t('common.loadMore') }}</button>
   </section>
 </template>
 

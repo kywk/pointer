@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import { time } from './labels'
 import type { Overview } from './reading'
+import { t } from './i18n'
+import { issueText } from './serverText'
 
 const { health, inventory, sources } = defineProps<{
   health: Overview['health']
@@ -10,7 +12,7 @@ const { health, inventory, sources } = defineProps<{
 }>()
 
 const agentLabels: Record<Overview['health']['agentMode'], string> = {
-  off: '未啟用',
+  get off() { return t('overview.disabled') },
   webhook: 'Webhook',
   corgi: 'Corgi',
 }
@@ -21,12 +23,12 @@ const abnormal = computed(
 
 const sourceSummary = computed(() => {
   if (sources.offline && !sources.enabled) {
-    return `情資來源正常（${sources.offline} 個來源由離線情資包更新，最近匯入 ${time(sources.imported)}）`
+    return t('overview.intelSourcesHealthyUpdatedBy', { offline: sources.offline, imported: time(sources.imported) })
   }
   if (sources.offline && sources.enabled) {
-    return `情資來源正常（${sources.enabled} 個啟用、${sources.offline} 個來源由離線情資包更新，最近更新 ${time(sources.latest)}）`
+    return t('overview.intelSourcesHealthyEnabledUpdated', { enabled: sources.enabled, offline: sources.offline, latest: time(sources.latest) })
   }
-  return `情資來源正常（${sources.enabled} 個啟用，最近更新 ${time(sources.latest)}）`
+  return t('overview.intelSourcesHealthyEnabledLast', { enabled: sources.enabled, latest: time(sources.latest) })
 })
 </script>
 
@@ -34,51 +36,51 @@ const sourceSummary = computed(() => {
   <div v-if="!abnormal" role="status" class="health-bar healthy">
     <div class="row spread">
       <p class="health-summary">
-        <span class="ds-status" data-tone="success">系統健康</span>
+        <span class="ds-status" data-tone="success">{{ t('overview.systemHealthy') }}</span>
         <span>{{ sourceSummary }}</span>
-        <span>軟體清冊完成比對（{{ inventory.services }} 個服務）</span>
-        <span>分析代理：{{ agentLabels[health.agentMode] }}</span>
+        <span>{{ t('overview.sbomMatchingCompleteService', { services: inventory.services }) }}</span>
+        <span>{{ t('overview.analysisAgent', { agentMode: agentLabels[health.agentMode] }) }}</span>
       </p>
       <div class="row health-links">
-        <RouterLink to="/sources">情資來源</RouterLink>
-        <RouterLink to="/services">軟體清冊</RouterLink>
+        <RouterLink to="/sources">{{ t('overview.intelSources') }}</RouterLink>
+        <RouterLink to="/services">{{ t('overview.sboms') }}</RouterLink>
       </div>
     </div>
   </div>
 
   <div v-else role="status" class="warning health-banner" :class="{ critical: health.status === 'critical' }">
     <p v-if="inventory.comparison === 'missing'">
-      <strong>公司風險尚未評估。</strong>你可查看的服務還沒有軟體清冊，沒有告警不代表安全。公開情報與關注清單仍可使用。
-      <RouterLink v-if="inventory.services" to="/services">匯入清冊</RouterLink>
+      <strong>{{ t('overview.theCompanyRiskHasNot') }}</strong>{{ t('overview.theServicesYouCanView') }}
+      <RouterLink v-if="inventory.services" to="/services">{{ t('overview.importSbom') }}</RouterLink>
     </p>
     <p v-else-if="inventory.comparison === 'failed'">
-      <strong>風險比對失敗。</strong>目前的判定可能不完整，沒有告警不代表安全。系統會自動重試。
+      <strong>{{ t('overview.riskMatchingFailed') }}</strong>{{ t('overview.currentAssessmentsMayBeIncomplete') }}
     </p>
     <p v-else-if="inventory.comparison === 'pending'">
-      <strong>清冊比對中。</strong>部分服務的風險尚未評估完成，沒有告警不代表安全。
+      <strong>{{ t('overview.sbomsAreBeingMatched') }}</strong>{{ t('overview.theRiskOfSomeServices') }}
     </p>
     <p v-else>
-      <strong>系統健康狀態需要留意。</strong>以下項目可能影響風險評估完整度：
+      <strong>{{ t('overview.systemHealthNeedsAttention') }}</strong>{{ t('overview.theseIssuesMayAffectHow') }}
     </p>
 
     <ul v-if="health.issues.length" class="issue-list">
       <li v-for="(issue, idx) in health.issues" :key="issue.kind + '-' + idx">
         <span class="ds-status" :data-tone="issue.severity === 'critical' ? 'danger' : 'warning'">
-          {{ issue.severity === 'critical' ? '嚴重' : '注意' }}
+          {{ issue.severity === 'critical' ? t('overview.critical') : t('overview.warning') }}
         </span>
-        <span>{{ issue.message }}</span>
-        <RouterLink :to="issue.target">前往檢視</RouterLink>
+        <span>{{ issueText(issue, { health, inventory, sources }) }}</span>
+        <RouterLink :to="issue.target">{{ t('overview.review') }}</RouterLink>
       </li>
     </ul>
 
     <ul v-if="sources.overdue.length" class="overdue-list">
       <li v-for="s in sources.overdue" :key="s.id">
-        {{ s.name }} 上次成功 {{ time(s.lastSuccess) }}<template v-if="s.failures">，連續失敗 {{ s.failures }} 次</template>
+        {{ t('overview.lastSucceeded', { name: s.name, lastSuccess: time(s.lastSuccess) }) }}<template v-if="s.failures">{{ t('overview.failureInARow', { failures: s.failures }) }}</template>
       </li>
     </ul>
 
     <p v-if="sources.offline" class="offline-note">
-      {{ sources.offline }} 個來源由離線情資包更新，最近匯入 {{ time(sources.imported) }}。
+      {{ t('overview.sourceIsUpdatedByOffline', { offline: sources.offline, imported: time(sources.imported) }) }}
     </p>
   </div>
 </template>

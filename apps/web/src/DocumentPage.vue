@@ -10,6 +10,7 @@ import { severityTier } from './severity'
 import AiDigest from './AiDigest.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
 import UiIcon from './UiIcon.vue'
+import { t } from './i18n'
 
 type Score = { base: number; cvss: string; vector: string; origin: string; package: string | null }
 type Detail = {
@@ -38,48 +39,48 @@ watch(() => route.params.id, id => run(async () => {
   <article v-if="item">
     <header class="ds-head"><h1 class="ds-title">{{ item.title }}</h1>
       <div class="row tags">
-        <span class="ds-status">{{ documentKinds[item.kind] }}</span><span v-if="item.withdrawn" class="ds-status">已撤回</span>
-        <span>{{ item.source.name }} · {{ item.source.trust }} 級</span>
-        <span>發布 {{ day(item.publishedAt) }}</span><span>修訂 {{ time(item.modifiedAt) }}</span>
-        <a :href="item.url" target="_blank" rel="noopener noreferrer">開啟原文<UiIcon name="external" :size="14" class="external" /></a>
+        <span class="ds-status">{{ documentKinds[item.kind] }}</span><span v-if="item.withdrawn" class="ds-status">{{ t('intelligence.withdrawn') }}</span>
+        <span>{{ t('intelligence.level', { sourceName: item.source.name, trust: item.source.trust }) }}</span>
+        <span>{{ t('intelligence.published', { publishedAt: day(item.publishedAt) }) }}</span><span>{{ t('intelligence.revised', { modifiedAt: time(item.modifiedAt) }) }}</span>
+        <a :href="item.url" target="_blank" rel="noopener noreferrer">{{ t('intelligence.openOriginal') }}<UiIcon name="external" :size="14" class="external" /></a>
       </div>
     </header>
     <AiDigest v-if="item.kind === 'article'" :subject="'articles/' + item.id" />
     <section class="ds-panel">
-      <h2 v-if="item.kind === 'article'">原文</h2>
-      <p class="body">{{ item.body || '沒有保存內文。來源未提供，或已超過保存期限。請開啟原文。' }}</p>
-      <p v-if="item.vulnerabilities.length">相關漏洞
+      <h2 v-if="item.kind === 'article'">{{ t('intelligence.original') }}</h2>
+      <p class="body">{{ item.body || t('intelligence.theFullTextIsNot') }}</p>
+      <p v-if="item.vulnerabilities.length">{{ t('intelligence.relatedVulnerabilities') }}
         <RouterLink v-for="v in item.vulnerabilities" :key="v.id" class="inline" :to="vulnerabilityPath(v.key)"
-          :title="v.aliases.join('、')">{{ v.key }}</RouterLink>
+          :title="v.aliases.join(t('common.separator'))">{{ v.key }}</RouterLink>
       </p>
     </section>
     <section v-if="item.affected.length" class="ds-panel">
-      <h2>公告所列範圍</h2>
-      <div class="scroll" tabindex="0" role="region" aria-label="公告所列範圍">
-        <table><thead><tr><th>套件或產品</th><th>發行版</th><th>版本範圍</th><th>其他版本</th></tr></thead>
+      <h2>{{ t('intelligence.rangeInTheAdvisory') }}</h2>
+      <div class="scroll" tabindex="0" role="region" :aria-label="t('intelligence.rangeInTheAdvisory')">
+        <table><thead><tr><th>{{ t('intelligence.packageOrProduct') }}</th><th>{{ t('intelligence.release2') }}</th><th>{{ t('intelligence.versionRange') }}</th><th>{{ t('intelligence.otherVersions') }}</th></tr></thead>
           <tbody><tr v-for="(a, i) in item.affected" :key="i">
-            <td>{{ a.package }}<small v-if="a.conditional">（另有平台條件）</small></td><td>{{ a.release || '不限' }}</td>
-            <td><div v-for="(s, n) in a.spans.slice(0, 12)" :key="n">{{ spanText(s) }}</div><small v-if="a.spans.length > 12">另有 {{ a.spans.length - 12 }} 段</small></td>
-            <td>{{ { affected: '受影響', unaffected: '不受影響', unknown: '版本範圍不明（未知）' }[a.otherwise] }}</td>
+            <td>{{ a.package }}<small v-if="a.conditional">{{ t('intelligence.platformConditionsAlsoApply') }}</small></td><td>{{ a.release || t('intelligence.any') }}</td>
+            <td><div v-for="(s, n) in a.spans.slice(0, 12)" :key="n">{{ spanText(s) }}</div><small v-if="a.spans.length > 12">{{ t('intelligence.moreRange', { spans: a.spans.length - 12 }) }}</small></td>
+            <td>{{ { affected: t('common.affected'), unaffected: t('intelligence.notAffected'), unknown: t('common.versionRangeUnclearUnknown') }[a.otherwise] }}</td>
           </tr></tbody></table>
       </div>
     </section>
     <section class="ds-panel">
-      <h2>修訂與評分紀錄</h2>
+      <h2>{{ t('intelligence.revisionsAndScores') }}</h2>
       <div v-for="r in item.revisions" :key="r.id" class="record">
-        <strong>修訂 #{{ r.id }}</strong> <span v-if="r.current" class="ds-status">目前有效</span> <span v-if="r.withdrawn" class="ds-status">撤回</span>
-        <div class="muted">來源修訂 {{ time(r.modifiedAt) }} · 取得 {{ time(r.fetchedAt) }} · 摘要值 <code>{{ r.digest.slice(0, 12) }}</code></div>
-        <div v-for="(s, i) in r.scores" :key="i">CVSS {{ s.cvss }} <strong>{{ s.base.toFixed(1) }} · {{ severityTier(s.base).label }}</strong> <small>{{ s.vector }} · 評分者 {{ s.origin }}</small></div>
+        <strong>{{ t('intelligence.revision', { id: r.id }) }}</strong> <span v-if="r.current" class="ds-status">{{ t('intelligence.current') }}</span> <span v-if="r.withdrawn" class="ds-status">{{ t('intelligence.withdrawn2') }}</span>
+        <div class="muted">{{ t('intelligence.sourceRevisedFetchedDigest', { modifiedAt: time(r.modifiedAt), fetchedAt: time(r.fetchedAt) }) }} <code>{{ r.digest.slice(0, 12) }}</code></div>
+        <div v-for="(s, i) in r.scores" :key="i">CVSS {{ s.cvss }} <strong>{{ s.base.toFixed(1) }} · {{ severityTier(s.base).label }}</strong> <small>{{ t('intelligence.scoredBy', { vector: s.vector, origin: s.origin }) }}</small></div>
       </div>
     </section>
     <section v-if="item.origins.length || item.related.length" class="ds-panel">
-      <h2>證據來源</h2>
-      <p v-if="item.origins.length">引用的原始公告</p>
+      <h2>{{ t('intelligence.evidenceSources') }}</h2>
+      <p v-if="item.origins.length">{{ t('intelligence.originalAdvisoryCited') }}</p>
       <ul><li v-for="o in item.origins" :key="o"><a :href="o" target="_blank" rel="noopener noreferrer">{{ o }}</a></li></ul>
-      <template v-if="repeats.length"><p>與本文屬同一份原始證據，只計一次</p>
-        <ul><li v-for="r in repeats" :key="r.id"><RouterLink :to="'/intelligence/' + r.id">{{ r.title }}</RouterLink> <small>{{ r.source }} · {{ r.trust }} 級</small></li></ul></template>
-      <template v-if="others.length"><p>同一漏洞的其他情資</p>
-        <ul><li v-for="r in others" :key="r.id"><RouterLink :to="'/intelligence/' + r.id">{{ r.title }}</RouterLink> <small>{{ r.source }} · {{ r.trust }} 級</small></li></ul></template>
+      <template v-if="repeats.length"><p>{{ t('intelligence.sameOriginalEvidenceAsThis') }}</p>
+        <ul><li v-for="r in repeats" :key="r.id"><RouterLink :to="'/intelligence/' + r.id">{{ r.title }}</RouterLink> <small>{{ t('intelligence.level3', { source: r.source, trust: r.trust }) }}</small></li></ul></template>
+      <template v-if="others.length"><p>{{ t('intelligence.otherIntelOnTheSame') }}</p>
+        <ul><li v-for="r in others" :key="r.id"><RouterLink :to="'/intelligence/' + r.id">{{ r.title }}</RouterLink> <small>{{ t('intelligence.level3', { source: r.source, trust: r.trust }) }}</small></li></ul></template>
     </section>
   </article>
 </template>

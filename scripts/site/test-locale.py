@@ -36,7 +36,7 @@ def check(page, base):
         expect(demo.locator("html")).to_have_attribute("lang", lang)
         expect(topology).to_have_attribute("aria-selected", "true")
         expect(page.locator("#topoSummary")).to_have_text("compose.yaml + split.yaml")
-        assert page.evaluate("localStorage.getItem('pointer.locale')") is None
+        assert page.evaluate("localStorage.getItem('dogstack.locale')") is None
 
     for lang in ("zh-TW", "zh-TW", "en", "en"):
         switch(lang, "alerts", "Alerts" if lang == "en" else "告警")

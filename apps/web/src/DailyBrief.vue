@@ -2,6 +2,7 @@
 import { onMounted, shallowRef } from 'vue'
 import { useSession, type Page } from './session'
 import { dayName, type DailyDigest } from './digest'
+import { t } from './i18n'
 
 const session = useSession()
 const latest = shallowRef<DailyDigest>()
@@ -16,7 +17,7 @@ onMounted(async () => {
 
 <template>
   <section v-if="latest" class="ds-panel">
-    <div class="ds-panel-head"><div class="row name"><h2>每日公開情資</h2><span class="ds-status">AI 產出</span></div><RouterLink :to="'/daily/' + latest.id">查看主題與來源</RouterLink></div>
+    <div class="ds-panel-head"><div class="row name"><h2>{{ t('intelligence.dailyPublicIntel') }}</h2><span class="ds-status">{{ t('intelligence.aiGenerated') }}</span></div><RouterLink :to="'/daily/' + latest.id">{{ t('intelligence.viewTopicsAndSources') }}</RouterLink></div>
     <p class="muted">{{ dayName(latest.day) }}</p>
     <p><strong>{{ latest.title }}</strong></p>
     <p class="text">{{ latest.summary }}</p>

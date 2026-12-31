@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { useInbox } from './inbox'
+import { t } from './i18n'
 
 const inbox = useInbox()
 // The page itself reports connection problems.
@@ -20,7 +21,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <span v-if="inbox.unread" class="count"><span class="hidden">，未讀 </span>{{ inbox.unread > 99 ? '99+' : inbox.unread }}</span>
+  <span v-if="inbox.unread" class="count"><span class="hidden">{{ t('notifications.unread') }}</span>{{ inbox.unread > 99 ? '99+' : inbox.unread }}</span>
 </template>
 
 <style scoped>

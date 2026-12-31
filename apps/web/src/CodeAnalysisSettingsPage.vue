@@ -6,6 +6,8 @@ import { useTask } from './useTask'
 import type { Credential } from './digest'
 import type { ReachabilitySettings } from './codeUsage'
 import SkeletonBlock from './SkeletonBlock.vue'
+import RichText from './RichText'
+import { labelMap, t } from './i18n'
 
 const session = useSession()
 const { run, busy, error } = useTask()
@@ -23,11 +25,11 @@ const form = reactive({
   timeoutSeconds: 900,
 })
 
-const modes: Record<ReachabilitySettings['mode'], string> = {
-  off: '停用',
-  webhook: 'Webhook 受控分析端點',
-  corgi: 'Corgi 受控代理',
-}
+const modes: Record<ReachabilitySettings['mode'], string> = labelMap({
+  off: 'administration.disabled',
+  webhook: 'administration.managedWebhookEndpoint',
+  corgi: 'administration.corgiManagedAgent',
+})
 
 const usable = computed(() => credentials.value.filter(c => c.kind === 'agent' && !c.revokedAt))
 
@@ -59,53 +61,53 @@ function save() {
     })
     await load()
     notice.value = form.mode === 'off'
-      ? '已停用受控程式碼分析代理。第一階段版本比對與既有人工作業不受影響。'
-      : '已儲存受控程式碼分析代理設定。'
+      ? t('administration.theCodeAnalysisAgentIs')
+      : t('administration.codeAnalysisAgentSettingsSaved')
   })
 }
 </script>
 
 <template>
-  <header class="ds-head"><h1 class="ds-title">程式碼分析代理</h1></header>
+  <header class="ds-head"><h1 class="ds-title">{{ t('administration.codeAnalysisAgent') }}</h1></header>
   <p v-if="error" role="alert">{{ error }}</p>
   <section v-else-if="!saved" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <SuccessNotice v-model="notice" />
   <section v-if="saved" class="ds-panel">
-    <form aria-label="受控分析代理設定" @submit.prevent="save">
+    <form :aria-label="t('administration.managedAnalysisAgentSettings')" @submit.prevent="save">
       <p class="muted">
-        受控分析代理只在第二階段程式碼使用分析時存取授權服務的原始碼座標與執行點資訊，與<RouterLink to="/ai">公開情資 AI 助理</RouterLink>完全隔離。
+        <RichText :text="t('administration.theManagedAnalysisAgentOnly')"><template #link><RouterLink to="/ai">{{ t('administration.publicIntelAiAssistant') }}</RouterLink></template></RichText>
       </p>
-      <label>分析模式<select v-model="form.mode">
+      <label>{{ t('administration.analysisMode') }}<select v-model="form.mode">
         <option v-for="(label, value) in modes" :key="value" :value="value">{{ label }}</option>
       </select></label>
       <template v-if="form.mode !== 'off'">
         <label>
-          {{ form.mode === 'corgi' ? 'Corgi 網址（不含 /v1）' : '分析端點網址（HTTPS）' }}
+          {{ form.mode === 'corgi' ? t('administration.corgiUrlWithoutV1') : t('administration.analysisEndpointUrlHttps') }}
           <input v-model.trim="form.endpoint" type="url" required maxlength="500"
             :placeholder="form.mode === 'corgi' ? 'https://gateway.example/gw' : 'https://agent.internal/analyze'"
             autocapitalize="none" autocorrect="off" spellcheck="false" />
         </label>
         <div v-if="form.mode === 'corgi'" class="grid">
-          <label>專案 ID 或代稱<input v-model.trim="form.project" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+          <label>{{ t('administration.projectIdOrAlias') }}<input v-model.trim="form.project" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
             autocapitalize="none" autocorrect="off" spellcheck="false" /></label>
-          <label>代理別名<input v-model.trim="form.agent" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+          <label>{{ t('administration.agentAlias') }}<input v-model.trim="form.agent" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
             autocapitalize="none" autocorrect="off" spellcheck="false" /></label>
         </div>
         <div class="grid">
-          <label>派送驗證憑證<select v-model="form.credentialId" :required="form.mode === 'corgi'">
-            <option :value="null">{{ form.mode === 'corgi' ? '請選擇' : '不使用外送憑證' }}</option>
+          <label>{{ t('administration.dispatchCredential') }}<select v-model="form.credentialId" :required="form.mode === 'corgi'">
+            <option :value="null">{{ form.mode === 'corgi' ? t('common.select') : t('administration.noOutgoingCredential') }}</option>
             <option v-for="c in usable" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select></label>
-          <label>回呼驗證憑證<select v-model="form.callbackCredentialId" required>
-            <option :value="null">請選擇</option>
+          <label>{{ t('administration.callbackCredential') }}<select v-model="form.callbackCredentialId" required>
+            <option :value="null">{{ t('common.select') }}</option>
             <option v-for="c in usable" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select></label>
         </div>
-        <small>請先在<RouterLink to="/integrations">整合憑證</RouterLink>登錄類型為 AGENT 的密鑰。</small>
-        <label>分析逾時上限（秒）<input v-model.number="form.timeoutSeconds" type="number" min="30" max="7200" required /></label>
-        <small>介於 30 至 7200 秒之間。逾時將自動標記為「無法判定」，不會冒充未受影響。</small>
+        <small><RichText :text="t('administration.firstAddACredentialOfTypeAgent')"><template #link><RouterLink to="/integrations">{{ t('administration.credentials') }}</RouterLink></template></RichText></small>
+        <label>{{ t('administration.analysisTimeLimitSeconds') }}<input v-model.number="form.timeoutSeconds" type="number" min="30" max="7200" required /></label>
+        <small>{{ t('administration.between30And7200Seconds') }}</small>
       </template>
-      <div><button class="primary" :disabled="busy">儲存設定</button></div>
+      <div><button class="primary" :disabled="busy">{{ t('administration.saveSettings') }}</button></div>
     </form>
   </section>
 </template>

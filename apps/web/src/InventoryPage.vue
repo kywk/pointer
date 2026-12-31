@@ -10,6 +10,7 @@ import type { Service } from './exposure'
 import ServiceTrail from './ServiceTrail.vue'
 import ServiceTabs from './ServiceTabs.vue'
 import SbomUpload from './SbomUpload.vue'
+import { t } from './i18n'
 
 const id = Number(useRoute().params.id)
 const session = useSession()
@@ -23,32 +24,32 @@ onMounted(() => {
 </script>
 
 <template>
-  <ServiceTrail :project="service?.project" :service="service" :page="{ to: '/services/' + id + '/sboms', name: '軟體清冊' }" />
-  <header class="ds-head"><h1 class="ds-title">{{ service ? service.name + ' · ' : '' }}軟體清冊</h1></header>
+  <ServiceTrail :project="service?.project" :service="service" :page="{ to: '/services/' + id + '/sboms', name: t('assets.sboms') }" />
+  <header class="ds-head"><h1 class="ds-title">{{ t('assets.sboms2', { serviceName: service ? service.name + ' · ' : '' }) }}</h1></header>
   <ServiceTabs :service-id="id" :tokens="service?.canDeploy" />
   <p v-if="serviceError || error" role="alert">{{ serviceError || error }}</p>
   <SbomUpload v-if="service?.canManage" :service-id="id" @imported="load()" />
   <section v-if="service" class="ds-panel">
-    <div class="ds-panel-head"><h2>歷次清冊</h2><span v-if="page" class="muted">共 {{ page.total }} 份</span></div>
-    <p v-if="page && !page.total" class="ds-empty">尚未匯入清冊，公司風險尚未評估。</p>
+    <div class="ds-panel-head"><h2>{{ t('assets.sbomHistory') }}</h2><span v-if="page" class="muted">{{ t('assets.sbom2', { total: page.total }) }}</span></div>
+    <p v-if="page && !page.total" class="ds-empty">{{ t('assets.noSbomImportedYetSo') }}</p>
     <article v-for="s in items" :key="s.id" class="record">
-      <RouterLink :to="'/sboms/' + s.id"><strong>建置 {{ s.build.name }} · 版本 {{ s.build.version }}</strong></RouterLink>
+      <RouterLink :to="'/sboms/' + s.id"><strong>{{ t('assets.buildVersion', { buildName: s.build.name, version: s.build.version }) }}</strong></RouterLink>
       <div class="row tags">
         <span class="ds-status" :data-tone="s.state === 'failed' ? 'danger' : undefined">{{ sbomStates[s.state] }}</span>
-        <span v-if="s.effective" class="ds-status">目前有效</span>
-        <span v-if="s.build.historical" class="ds-status">歷史補登</span>
+        <span v-if="s.effective" class="ds-status">{{ t('assets.current') }}</span>
+        <span v-if="s.build.historical" class="ds-status">{{ t('assets.historical') }}</span>
         <span v-if="s.build.ingestSource !== 'manual'" class="ds-status">{{ ingestSources[s.build.ingestSource] ?? s.build.ingestSource }}</span>
-        <span v-if="s.build.branch">分支 {{ s.build.branch }}</span>
+        <span v-if="s.build.branch">{{ t('assets.branch', { branch: s.build.branch }) }}</span>
         <span v-if="s.build.commitSha">Commit <code class="mono" :title="s.build.commitSha">{{ s.build.commitSha.slice(0, 8) }}</code></span>
-        <span>第 {{ s.number }} 次匯入</span><span>CycloneDX {{ s.specVersion }}</span>
-        <span v-if="s.state === 'ready'">{{ s.components }} 個元件</span><span>{{ time(s.createdAt) }}</span>
+        <span>{{ t('assets.import2', { number: s.number }) }}</span><span>CycloneDX {{ s.specVersion }}</span>
+        <span v-if="s.state === 'ready'">{{ t('assets.component3', { components: s.components }) }}</span><span>{{ time(s.createdAt) }}</span>
       </div>
-      <p v-if="s.errorCode" class="muted">{{ reasonOf(s.errorCode) }}，原有清冊不受影響。</p>
+      <p v-if="s.errorCode" class="muted">{{ t('assets.theExistingSbomIsNot', { reasonOf: reasonOf(s.errorCode) }) }}</p>
       <ul v-if="s.state === 'ready'" class="coverage">
         <li v-for="c in s.coverage" :key="c.category" :class="c.state">{{ categories[c.category] }} {{ coverageStates[c.state] }}</li>
       </ul>
     </article>
-    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
   </section>
 </template>
 

@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession, type Named, type Page } from './session'
+import { t } from './i18n'
 
 const route = useRoute()
 const session = useSession()
@@ -25,7 +26,7 @@ onUnmounted(() => {
 
 <template>
   <p v-if="stale?.total && route.path !== '/'" role="status" class="warning">
-    情資更新已逾期，沒有新增判定不代表安全。{{ stale.items.map(s => s.name).join('、') }}<template v-if="stale.total > stale.items.length">等 {{ stale.total }} 個來源</template>。
-    <RouterLink to="/sources">查看來源狀態</RouterLink>
+    {{ stale.total > stale.items.length ? t('intelligence.intelUpdatesAreOverdueSo', { list: stale.items.map(s => s.name).join(t('common.separator')), total: stale.total }) : t('intelligence.intelUpdatesAreOverdueSoNoNew', { list: stale.items.map(s => s.name).join(t('common.separator')) }) }}
+    <RouterLink to="/sources">{{ t('intelligence.viewSourceStatus') }}</RouterLink>
   </p>
 </template>

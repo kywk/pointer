@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { t } from './i18n'
 withDefaults(defineProps<{ rows?: number; compact?: boolean; label?: string }>(), {
   rows: 4,
   compact: false,
-  label: '載入中',
+  get label() { return t('ui.loading2') },
 })
 </script>
 

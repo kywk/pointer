@@ -1,34 +1,35 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Overview } from './reading'
+import { t } from './i18n'
 
 const { bands } = defineProps<{ bands: Overview['severityBands'] }>()
 
 const pct = (count: number) => (bands.total > 0 ? Math.round((count / bands.total) * 100) : 0)
 
 const rows = computed(() => [
-  { key: 'critical', label: '嚴重 9.0–10.0', count: bands.critical, ratio: pct(bands.critical), to: '/alerts?state=active&severity=critical', barClass: 'bar-critical' },
-  { key: 'high', label: '重 7.0–8.9', count: bands.high, ratio: pct(bands.high), to: '/alerts?state=active&severity=high', barClass: 'bar-high' },
-  { key: 'medium', label: '中 4.0–6.9', count: bands.medium, ratio: pct(bands.medium), to: '/alerts?state=active&severity=medium', barClass: 'bar-medium' },
-  { key: 'low', label: '輕 0.1–3.9', count: bands.low, ratio: pct(bands.low), to: '/alerts?state=active&severity=low', barClass: 'bar-low' },
-  { key: 'unscored', label: 'CVSS 未評分', count: bands.unscored, ratio: pct(bands.unscored), to: '/alerts?state=active&severity=unscored', barClass: 'bar-unscored' },
+  { key: 'critical', label: t('overview.critical90100'), count: bands.critical, ratio: pct(bands.critical), to: '/alerts?state=active&severity=critical', barClass: 'bar-critical' },
+  { key: 'high', label: t('overview.high7089'), count: bands.high, ratio: pct(bands.high), to: '/alerts?state=active&severity=high', barClass: 'bar-high' },
+  { key: 'medium', label: t('overview.medium4069'), count: bands.medium, ratio: pct(bands.medium), to: '/alerts?state=active&severity=medium', barClass: 'bar-medium' },
+  { key: 'low', label: t('overview.low0139'), count: bands.low, ratio: pct(bands.low), to: '/alerts?state=active&severity=low', barClass: 'bar-low' },
+  { key: 'unscored', label: t('common.cvssUnscored'), count: bands.unscored, ratio: pct(bands.unscored), to: '/alerts?state=active&severity=unscored', barClass: 'bar-unscored' },
 ])
 </script>
 
 <template>
   <section aria-labelledby="overview-severity-title">
     <div class="ds-panel-head">
-      <h2 id="overview-severity-title">急迫性與嚴重度分數分布</h2>
-      <span class="muted total-num">未結案共 {{ bands.total }} 筆</span>
+      <h2 id="overview-severity-title">{{ t('overview.urgencyAndSeverityDistribution') }}</h2>
+      <span class="muted total-num">{{ t('overview.open3', { total: bands.total }) }}</span>
     </div>
 
     <RouterLink to="/alerts?state=active&urgency=immediate" class="band-row immediate-row">
       <div class="row spread band-top">
         <span class="row band-label">
-          <span class="ds-status" data-tone="danger">立即處理</span>
-          <small class="muted">CVSS ≥ 9.0 或列入 KEV（含未評分）</small>
+          <span class="ds-status" data-tone="danger">{{ t('overview.immediate') }}</span>
+          <small class="muted">{{ t('overview.cvss90OrInKevIncluding') }}</small>
         </span>
-        <span class="band-count">{{ bands.immediate }} 筆 <small>({{ pct(bands.immediate) }}%)</small></span>
+        <span class="band-count">{{ t('overview.immediate2', { immediate: bands.immediate }) }} <small>({{ pct(bands.immediate) }}%)</small></span>
       </div>
     </RouterLink>
 
@@ -37,7 +38,7 @@ const rows = computed(() => [
         <RouterLink :to="row.to" class="band-row">
           <div class="row spread band-top">
             <span class="band-name">{{ row.label }}</span>
-            <span class="band-count">{{ row.count }} 筆 <small>({{ row.ratio }}%)</small></span>
+            <span class="band-count">{{ t('overview.count', { count: row.count }) }} <small>({{ row.ratio }}%)</small></span>
           </div>
           <div class="bar-track" aria-hidden="true">
             <div class="bar-fill" :class="row.barClass" :style="{ width: row.ratio + '%' }" />

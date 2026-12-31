@@ -4,6 +4,7 @@ import { useSession } from './session'
 import { time } from './labels'
 import { messageOf } from './useTask'
 import type { SurfaceStatus } from './codeUsage'
+import { t } from './i18n'
 
 const { vulnerabilityKey = '', surfaceStatus = undefined } = defineProps<{
   vulnerabilityKey?: string
@@ -62,25 +63,25 @@ onServerPrefetch(() => initialLoad)
 <template>
   <section class="ds-panel surface-section" aria-labelledby="surface-section-title">
     <div class="ds-panel-head">
-      <h3 id="surface-section-title">公開情資 AI 萃取：受影響功能面</h3>
-      <span class="ds-status">公開情資 AI</span>
+      <h3 id="surface-section-title">{{ t('intelligence.extractedByAiFromPublic') }}</h3>
+      <span class="ds-status">{{ t('intelligence.publicIntelAi') }}</span>
     </div>
 
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="busy" role="status">載入受影響功能面中…</p>
+    <p v-else-if="busy" role="status">{{ t('intelligence.loadingAffectedFunctionality') }}</p>
     <template v-else-if="effective">
       <p v-if="effective.outdated" role="status" class="warning">
-        功能面萃取之後來源已有更新，請以最新公開公告為準。
+        {{ t('intelligence.theSourceHasChangedSinceThisExtraction') }}
       </p>
 
       <p v-if="effective.state === 'waiting'" role="status">
-        正在萃取受影響功能面，完成後重新載入即可查看。
+        {{ t('intelligence.extractingTheAffectedFunctionalityReload') }}
       </p>
       <p v-else-if="effective.state === 'failed'" class="muted">
-        功能面萃取失敗，請參考公開公告原文並進行人工判定。
+        {{ t('intelligence.theAffectedFunctionalityCouldNot') }}
       </p>
       <p v-else-if="effective.state === 'off' || effective.state === 'none' || !effective.items.length" class="muted">
-        尚未萃取受影響功能面
+        {{ t('intelligence.affectedFunctionalityNotExtractedYet') }}
       </p>
 
       <div v-else class="surface-list">
@@ -89,10 +90,10 @@ onServerPrefetch(() => initialLoad)
             <strong><code>{{ item.packageKey }}</code></strong>
             <div class="row tags">
               <span class="ds-status" :data-tone="item.status === 'insufficient' ? 'warning' : undefined">
-                {{ item.status === 'insufficient' ? '功能面資訊不足' : '已萃取功能面' }}
+                {{ item.status === 'insufficient' ? t('intelligence.notEnoughDetail') : t('intelligence.extracted') }}
               </span>
               <span v-if="typeof item.confidence === 'number'" class="num">
-                信心度 {{ Math.round(item.confidence * 100) }}%
+                {{ t('intelligence.confidence', { confidence: Math.round(item.confidence * 100) }) }}
               </span>
               <span>{{ item.provider }} · {{ item.generator }}</span>
               <span>{{ time(item.generatedAt) }}</span>
@@ -100,37 +101,37 @@ onServerPrefetch(() => initialLoad)
           </div>
 
           <p v-if="item.status === 'insufficient'" class="muted">
-            功能面資訊不足：公開公告未提供足夠的受影響模組、符號或觸發條件，請勿推測為不受影響。
+            {{ t('intelligence.notEnoughDetailThePublic') }}
           </p>
           <template v-else>
             <p v-if="item.summary" class="summary">{{ item.summary }}</p>
             <dl class="surface-grid">
-              <dt>受影響模組</dt>
+              <dt>{{ t('intelligence.affectedModules') }}</dt>
               <dd>
-                <span v-if="!item.affectedModules.length" class="muted">未指定</span>
+                <span v-if="!item.affectedModules.length" class="muted">{{ t('intelligence.notSpecified') }}</span>
                 <ul v-else class="chips">
                   <li v-for="mod in item.affectedModules" :key="mod"><code>{{ mod }}</code></li>
                 </ul>
               </dd>
 
-              <dt>受影響函式／符號</dt>
+              <dt>{{ t('intelligence.affectedFunctionsSymbols') }}</dt>
               <dd>
-                <span v-if="!item.affectedSymbols.length" class="muted">未指定</span>
+                <span v-if="!item.affectedSymbols.length" class="muted">{{ t('intelligence.notSpecified') }}</span>
                 <ul v-else class="chips">
                   <li v-for="sym in item.affectedSymbols" :key="sym"><code>{{ sym }}</code></li>
                 </ul>
               </dd>
 
-              <dt>觸發條件</dt>
-              <dd>{{ item.requiredConditions || '未說明額外前置條件' }}</dd>
+              <dt>{{ t('intelligence.triggerConditions') }}</dt>
+              <dd>{{ item.requiredConditions || t('intelligence.noFurtherConditionsStated') }}</dd>
             </dl>
           </template>
 
           <div v-if="item.citations.length" class="citations">
-            <strong>來源出處</strong>
+            <strong>{{ t('intelligence.sources') }}</strong>
             <ul>
               <li v-for="c in item.citations" :key="c.documentId + '-' + c.revisionId + '-' + c.number">
-                <span>[{{ c.number }}] {{ c.source }}（{{ c.trust }} 級）· </span>
+                <span>{{ t('intelligence.level8', { number: c.number, source: c.source, trust: c.trust }) }}</span>
                 <a v-if="safeUrl(c.url)" :href="safeUrl(c.url)!" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>
                 <span v-else>{{ c.title }}</span>
               </li>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import UiIcon from './UiIcon.vue'
+import { t } from './i18n'
 
 // Stays open while a file is prepared, so that progress and errors are seen.
 const open = shallowRef(false)
@@ -41,7 +42,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="host" class="export-menu">
-    <button ref="trigger" type="button" :aria-expanded="open" @click="toggle"><UiIcon name="download" :size="16" />匯出<UiIcon name="down" :size="16" /></button>
+    <button ref="trigger" type="button" :aria-expanded="open" @click="toggle"><UiIcon name="download" :size="16" />{{ t('ui.export') }}<UiIcon name="down" :size="16" /></button>
     <div v-show="open" class="panel" :class="{ start: fromStart }" :style="{ width: width + 'px' }"><slot /></div>
   </div>
 </template>

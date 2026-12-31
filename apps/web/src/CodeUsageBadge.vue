@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { codeUsageLabel, codeUsageTone, type CodeUsageVerdict } from './codeUsage'
+import { t } from './i18n'
 
 const {
   verdict = null,
@@ -25,8 +26,8 @@ const confidenceText = computed(() =>
 )
 const suffix = computed(() => {
   if (compact) return ''
-  if (verdict === 'not_used') return reviewed ? '人工已確認' : 'AI 研判，待人工確認'
-  if (verdict === 'used' && reviewed) return '人工已確認'
+  if (verdict === 'not_used') return reviewed ? t('alerts.confirmedByAPerson') : t('alerts.aiFindingNeedsConfirmation')
+  if (verdict === 'used' && reviewed) return t('alerts.confirmedByAPerson')
   return ''
 })
 </script>
@@ -35,7 +36,7 @@ const suffix = computed(() => {
   <span class="usage-badge" :class="['tone-' + tone, compact ? 'compact' : 'ds-status']" :data-tone="compact ? undefined : statusTones[tone]">
     <span>{{ label }}</span>
     <span v-if="confidenceText" class="usage-conf">{{ confidenceText }}</span>
-    <span v-if="suffix" class="usage-note">（{{ suffix }}）</span>
+    <span v-if="suffix" class="usage-note">{{ t('alerts.suffix', { suffix }) }}</span>
   </span>
 </template>
 

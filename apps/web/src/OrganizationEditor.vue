@@ -4,6 +4,7 @@ import { useSession, type Named } from './session'
 import { useTask } from './useTask'
 import { confirmAction } from './confirm'
 import { kindNames, type Kind, type OrganizationItem } from './organization'
+import { t } from './i18n'
 
 const { kind, item } = defineProps<{ kind: Kind; item: OrganizationItem }>()
 // Tells whether the caller surely keeps access to the item.
@@ -27,41 +28,41 @@ function send(path: string, method: string, data: object, stays: boolean) {
 }
 async function transfer() {
   const team = teams.value.find(t => t.id === target.value)
-  if (team && (await confirmAction({ title: '移轉歸屬團隊', message: '確定要將「' + item.name + '」移轉給 ' + team.name + '？', confirmText: '確定移轉' }))) send('/transfer', 'POST', { teamId: team.id }, false)
+  if (team && (await confirmAction({ title: t('assets.transferOwnership'), message: t('assets.transferTo', { itemName: item.name, teamName: team.name }), confirmText: t('assets.transfer2') }))) send('/transfer', 'POST', { teamId: team.id }, false)
 }
 async function disable() {
-  if (await confirmAction({ title: '停用項目', message: '確定要停用「' + item.name + '」？', confirmText: '停用' })) send('/state', 'PUT', { enabled: false }, false)
+  if (await confirmAction({ title: t('assets.disableItem'), message: t('assets.disable3', { itemName: item.name }), confirmText: t('assets.disable2') })) send('/state', 'PUT', { enabled: false }, false)
 }
 </script>
 
 <template>
   <section class="ds-panel">
-    <div class="ds-panel-head"><h2>維護{{ kindNames[kind] }} · {{ item.name }}</h2><button type="button" class="quiet" @click="emit('close')">關閉</button></div>
+    <div class="ds-panel-head"><h2>{{ t('assets.manage', { kind: kindNames[kind], itemName: item.name }) }}</h2><button type="button" class="quiet" @click="emit('close')">{{ t('assets.close') }}</button></div>
     <p v-if="error" role="alert">{{ error }}</p>
     <form v-if="manages" @submit.prevent="send('', 'PUT', { name }, true)">
-      <label>名稱<input v-model.trim="name" required maxlength="160" /></label>
-      <div class="row"><button class="primary" :disabled="busy || name === item.name">儲存名稱</button></div>
+      <label>{{ t('common.name') }}<input v-model.trim="name" required maxlength="160" /></label>
+      <div class="row"><button class="primary" :disabled="busy || name === item.name">{{ t('assets.saveName') }}</button></div>
     </form>
     <form v-if="kind !== 'teams'" @submit.prevent="transfer">
-      <h3>移轉{{ kind === 'services' ? '主要團隊' : '所屬團隊' }}</h3>
-      <p v-if="!busy && !teams.length">你沒有負責其他團隊。請由系統管理者移轉。</p>
+      <h3>{{ kind === 'services' ? t('assets.transferOwningTeam') : t('assets.transferTeam') }}</h3>
+      <p v-if="!busy && !teams.length">{{ t('assets.youDoNotLeadAny') }}</p>
       <template v-else>
-        <label>新的團隊<select v-model="target" required><option v-for="team in teams" :key="team.id" :value="team.id">{{ team.name }}</option></select></label>
+        <label>{{ t('assets.newTeam') }}<select v-model="target" required><option v-for="team in teams" :key="team.id" :value="team.id">{{ team.name }}</option></select></label>
         <ul v-if="kind === 'services'">
-          <li>權限立即依新團隊生效。原團隊不保留協作權，需要時請由新團隊另外加入協作團隊。</li>
-          <li>未結告警與歷史都會保留。負責人若失去處理權限，告警會改為等待接手。接受風險與待驗證的告警維持原狀態。</li>
-          <li>服務自訂的收件設定會清除，改為沿用新團隊的設定。</li>
+          <li>{{ t('assets.permissionsFollowTheNewTeam') }}</li>
+          <li>{{ t('assets.openAlertsAndHistoryAre') }}</li>
+          <li>{{ t('assets.customNotificationPoliciesOfThe') }}</li>
         </ul>
-        <p v-else>只移轉專案。專案內各服務的主要團隊不變，需要時請逐一移轉服務。</p>
-        <div class="row"><button :disabled="busy || !target">移轉</button></div>
+        <p v-else>{{ t('assets.onlyTheProjectIsTransferred') }}</p>
+        <div class="row"><button :disabled="busy || !target">{{ t('assets.transfer') }}</button></div>
       </template>
     </form>
     <form v-if="manages" @submit.prevent="disable">
-      <h3>停用{{ kindNames[kind] }}</h3>
-      <p v-if="kind === 'services'">停用後不再接受清冊、部署紀錄與授權，也不再比對與告警。歷史與稽核都會保留，重新啟用時補做比對。仍有未結告警或正式環境仍有版本時無法停用。</p>
-      <p v-else-if="kind === 'projects'">專案內的服務須先全部停用。歷史與稽核都會保留，之後可以重新啟用。</p>
-      <p v-else>團隊的專案與服務須先移轉或停用。停用會移除團隊對其他服務的協作授權，重新啟用後須另外授權。</p>
-      <div class="row"><button class="quiet" :disabled="busy">停用</button></div>
+      <h3>{{ t('assets.disable', { kind: kindNames[kind] }) }}</h3>
+      <p v-if="kind === 'services'">{{ t('assets.aDisabledServiceNoLonger') }}</p>
+      <p v-else-if="kind === 'projects'">{{ t('assets.allServicesInTheProject') }}</p>
+      <p v-else>{{ t('assets.projectsAndServicesOfThe') }}</p>
+      <div class="row"><button class="quiet" :disabled="busy">{{ t('assets.disable2') }}</button></div>
     </form>
   </section>
 </template>

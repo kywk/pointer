@@ -5,6 +5,7 @@ import { useTask } from './useTask'
 import { time } from './labels'
 import { channels, noticeKinds, problemOf } from './notification'
 import type { HeldDelivery } from './recovery'
+import { t } from './i18n'
 
 const { item } = defineProps<{ item: HeldDelivery }>()
 const emit = defineEmits<{ decided: [] }>()
@@ -26,21 +27,21 @@ function send() {
   <article class="record">
     <div class="row spread">
       <strong>{{ channels[item.channel] }} · {{ item.target }}</strong>
-      <button v-if="item.state === 'held'" type="button" class="quiet" :aria-expanded="open" @click="open = !open">核對</button>
+      <button v-if="item.state === 'held'" type="button" class="quiet" :aria-expanded="open" @click="open = !open">{{ t('notifications.review') }}</button>
     </div>
     <div class="row tags">
       <span>{{ noticeKinds[item.kind] }}{{ item.vulnerability ? ' ' + item.vulnerability : '' }}</span>
-      <span>{{ item.dueAt ? '原定 ' + time(item.dueAt) + ' 送出' : '備份時正在派送' }}</span>
-      <span v-if="item.state === 'held' && item.obstacle" >目前已失效：{{ problemOf(item.obstacle) }}</span>
+      <span>{{ item.dueAt ? t('notifications.wasDue', { dueAt: time(item.dueAt) }) : t('notifications.wasBeingSentDuringThe') }}</span>
+      <span v-if="item.state === 'held' && item.obstacle" >{{ t('notifications.noLongerValid', { problemOf: problemOf(item.obstacle) }) }}</span>
     </div>
-    <p v-if="item.decision">{{ item.decision.decision === 'resend' ? '補送' : '略過' }}：{{ item.decision.reason }}（依據：{{ item.decision.evidence }}）
-      <small>{{ item.decision.decidedBy }}，{{ time(item.decision.decidedAt) }}</small></p>
+    <p v-if="item.decision">{{ t('notifications.evidence', { decision: item.decision.decision === 'resend' ? t('notifications.resend') : t('notifications.skip'), reason: item.decision.reason, evidence: item.decision.evidence }) }}
+      <small>{{ t('notifications.decidedbyDecidedAt', { decidedBy: item.decision.decidedBy, decidedAt: time(item.decision.decidedAt) }) }}</small></p>
     <form v-if="open && item.state === 'held'" @submit.prevent="send">
       <p v-if="error" role="alert">{{ error }}</p>
-      <label>處理方式<select v-model="decision"><option value="skip">略過，不再送出</option><option value="resend">補送一次</option></select></label>
-      <label>理由<input v-model="reason" required maxlength="1000"></label>
-      <label>查證依據<input v-model="evidence" required maxlength="1000" placeholder="例如郵件閘道紀錄或收件人回覆"></label>
-      <div><button :disabled="busy">記錄決定</button></div>
+      <label>{{ t('notifications.decision') }}<select v-model="decision"><option value="skip">{{ t('notifications.skipDoNotSend') }}</option><option value="resend">{{ t('notifications.resendOnce') }}</option></select></label>
+      <label>{{ t('notifications.reason') }}<input v-model="reason" required maxlength="1000"></label>
+      <label>{{ t('notifications.evidence2') }}<input v-model="evidence" required maxlength="1000" :placeholder="t('notifications.forExampleMailGatewayLogs')"></label>
+      <div><button :disabled="busy">{{ t('notifications.recordDecision') }}</button></div>
     </form>
   </article>
 </template>

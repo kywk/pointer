@@ -1,3 +1,4 @@
+import { labelMap, t } from './i18n'
 import type { Delivery } from './notification'
 import type { Named } from './session'
 
@@ -10,7 +11,7 @@ export type HeldDelivery = Delivery & {
   dueAt: string | null; obstacle: string | null
   decision: { decision: string; reason: string; evidence: string; decidedBy: string; decidedAt: string } | null
 }
-export const backupStates: Record<string, string> = { running: '備份中', succeeded: '成功', failed: '失敗', restored: '本次還原的來源' }
+export const backupStates: Record<string, string> = labelMap({ running: 'administration.backingUp', succeeded: 'administration.succeeded', failed: 'administration.failed', restored: 'administration.usedForThisRestore' })
 
 export type Limits = { inventories: number; articles: number; digests: number; alerts: number; audit: number; notifications: number; runs: number }
 export type Removed = Omit<Limits, 'articles'> & { articles: number; texts: number; kept: Record<string, number> }
@@ -23,13 +24,15 @@ export type Hold = {
   expiresAt: string | null; releasedAt: string | null; releasedBy: string | null
 }
 export const limits: { name: keyof Limits; label: string; min: number }[] = [
-  { name: 'inventories', label: '歷史清冊', min: 30 }, { name: 'articles', label: '新聞原文', min: 1 }, { name: 'digests', label: '新聞標題、連結與 AI 摘要', min: 30 },
-  { name: 'alerts', label: '已結案告警（自結案起算）', min: 90 }, { name: 'audit', label: '稽核紀錄', min: 90 }, { name: 'notifications', label: '通知與派送紀錄', min: 30 },
-  { name: 'runs', label: '來源與比對執行紀錄', min: 7 },
+  { name: 'inventories', get label() { return t('administration.historicalSBOMs') }, min: 30 }, { name: 'articles', get label() { return t('administration.articleText') }, min: 1 }, { name: 'digests', get label() { return t('administration.articleTitlesLinksAndAi') }, min: 30 },
+  { name: 'alerts', get label() { return t('administration.closedAlertsFromClosure') }, min: 90 }, { name: 'audit', get label() { return t('administration.auditLog') }, min: 90 }, { name: 'notifications', get label() { return t('administration.notificationsAndDeliveryLog') }, min: 30 },
+  { name: 'runs', get label() { return t('administration.sourceAndMatchingRuns') }, min: 7 },
 ]
-export const keptReasons: Record<string, string> = { hold: '稽核保留', deployed: '仍在部署', alert: '告警未結案', latest: '最新清冊' }
+export const keptReasons: Record<string, string> = labelMap({ hold: 'administration.auditHold', deployed: 'administration.stillDeployed', alert: 'administration.alertOpen', latest: 'administration.latestSbom' })
 export function removedText(r: Removed) {
-  const parts = [[r.inventories, '份清冊'], [r.texts, '篇新聞原文'], [r.articles, '則新聞'], [r.digests, '份摘要'], [r.alerts, '件告警'], [r.notifications, '則通知'], [r.audit, '筆稽核'], [r.runs, '筆執行紀錄']]
-    .filter(([n]) => n).map(([n, unit]) => n + ' ' + unit)
-  return parts.length ? '清除 ' + parts.join('、') : '沒有需要清除的資料'
+  const parts = [
+    r.inventories && t('administration.sbom', { inventories: r.inventories }), r.texts && t('administration.articleText2', { texts: r.texts }), r.articles && t('administration.article', { articles: r.articles }), r.digests && t('administration.summary', { digests: r.digests }),
+    r.alerts && t('administration.alert', { alerts: r.alerts }), r.notifications && t('administration.notification', { notifications: r.notifications }), r.audit && t('administration.auditEntry', { audit: r.audit }), r.runs && t('administration.run', { runs: r.runs }),
+  ].filter(Boolean)
+  return parts.length ? t('administration.removed', { list: parts.join(t('common.separator')) }) : t('administration.nothingToRemove')
 }

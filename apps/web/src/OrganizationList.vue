@@ -7,6 +7,7 @@ import { time } from './labels'
 import { kindNames, type Kind, type OrganizationItem } from './organization'
 import OrganizationEditor from './OrganizationEditor.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import { t } from './i18n'
 
 const { kind } = defineProps<{ kind: Kind }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -35,23 +36,23 @@ onMounted(search)
 
 <template>
   <form class="ds-toolbar filters" @submit.prevent="search">
-    <label>搜尋{{ kindNames[kind] }}<input v-model.trim="query" type="search" /></label>
-    <label>狀態<select v-model="state" @change="search"><option value="active">啟用中</option><option value="disabled">已停用</option></select></label>
-    <button class="quiet" :disabled="busy">搜尋</button>
+    <label>{{ t('assets.search', { kind: kindNames[kind] }) }}<input v-model.trim="query" type="search" /></label>
+    <label>{{ t('assets.status') }}<select v-model="state" @change="search"><option value="active">{{ t('assets.enabled') }}</option><option value="disabled">{{ t('assets.disabled') }}</option></select></label>
+    <button class="quiet" :disabled="busy">{{ t('assets.search2') }}</button>
   </form>
   <p v-if="error || failure" role="alert">{{ error || failure }}</p>
   <SkeletonBlock v-if="busy && !page" :rows="2" />
-  <p v-if="page && !page.total" class="ds-empty">沒有符合的{{ kindNames[kind] }}。</p>
+  <p v-if="page && !page.total" class="ds-empty">{{ t('assets.noMatching', { kind: kindNames[kind] }) }}</p>
   <template v-for="item in items" :key="item.id">
     <article class="record row spread">
       <div><strong :id="kind + '-' + item.id">{{ item.name }}</strong> <small>#{{ item.id }}</small>
-        <div v-if="item.team || item.disabledAt" class="muted">{{ [item.team?.name, item.project && '專案 ' + item.project.name, item.disabledAt && '停用於 ' + time(item.disabledAt)].filter(Boolean).join(' · ') }}</div></div>
-      <button v-if="!item.disabledAt" type="button" class="quiet" :aria-describedby="kind + '-' + item.id" @click="editing = item.id">維護</button>
-      <button v-else-if="item.canManage" type="button" class="quiet" :disabled="saving" :aria-describedby="kind + '-' + item.id" @click="enable(item)">重新啟用</button>
+        <div v-if="item.team || item.disabledAt" class="muted">{{ [item.team?.name, item.project && t('assets.project', { projectName: item.project.name }), item.disabledAt && t('assets.disabled2', { disabledAt: time(item.disabledAt) })].filter(Boolean).join(' · ') }}</div></div>
+      <button v-if="!item.disabledAt" type="button" class="quiet" :aria-describedby="kind + '-' + item.id" @click="editing = item.id">{{ t('assets.manage2') }}</button>
+      <button v-else-if="item.canManage" type="button" class="quiet" :disabled="saving" :aria-describedby="kind + '-' + item.id" @click="enable(item)">{{ t('assets.enable') }}</button>
     </article>
     <OrganizationEditor v-if="editing === item.id" :kind="kind" :item="item" @saved="saved" @close="editing = undefined" />
   </template>
-  <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+  <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
 </template>
 
 <style scoped>

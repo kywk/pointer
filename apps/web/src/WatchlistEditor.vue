@@ -3,6 +3,7 @@ import { computed, onMounted, shallowRef } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
 import { severities, techCategories, termKinds, termText, type Term, type Watchlist } from './reading'
+import { labelMap, t } from './i18n'
 
 const { list } = defineProps<{ list?: Watchlist }>()
 const emit = defineEmits<{ saved: [id: number]; close: [] }>()
@@ -17,10 +18,10 @@ const kind = shallowRef('product')
 const value = shallowRef('')
 const teams = shallowRef<Named[]>([])
 const own = computed(() => teams.value.filter(t => session.owners.includes(t.id)))
-const hints: Record<string, string> = {
-  product: '例如 Spring Boot', package: '例如 org.springframework.boot:spring-boot、@vue/core 或套件名稱', vendor: '例如 VMware',
-  keyword: '例如 反序列化', vulnerability: '例如 CVE-2026-12345',
-}
+const hints: Record<string, string> = labelMap({
+  product: 'intelligence.forExampleSpringBoot', package: 'intelligence.forExampleOrgSpringframeworkBoot', vendor: 'intelligence.forExampleVMware',
+  keyword: 'intelligence.forExampleDeserialization', vulnerability: 'intelligence.forExampleCve202612345',
+})
 onMounted(() => {
   if (!list && session.owners.length) run(async () => { teams.value = await session.list('teams') })
 })
@@ -44,31 +45,31 @@ function save() {
 
 <template>
   <section class="ds-panel">
-    <h2 id="editor">{{ list ? '修改關注清單' : '新增關注清單' }}</h2>
+    <h2 id="editor">{{ list ? t('intelligence.editWatchlist') : t('intelligence.addWatchlist') }}</h2>
     <form aria-labelledby="editor" @submit.prevent="save">
-      <label>名稱<input v-model.trim="name" required maxlength="160" autocomplete="off" /></label>
-      <label v-if="own.length">適用對象<select v-model="owner"><option value="">只有我</option>
-        <option v-for="t in own" :key="t.id" :value="t.id">{{ t.name }}全體成員</option></select></label>
+      <label>{{ t('common.name') }}<input v-model.trim="name" required maxlength="160" autocomplete="off" /></label>
+      <label v-if="own.length">{{ t('intelligence.appliesTo2') }}<select v-model="owner"><option value="">{{ t('intelligence.onlyMe') }}</option>
+        <option v-for="team in own" :key="team.id" :value="team.id">{{ t('intelligence.allMembersOf', { teamName: team.name }) }}</option></select></label>
       <fieldset>
-        <legend>關注內容（符合任一項即列入）</legend>
+        <legend>{{ t('intelligence.topicsListedWhenAnyOf') }}</legend>
         <ul v-if="terms.length">
-          <li v-for="t in terms" :key="t.kind + t.value">{{ termText(t) }}
-            <button type="button" class="quiet" :aria-label="'移除 ' + termText(t)" @click="terms = terms.filter(x => x !== t)">移除</button></li>
+          <li v-for="term in terms" :key="term.kind + term.value">{{ termText(term) }}
+            <button type="button" class="quiet" :aria-label="t('intelligence.remove', { termText: termText(term) })" @click="terms = terms.filter(x => x !== term)">{{ t('common.remove') }}</button></li>
         </ul>
         <div class="ds-toolbar filters">
-          <label>類型<select v-model="kind" @change="value = ''"><option v-for="(text, code) in termKinds" :key="code" :value="code">{{ text }}</option></select></label>
-          <label v-if="kind === 'category'">分類<select v-model="value"><option value="">請選擇</option>
+          <label>{{ t('common.type') }}<select v-model="kind" @change="value = ''"><option v-for="(text, code) in termKinds" :key="code" :value="code">{{ text }}</option></select></label>
+          <label v-if="kind === 'category'">{{ t('intelligence.category') }}<select v-model="value"><option value="">{{ t('common.select') }}</option>
             <option v-for="(text, code) in techCategories" :key="code" :value="code">{{ text }}</option></select></label>
-          <label v-else>內容<input v-model="value" maxlength="200" :placeholder="hints[kind]" autocapitalize="none" autocorrect="off" spellcheck="false" @keydown.enter.prevent="add" /></label>
-          <button type="button" class="quiet" :disabled="terms.length >= 30" @click="add">加入</button>
+          <label v-else>{{ t('intelligence.value') }}<input v-model="value" maxlength="200" :placeholder="hints[kind]" autocapitalize="none" autocorrect="off" spellcheck="false" @keydown.enter.prevent="add" /></label>
+          <button type="button" class="quiet" :disabled="terms.length >= 30" @click="add">{{ t('intelligence.add') }}</button>
         </div>
       </fieldset>
-      <label>最低嚴重度<select v-model="severity" aria-describedby="severity-help"><option value="">不限</option>
+      <label>{{ t('intelligence.minimumSeverity') }}<select v-model="severity" aria-describedby="severity-help"><option value="">{{ t('intelligence.any') }}</option>
         <option v-for="(text, code) in severities" :key="code" :value="code">{{ text }}</option></select></label>
-      <small id="severity-help">設定後只列出達到此等級或已遭利用的情資，CVSS 未評分的不列入。只設定嚴重度也可以。</small>
-      <label><input v-model="notify" type="checkbox" /> 有新情資時通知{{ owner || list?.team ? '團隊成員' : '我' }}（站內通知，最多每小時一則）</label>
+      <small id="severity-help">{{ t('intelligence.whenSetOnlyIntelThat') }}</small>
+      <label><input v-model="notify" type="checkbox" /> {{ t('intelligence.notifyAboutNewIntelIn', { team: owner || list?.team ? t('intelligence.teamMembers') : t('intelligence.me') }) }}</label>
       <p v-if="error" role="alert">{{ error }}</p>
-      <div class="row"><button class="primary" :disabled="busy">儲存清單</button><button type="button" class="quiet" @click="emit('close')">取消</button></div>
+      <div class="row"><button class="primary" :disabled="busy">{{ t('intelligence.saveWatchlist') }}</button><button type="button" class="quiet" @click="emit('close')">{{ t('common.cancel') }}</button></div>
     </form>
   </section>
 </template>

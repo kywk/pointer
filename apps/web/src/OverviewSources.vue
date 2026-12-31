@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { time } from './labels'
 import type { Overview } from './reading'
+import { t } from './i18n'
 
 const { sources } = defineProps<{ sources: Overview['sources'] }>()
 </script>
 
 <template>
   <section class="ds-panel">
-    <div class="ds-panel-head"><h2>情資來源狀態</h2><RouterLink to="/sources">查看來源</RouterLink></div>
-    <p v-if="sources.offline">離線情資包來源：{{ sources.offline }} 個，最近匯入 {{ time(sources.imported) }}，連網主機最早的讀取時間為 {{ time(sources.collected) }}。<RouterLink to="/imports">查看離線匯入</RouterLink></p>
-    <p v-if="!sources.enabled && !sources.offline">尚未啟用任何來源，目前沒有自動更新的情資。</p>
-    <p v-if="sources.enabled">啟用 {{ sources.enabled }} 個，{{ sources.overdue.length }} 個逾期，{{ sources.failing }} 個最近一次更新失敗。最近成功更新 {{ time(sources.latest) }}。</p>
+    <div class="ds-panel-head"><h2>{{ t('overview.intelSourceStatus') }}</h2><RouterLink to="/sources">{{ t('overview.viewSources') }}</RouterLink></div>
+    <p v-if="sources.offline">{{ t('overview.sourceUsesOfflineBundlesLast', { offline: sources.offline, imported: time(sources.imported), collected: time(sources.collected) }) }}<RouterLink to="/imports">{{ t('overview.viewOfflineImports') }}</RouterLink></p>
+    <p v-if="!sources.enabled && !sources.offline">{{ t('overview.noSourcesAreEnabledSo') }}</p>
+    <p v-if="sources.enabled">{{ t('overview.enabledOverdueFailedInThe', { enabled: sources.enabled, overdue: sources.overdue.length, failing: sources.failing, latest: time(sources.latest) }) }}</p>
   </section>
 </template>

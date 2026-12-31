@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labelMap, t } from './i18n'
 import { computed, shallowRef } from 'vue'
 import CodeUsageBadge from './CodeUsageBadge.vue'
 import SuccessNotice from './SuccessNotice.vue'
@@ -49,19 +50,19 @@ const canConfirmNotUsed = computed(() =>
 )
 const canOverrideUsed = computed(() => canMutate.value)
 const analyzeLabel = computed(() => {
-  if (!cu.value) return '執行程式碼使用分析'
-  if (cu.value.verdict === 'undetermined') return '重試分析'
-  return '強制重新分析'
+  if (!cu.value) return t('alerts.runCodeUsageAnalysis')
+  if (cu.value.verdict === 'undetermined') return t('alerts.retryAnalysis')
+  return t('alerts.forceANewAnalysis')
 })
 
-const callSiteKinds: Record<NonNullable<CallSite['kind']>, string> = {
-  direct_call: '直接呼叫',
-  indirect_call: '間接呼叫',
-  reflection: '反射呼叫',
-  config: '設定參照',
-  import: '模組匯入',
-  other: '其他',
-}
+const callSiteKinds: Record<NonNullable<CallSite['kind']>, string> = labelMap({
+  direct_call: 'alerts.directCall',
+  indirect_call: 'alerts.indirectCall',
+  reflection: 'alerts.reflectiveCall',
+  config: 'alerts.configurationReference',
+  import: 'alerts.moduleImport',
+  other: 'common.other',
+})
 
 const copiedSha = shallowRef(false)
 async function copySha(sha: string) {
@@ -72,10 +73,10 @@ async function copySha(sha: string) {
   } catch { /* Clipboard unavailable in non-secure context. */ }
 }
 
-const reviewActionLabels: Record<string, string> = {
-  exclude: '排除（確認不受影響）',
-  downgrade: '降級告警優先度',
-}
+const reviewActionLabels: Record<string, string> = labelMap({
+  exclude: 'alerts.excludeNotAffected',
+  downgrade: 'alerts.downgradeAlertPriority',
+})
 
 function openConfirm(mode: 'not_used' | 'used') {
   confirmMode.value = mode
@@ -102,11 +103,11 @@ async function triggerAnalyze() {
       { force },
     )
     if (res.codeUsage.verdict === 'pending') {
-      notice.value = '已排程受控分析代理作業。'
+      notice.value = t('alerts.theManagedAgentJobIs')
     } else if (res.codeUsage.verdict === 'undetermined') {
-      notice.value = '已更新分析結果（目前為無法判定）。'
+      notice.value = t('alerts.theAnalysisResultWasUpdated')
     } else {
-      notice.value = '已完成程式碼使用分析。'
+      notice.value = t('alerts.codeUsageAnalysisFinished')
     }
     emit('changed')
   } catch (e) {
@@ -134,7 +135,7 @@ async function submitConfirm() {
     )
     confirmMode.value = null
     confirmNote.value = ''
-    notice.value = '已儲存人工確認結果並更新狀態。'
+    notice.value = t('alerts.theManualConfirmationWasSaved')
     emit('changed')
   } catch (e) {
     error.value = messageOf(e)
@@ -150,13 +151,13 @@ async function submitConfirm() {
       <div class="row tags">
         <strong v-if="componentLabel">{{ componentLabel }}</strong>
         <CodeUsageBadge :verdict="cu?.verdict ?? null" :confidence="cu?.confidence ?? null" :reviewed="reviewed" />
-        <RouterLink :to="'/assessments/' + assessmentId">判定 #{{ assessmentId }}</RouterLink>
+        <RouterLink :to="'/assessments/' + assessmentId">{{ t('alerts.assessment', { assessmentId }) }}</RouterLink>
       </div>
       <div v-if="cu" class="row tags">
-        <span>{{ cu.triggerKind === 'manual' ? '手動觸發' : '自動觸發' }}</span>
-        <span v-if="cu.triggeredBy">觸發者 {{ cu.triggeredBy.name }}</span>
-        <span v-if="cu.cachedFromId">重用快取 #{{ cu.cachedFromId }}</span>
-        <span>更新 {{ time(cu.updatedAt) }}</span>
+        <span>{{ cu.triggerKind === 'manual' ? t('alerts.startedManually') : t('alerts.startedAutomatically') }}</span>
+        <span v-if="cu.triggeredBy">{{ t('alerts.startedBy', { triggeredByName: cu.triggeredBy.name }) }}</span>
+        <span v-if="cu.cachedFromId">{{ t('alerts.reusedResult', { cachedFromId: cu.cachedFromId }) }}</span>
+        <span>{{ t('common.updated', { updatedAt: time(cu.updatedAt) }) }}</span>
       </div>
     </div>
 
@@ -164,49 +165,49 @@ async function submitConfirm() {
     <SuccessNotice v-model="notice" />
 
     <div class="source-block">
-      <strong>原始碼座標</strong>
+      <strong>{{ t('alerts.sourceCoordinates') }}</strong>
       <dl v-if="effectiveSource && (effectiveSource.repoUrl || effectiveSource.commitSha || effectiveSource.branch || effectiveSource.sourceProvider)" class="meta-grid">
         <template v-if="effectiveSource.sourceProvider">
-          <dt>代管平台</dt>
+          <dt>{{ t('alerts.hostingPlatform') }}</dt>
           <dd>{{ sourceProviders[effectiveSource.sourceProvider] ?? effectiveSource.sourceProvider }}</dd>
         </template>
-        <dt>儲存庫</dt>
-        <dd><code v-if="effectiveSource.repoUrl">{{ effectiveSource.repoUrl }}</code><span v-else class="muted">未提供</span></dd>
-        <dt>分支</dt>
-        <dd><code v-if="effectiveSource.branch">{{ effectiveSource.branch }}</code><span v-else class="muted">未指定</span></dd>
+        <dt>{{ t('alerts.repository') }}</dt>
+        <dd><code v-if="effectiveSource.repoUrl">{{ effectiveSource.repoUrl }}</code><span v-else class="muted">{{ t('alerts.notProvided') }}</span></dd>
+        <dt>{{ t('alerts.branch') }}</dt>
+        <dd><code v-if="effectiveSource.branch">{{ effectiveSource.branch }}</code><span v-else class="muted">{{ t('alerts.notSpecified') }}</span></dd>
         <dt>Commit SHA</dt>
         <dd class="row">
           <template v-if="effectiveSource.commitSha">
             <code class="mono">{{ effectiveSource.commitSha }}</code>
-            <button type="button" class="quiet copy-inline" @click="copySha(effectiveSource.commitSha)">{{ copiedSha ? '已複製' : '複製' }}</button>
+            <button type="button" class="quiet copy-inline" @click="copySha(effectiveSource.commitSha)">{{ copiedSha ? t('alerts.copied') : t('alerts.copy') }}</button>
           </template>
-          <span v-else class="muted">未提供</span>
+          <span v-else class="muted">{{ t('alerts.notProvided') }}</span>
         </dd>
       </dl>
-      <p v-else class="muted">未綁定原始碼座標</p>
+      <p v-else class="muted">{{ t('alerts.noSourceCoordinatesLinked') }}</p>
     </div>
 
     <p v-if="!cu" class="muted">
-      尚未執行第二階段程式碼使用分析，目前仍以第一階段版本命中狀態為準。
+      {{ t('alerts.codeUsageAnalysisHasNot') }}
     </p>
 
     <template v-else>
       <p v-if="cu.verdict === 'not_used' && !reviewed" role="status" class="warning">
-        AI 研判，待人工確認：請檢視搜尋範圍後決定維持觀察、降級或排除。
+        {{ t('alerts.aiFindingNeedsConfirmationReview') }}
       </p>
       <p v-else-if="cu.verdict === 'undetermined'" role="status" class="warning">
-        無法判定{{ cu.failureReason ? '：' + failureReasonText(cu.failureReason) : '' }}。未完成確認前不得視為不受影響。
+        {{ t('alerts.undeterminedDoNotTreatThis', { failureReason: cu.failureReason ? t('alerts.failurereasontext', { failureReasonText: failureReasonText(cu.failureReason) }) : '' }) }}
       </p>
       <p v-else-if="cu.verdict === 'pending'" role="status">
-        受控分析代理正在分析原始碼呼叫點，完成前不得視為不受影響。
+        {{ t('alerts.theManagedAgentIsAnalyzing') }}
       </p>
 
       <p v-if="cu.searchScope" class="scope-line">
-        <strong>搜尋範圍：</strong>{{ cu.searchScope }}
+        <strong>{{ t('alerts.searchScope') }}</strong>{{ cu.searchScope }}
       </p>
 
       <div v-if="cu.evidenceChain.length" class="evidence-block">
-        <strong>相依路徑 → 程式碼呼叫點</strong>
+        <strong>{{ t('alerts.dependencyPathCallSite') }}</strong>
         <ol class="chain-list">
           <li v-for="(item, idx) in cu.evidenceChain" :key="idx" class="chain-item">
             <div class="dep-path">
@@ -216,7 +217,7 @@ async function submitConfirm() {
                 </span>
                 <span> → </span>
               </template>
-              <span class="muted">呼叫點</span>
+              <span class="muted">{{ t('alerts.callSite') }}</span>
             </div>
             <ul class="callsite-list">
               <li v-for="(site, cIdx) in item.callSites" :key="`${site.file}-${site.line}-${cIdx}`">
@@ -225,7 +226,7 @@ async function submitConfirm() {
                   <code v-if="site.symbol">{{ site.symbol }}</code>
                   <span v-if="site.kind" class="ds-status">{{ callSiteKinds[site.kind] ?? site.kind }}</span>
                 </div>
-                <pre v-if="site.snippet" class="snippet" tabindex="0" role="region" :aria-label="site.file + ' 程式片段'"><code>{{ site.snippet }}</code></pre>
+                <pre v-if="site.snippet" class="snippet" tabindex="0" role="region" :aria-label="t('alerts.codeExcerptFrom', { file: site.file })"><code>{{ site.snippet }}</code></pre>
               </li>
             </ul>
           </li>
@@ -233,11 +234,11 @@ async function submitConfirm() {
       </div>
 
       <div v-if="cu.reviewedBy || cu.reviewedAt" class="audit-block">
-        <strong>人工確認稽核紀錄</strong>
+        <strong>{{ t('alerts.manualConfirmationRecord') }}</strong>
         <p class="muted">
-          結論：{{ cu.reviewConclusion === 'used' ? '覆寫為確認使用' : '確認未使用' }}
-          <template v-if="cu.reviewAction"> · 處置：{{ reviewActionLabels[cu.reviewAction] ?? cu.reviewAction }}</template>
-          <template v-if="cu.reviewedBy"> · 確認者 {{ cu.reviewedBy.name }}</template>
+          {{ t('alerts.conclusion2', { reviewConclusion: cu.reviewConclusion === 'used' ? t('alerts.overriddenAsUsed') : t('alerts.confirmedAsNotUsed') }) }}
+          <template v-if="cu.reviewAction">{{ t('alerts.decision', { reviewAction: reviewActionLabels[cu.reviewAction] ?? cu.reviewAction }) }}</template>
+          <template v-if="cu.reviewedBy">{{ t('alerts.confirmedBy', { reviewedByName: cu.reviewedBy.name }) }}</template>
           <template v-if="cu.reviewedAt"> · {{ time(cu.reviewedAt) }}</template>
         </p>
         <p v-if="cu.reviewNote" class="review-note">{{ cu.reviewNote }}</p>
@@ -253,36 +254,36 @@ async function submitConfirm() {
           class="quiet"
           :disabled="busy"
           @click="openConfirm('not_used')"
-        >確認未使用</button>
+        >{{ t('alerts.confirmNotUsed') }}</button>
         <button
           v-if="canOverrideUsed"
           type="button"
           class="quiet"
           :disabled="busy"
           @click="openConfirm('used')"
-        >覆寫為確認使用</button>
+        >{{ t('alerts.overrideAsUsed') }}</button>
       </div>
 
       <form v-if="confirmMode" class="confirm-form" @submit.prevent="submitConfirm">
-        <strong>{{ confirmMode === 'not_used' ? '確認未使用（人工覆核）' : '覆寫為確認使用（人工覆核）' }}</strong>
+        <strong>{{ confirmMode === 'not_used' ? t('alerts.confirmAsNotUsedManual') : t('alerts.overrideAsUsedManualReview') }}</strong>
         <fieldset v-if="confirmMode === 'not_used'" class="plain radio-group">
-          <legend>處置方式</legend>
+          <legend>{{ t('alerts.decision2') }}</legend>
           <label class="radio-option">
             <input v-model="confirmAction" type="radio" name="reviewAction" value="downgrade" />
-            降級告警優先度（轉為持續觀察）
+            {{ t('alerts.downgradeAlertPriorityMoveTo') }}
           </label>
           <label class="radio-option">
             <input v-model="confirmAction" type="radio" name="reviewAction" value="exclude" />
-            排除受影響版本（符合條件時以不受影響結案）
+            {{ t('alerts.excludeAffectedVersionsClosesAs') }}
           </label>
         </fieldset>
         <label>
-          確認依據（必填）
-          <textarea v-model.trim="confirmNote" rows="2" maxlength="2000" required placeholder="請說明人工確認的程式呼叫點或配置依據" />
+          {{ t('alerts.rationaleRequired') }}
+          <textarea v-model.trim="confirmNote" rows="2" maxlength="2000" required :placeholder="t('alerts.describeTheCallSitesOr')" />
         </label>
         <div class="row">
-          <button type="submit" :disabled="busy || !confirmNote.trim()">送出確認</button>
-          <button type="button" class="quiet" :disabled="busy" @click="cancelConfirm">取消</button>
+          <button type="submit" :disabled="busy || !confirmNote.trim()">{{ t('alerts.submitConfirmation') }}</button>
+          <button type="button" class="quiet" :disabled="busy" @click="cancelConfirm">{{ t('common.cancel') }}</button>
         </div>
       </form>
     </div>

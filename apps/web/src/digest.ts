@@ -1,3 +1,4 @@
+import { labelMap, locale, t } from './i18n'
 import type { Named } from './session'
 import { reasonOf } from './labels'
 
@@ -23,18 +24,18 @@ export type AiSettings = Provider & {
 }
 export type Credential = Named & { kind: string; revokedAt: string | null }
 
-export const providers = { off: '停用', openai: 'OpenAI 相容 API', corgi: 'Corgi' }
-export const threats: Record<string, string> = {
-  exploitation: '攻擊進行中', ransomware: '勒索軟體', malware: '惡意程式', supply_chain: '供應鏈攻擊', breach: '資料外洩',
-  phishing: '釣魚與詐騙', vulnerability: '漏洞揭露', update: '安全更新', other: '其他',
-}
-const reasons: Record<string, string> = {
-  ai_format: '回覆不是要求的格式', ai_citation: '回覆沒有註明來源', ai_unsupported: '回覆含有來源沒有的版本或編號', ai_refused: '模型拒絕處理',
-  ai_cut: '回覆超過長度上限', ai_slow: '代理尚未完成', ai_paused: '代理暫停服務', ai_task: '代理回報失敗', ai_question: '代理要求補充資料',
-  ai_gateway: '閘道回傳的位址與設定不符', credential: '憑證已撤銷', settings_changed: '設定已變更',
-  blocked_destination: '位址不公開，且未列入 SOURCE_INTERNAL_HOSTS',
-}
+export const providers = { get off() { return t('intelligence.disabled2') }, get openai() { return t('intelligence.openaiCompatibleApi') }, corgi: 'Corgi' }
+export const threats: Record<string, string> = labelMap({
+  exploitation: 'intelligence.activeExploitation', ransomware: 'intelligence.ransomware', malware: 'intelligence.malware', supply_chain: 'intelligence.supplyChainAttack', breach: 'intelligence.dataBreach',
+  phishing: 'intelligence.phishingAndFraud', vulnerability: 'intelligence.vulnerabilityDisclosure', update: 'intelligence.securityUpdate', other: 'common.other',
+})
+const reasons: Record<string, string> = labelMap({
+  ai_format: 'intelligence.theReplyIsNotIn', ai_citation: 'intelligence.theReplyDoesNotCite', ai_unsupported: 'intelligence.theReplyContainsVersionsOr', ai_refused: 'intelligence.theModelDeclinedTheRequest',
+  ai_cut: 'intelligence.theReplyIsTooLong', ai_slow: 'intelligence.theAgentHasNotFinished', ai_paused: 'intelligence.theAgentIsPaused', ai_task: 'intelligence.theAgentReportedAFailure', ai_question: 'intelligence.theAgentAskedForMore',
+  ai_gateway: 'intelligence.theAddressReturnedByThe', credential: 'intelligence.credentialRevoked', settings_changed: 'intelligence.settingsChanged',
+  blocked_destination: 'intelligence.theAddressIsNotPublic',
+})
 export const providerReason = (code: string | null) =>
-  !code ? '' : reasons[code] ?? (code.startsWith('http_') ? '供應端回應 HTTP ' + code.slice(5) : reasonOf(code))
+  !code ? '' : reasons[code] ?? (code.startsWith('http_') ? t('intelligence.theProviderRespondedWithHttp', { code: code.slice(5) }) : reasonOf(code))
 // A day without a time zone. The browser must not move it.
-export const dayName = (day: string) => new Date(day + 'T00:00').toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
+export const dayName = (day: string) => new Date(day + 'T00:00').toLocaleDateString(locale.value, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })

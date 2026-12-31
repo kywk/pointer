@@ -3,6 +3,7 @@ import { computed, onMounted, shallowRef } from 'vue'
 import { useSession, type Named } from './session'
 import { useTask } from './useTask'
 import type { Service } from './exposure'
+import { t } from './i18n'
 
 const { service } = defineProps<{ service?: Service }>()
 const emit = defineEmits<{ saved: []; close: [] }>()
@@ -51,29 +52,29 @@ function save() {
 
 <template>
   <section class="ds-panel">
-    <h2>{{ service ? service.name + ' · 協作授權' : '新增專案或服務' }}</h2>
+    <h2>{{ service ? t('assets.collaborationAccess2', { serviceName: service.name }) : t('assets.addProjectOrService') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <form @submit.prevent="save">
       <template v-if="service">
-        <label>搜尋團隊<input v-model.trim="search" type="search" placeholder="輸入團隊名稱" @keydown.enter.prevent /></label>
+        <label>{{ t('assets.searchTeams') }}<input v-model.trim="search" type="search" :placeholder="t('assets.enterATeamName')" @keydown.enter.prevent /></label>
         <fieldset class="teams">
-          <legend>協作團隊 <span class="muted" role="status">已選 {{ chosen.length }} 個，列出 {{ shown.length }} 個</span></legend>
+          <legend>{{ t('assets.collaboratingTeams') }} <span class="muted" role="status">{{ t('assets.selectedShown', { chosen: chosen.length, shown: shown.length }) }}</span></legend>
           <label v-for="team in shown" :key="team.id"><input v-model="chosen" type="checkbox" :value="team.id" /> {{ team.name }}</label>
-          <p v-if="ready && !shown.length">找不到符合的團隊。</p>
+          <p v-if="ready && !shown.length">{{ t('assets.noMatchingTeams') }}</p>
         </fieldset>
-        <small>僅授權這個服務。取消全部勾選並儲存，會移除所有協作團隊。</small>
+        <small>{{ t('assets.accessAppliesToThisService') }}</small>
       </template>
       <template v-else>
-        <label>類型<select v-model="project" @change="parent = undefined">
-          <option :value="true">專案</option><option :value="false" :disabled="!projects.length">服務</option>
+        <label>{{ t('common.type') }}<select v-model="project" @change="parent = undefined">
+          <option :value="true">{{ t('assets.project2') }}</option><option :value="false" :disabled="!projects.length">{{ t('common.service') }}</option>
         </select></label>
-        <label>{{ project ? '所屬團隊' : '所屬專案' }}<select v-model="parent" required>
+        <label>{{ project ? t('assets.team') : t('assets.project3') }}<select v-model="parent" required>
           <option v-for="item in options" :key="item.id" :value="item.id">{{ item.name }} #{{ item.id }}</option>
         </select></label>
-        <label>名稱<input v-model.trim="name" required /></label>
+        <label>{{ t('common.name') }}<input v-model.trim="name" required /></label>
       </template>
-      <div class="row"><button class="primary" :disabled="busy || !ready">儲存</button>
-        <button type="button" class="quiet" @click="emit('close')">取消</button></div>
+      <div class="row"><button class="primary" :disabled="busy || !ready">{{ t('assets.save') }}</button>
+        <button type="button" class="quiet" @click="emit('close')">{{ t('common.cancel') }}</button></div>
     </form>
   </section>
 </template>

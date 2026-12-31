@@ -4,6 +4,7 @@ import { useSession } from './session'
 import { useTask } from './useTask'
 import { time } from './labels'
 import { providerReason, type AiSettings } from './digest'
+import { t } from './i18n'
 
 const { last } = defineProps<{ last: AiSettings['test'] }>()
 const session = useSession()
@@ -29,17 +30,17 @@ function send() {
 
 <template>
   <section class="ds-panel">
-    <h2>測試供應端</h2>
-    <p class="muted">以一篇虛構報導測試已儲存的設定，不計入篇數上限。</p>
+    <h2>{{ t('administration.testProvider') }}</h2>
+    <p class="muted">{{ t('administration.testsTheSavedSettingsWith') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <div role="status">
       <template v-if="result">
-        <p v-if="result.state === 'waiting'">等待供應端回覆{{ result.error ? '，上次嘗試：' + providerReason(result.error) : '' }}</p>
-        <p v-else-if="result.state === 'failed'">測試失敗：{{ providerReason(result.error) }}（{{ time(result.createdAt) }}）</p>
-        <template v-else><p>測試成功（{{ time(result.finishedAt) }}）。AI 回覆如下：</p><blockquote><strong>{{ result.title }}</strong><p>{{ result.summary }}</p></blockquote></template>
+        <p v-if="result.state === 'waiting'">{{ t('administration.waitingForTheProvider', { error: result.error ? t('administration.lastAttempt', { providerReason: providerReason(result.error) }) : '' }) }}</p>
+        <p v-else-if="result.state === 'failed'">{{ t('administration.testFailed', { providerReason: providerReason(result.error), createdAt: time(result.createdAt) }) }}</p>
+        <template v-else><p>{{ t('administration.testSucceededAiReplied', { finishedAt: time(result.finishedAt) }) }}</p><blockquote><strong>{{ result.title }}</strong><p>{{ result.summary }}</p></blockquote></template>
       </template>
     </div>
-    <div><button type="button" :disabled="busy" @click="send">{{ busy ? '測試中' : '測試' }}</button></div>
+    <div><button type="button" :disabled="busy" @click="send">{{ busy ? t('administration.testing') : t('administration.runTest') }}</button></div>
   </section>
 </template>
 

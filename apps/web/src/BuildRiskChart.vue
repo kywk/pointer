@@ -4,40 +4,41 @@ import { time } from './labels'
 import { ticksFor } from './chart'
 import { buildText, runningText, type TrendBuild } from './exposure'
 import ChartFrame from './ChartFrame.vue'
+import { t } from './i18n'
 
 const { builds } = defineProps<{ builds: TrendBuild[] }>()
 // From the baseline upwards. One hue, since severity is an order.
 const levels = [
-  { key: 'critical', name: '嚴重' }, { key: 'high', name: '重' }, { key: 'medium', name: '中' }, { key: 'low', name: '輕' }, { key: 'unscored', name: 'CVSS 未評分' },
+  { key: 'critical', get name() { return t('assets.critical') } }, { key: 'high', get name() { return t('assets.high') } }, { key: 'medium', get name() { return t('assets.medium') } }, { key: 'low', get name() { return t('assets.low') } }, { key: 'unscored', get name() { return t('common.cvssUnscored') } },
 ] as const
 const total = (b: TrendBuild) => levels.reduce((n, l) => n + b[l.key], 0)
 const ticks = computed(() => ticksFor(Math.max(...builds.map(total))))
 const chosen = shallowRef<number>()
 const shown = computed(() => builds.find(b => b.id === chosen.value) ?? builds.at(-1)!)
 const production = (b: TrendBuild) => b.running.some(r => r.production)
-const figures = (b: TrendBuild) => levels.filter(l => b[l.key]).map(l => l.name + ' ' + b[l.key]).join('、') || '沒有已確認的漏洞'
+const figures = (b: TrendBuild) => levels.filter(l => b[l.key]).map(l => l.name + ' ' + b[l.key]).join(t('common.separator')) || t('assets.noConfirmedVulnerabilities')
 const share = (n: number) => n / ticks.value.at(-1)! * 100 + '%'
 </script>
 
 <template>
-  <ChartFrame title="各建置的已確認漏洞數" :ticks="ticks">
+  <ChartFrame :title="t('assets.confirmedVulnerabilitiesByBuild')" :ticks="ticks">
     <template #legend><span v-for="l in levels" :key="l.key" class="key"><i :class="l.key" />{{ l.name }}</span></template>
     <template #reading>
-      <strong>{{ buildText(shown) }}</strong> 共 {{ total(shown) }} 個。{{ figures(shown) }}<template v-if="shown.kev">，其中 {{ shown.kev }} 個已遭利用</template><template v-if="shown.suspected">。另有 {{ shown.suspected }} 個疑似</template>
-      <div class="muted">{{ time(shown.importedAt) }} 匯入 · {{ shown.running.map(runningText).join('、') || '沒有部署紀錄顯示正在運行' }}</div>
+      <strong>{{ buildText(shown) }}</strong> {{ t('assets.inTotal', { total: total(shown), figures: figures(shown) }) }}<template v-if="shown.kev">{{ t('assets.exploited', { kev: shown.kev }) }}</template><template v-if="shown.suspected">{{ t('assets.moreSuspected', { suspected: shown.suspected }) }}</template>
+      <div class="muted">{{ t('assets.imported', { importedAt: time(shown.importedAt), list: shown.running.map(runningText).join(t('common.separator')) || t('assets.noDeploymentRecordShowsIt') }) }}</div>
     </template>
     <template #plot>
       <div class="columns">
-        <button v-for="b in builds" :key="b.id" type="button" :class="{ chosen: b === shown }" :aria-label="buildText(b) + '：' + figures(b)" @pointerenter="chosen = b.id" @focus="chosen = b.id" @click="chosen = b.id">
+        <button v-for="b in builds" :key="b.id" type="button" :class="{ chosen: b === shown }" :aria-label="t('assets.buildtextFigures', { buildText: buildText(b), figures: figures(b) })" @pointerenter="chosen = b.id" @focus="chosen = b.id" @click="chosen = b.id">
           <span class="stack" :style="{ height: share(total(b)) }"><template v-for="l in levels" :key="l.key"><i v-if="b[l.key]" :class="l.key" :style="{ flexGrow: b[l.key] }" /></template></span>
         </button>
       </div>
     </template>
-    <template #labels><span v-for="b in builds" :key="b.id" class="label"><span>{{ b.version || b.name }}</span><b v-if="production(b)">正式</b></span></template>
+    <template #labels><span v-for="b in builds" :key="b.id" class="label"><span>{{ b.version || b.name }}</span><b v-if="production(b)">{{ t('assets.live') }}</b></span></template>
     <template #table>
-      <table><thead><tr><th>建置</th><th v-for="l in levels" :key="l.key">{{ l.name }}</th><th>疑似</th><th>已遭利用</th><th>運行位置</th></tr></thead>
+      <table><thead><tr><th>{{ t('assets.build') }}</th><th v-for="l in levels" :key="l.key">{{ l.name }}</th><th>{{ t('assets.suspected') }}</th><th>{{ t('common.exploited') }}</th><th>{{ t('assets.runningIn') }}</th></tr></thead>
         <tbody><tr v-for="b in builds" :key="b.id"><th scope="row"><RouterLink :to="'/sboms/' + b.sbomId">{{ buildText(b) }}</RouterLink></th><td v-for="l in levels" :key="l.key">{{ b[l.key] }}</td><td>{{ b.suspected }}</td><td>{{ b.kev }}</td>
-          <td>{{ b.running.map(runningText).join('、') || '無紀錄' }}</td></tr></tbody></table>
+          <td>{{ b.running.map(runningText).join(t('common.separator')) || t('assets.noRecord') }}</td></tr></tbody></table>
     </template>
   </ChartFrame>
 </template>

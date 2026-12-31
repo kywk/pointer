@@ -3,7 +3,7 @@ import { useSession } from './session'
 import { messageOf } from './useTask'
 
 // One download at a time. The notice names the file that was saved.
-export function useExport<F extends string>(done: string) {
+export function useExport<F extends string>(done: () => string) {
   const session = useSession()
   const active = shallowRef<F | null>(null)
   const error = shallowRef('')
@@ -13,7 +13,7 @@ export function useExport<F extends string>(done: string) {
     active.value = format
     error.value = notice.value = ''
     try {
-      notice.value = done + ' ' + await session.download(path, fallback)
+      notice.value = done() + ' ' + await session.download(path, fallback)
     } catch (e) {
       error.value = messageOf(e)
     } finally {

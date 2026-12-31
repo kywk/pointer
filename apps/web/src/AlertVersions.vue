@@ -3,6 +3,7 @@ import { reasonText, verdicts } from './assessment'
 import { conflictText } from './deployment'
 import { blockerText, versionStates, type AlertDetail } from './alert'
 import { time } from './labels'
+import { t } from './i18n'
 
 const { alert } = defineProps<{ alert: AlertDetail }>()
 </script>
@@ -10,39 +11,39 @@ const { alert } = defineProps<{ alert: AlertDetail }>()
 <template>
   <section class="ds-panel" aria-labelledby="alert-versions-title">
     <div class="ds-panel-head">
-      <h3 id="alert-versions-title">受影響版本與部署快照</h3>
+      <h3 id="alert-versions-title">{{ t('alerts.affectedVersionsAndDeploymentSnapshots') }}</h3>
       <div class="row">
-        <RouterLink v-if="alert.environment" :to="'/services/' + alert.service.id + '/deployments'">部署狀態</RouterLink>
-        <RouterLink :to="'/vulnerabilities/' + alert.vulnerability.key">漏洞情報</RouterLink>
+        <RouterLink v-if="alert.environment" :to="'/services/' + alert.service.id + '/deployments'">{{ t('alerts.deploymentStatus') }}</RouterLink>
+        <RouterLink :to="'/vulnerabilities/' + alert.vulnerability.key">{{ t('alerts.vulnerabilityDetails') }}</RouterLink>
       </div>
     </div>
     <article v-for="v in alert.versions" :key="v.id" class="record">
       <div class="row spread">
-        <strong>版本 {{ v.version }} · 建置 {{ v.name }}</strong>
-        <strong v-if="alert.environment && v.status">{{ v.count === null ? '數量未回報' : v.count + ' 個執行個體' }}</strong>
+        <strong>{{ t('alerts.versionBuild2', { version: v.version, build: v.name }) }}</strong>
+        <strong v-if="alert.environment && v.status">{{ v.count === null ? t('alerts.countNotReported') : t('alerts.instance', { count: v.count }) }}</strong>
       </div>
       <div class="row tags">
         <span class="ds-status" :data-tone="v.state === 'affected' && !alert.closedAt ? 'danger' : undefined">{{ versionStates[v.state] }}</span>
-        <span v-if="v.assessment?.reason === 'unlisted_version'" class="ds-status" data-tone="warning">版本範圍不明（未知）</span>
-        <span v-if="v.status === 'removal_reported'" class="ds-status">已回報移除，待快照確認</span>
-        <span>{{ time(v.changedAt) }} 起</span>
-        <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="'建置 ' + v.name + ' 的清冊'">清冊</RouterLink>
+        <span v-if="v.assessment?.reason === 'unlisted_version'" class="ds-status" data-tone="warning">{{ t('common.versionRangeUnclearUnknown') }}</span>
+        <span v-if="v.status === 'removal_reported'" class="ds-status">{{ t('alerts.reportedAsRemovedWaitingFor') }}</span>
+        <span>{{ t('alerts.since', { changedAt: time(v.changedAt) }) }}</span>
+        <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="t('alerts.sbomOfBuild', { build: v.name })">{{ t('alerts.sbom') }}</RouterLink>
       </div>
       <p v-if="v.assessment">
         <RouterLink :to="'/assessments/' + v.assessment.id">{{ v.assessment.component }}</RouterLink>
-        <span class="muted">{{ ' · ' + verdicts[v.assessment.verdict] + '，' + reasonText(v.assessment.reason) }}</span>
+        <span class="muted">{{ t('alerts.verdictReasonText', { verdict: verdicts[v.assessment.verdict], reasonText: reasonText(v.assessment.reason) }) }}</span>
       </p>
-      <p v-else class="muted">此建置版本目前無對應比對判定紀錄。</p>
+      <p v-else class="muted">{{ t('alerts.thisBuildHasNoMatching') }}</p>
     </article>
-    <p v-if="!alert.environment && !alert.closedAt" class="muted">這個建置沒有正式環境的部署紀錄。部署狀態未知時仍需確認。</p>
+    <p v-if="!alert.environment && !alert.closedAt" class="muted">{{ t('alerts.thisBuildHasNoProduction') }}</p>
     <template v-if="!alert.closedAt">
-      <h4>以修復結案的條件</h4>
+      <h4>{{ t('alerts.requirementsToCloseAsFixed') }}</h4>
       <ul v-if="alert.blockers.length">
         <li v-for="b in alert.blockers" :key="b.code">{{ blockerText(b, alert.kind) }}</li>
         <li v-for="c in alert.conflicts" :key="c.code">{{ conflictText(c) }}</li>
       </ul>
-      <p v-else-if="alert.versions.some(v => v.state === 'exited')">證據已齊全。提交修復後即可驗證結案。</p>
-      <p v-else>所有版本均已排除，可用「以不受影響結案」。</p>
+      <p v-else-if="alert.versions.some(v => v.state === 'exited')">{{ t('alerts.theEvidenceIsCompleteSubmit') }}</p>
+      <p v-else>{{ t('alerts.allVersionsHaveBeenExcluded') }}</p>
     </template>
   </section>
 </template>

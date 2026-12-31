@@ -12,6 +12,7 @@ import ComponentList from './ComponentList.vue'
 import DependencyTree from './DependencyTree.vue'
 import ServiceTrail from './ServiceTrail.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import { t } from './i18n'
 
 const route = useRoute()
 const session = useSession()
@@ -45,53 +46,53 @@ watch(() => route.params.id, () => { sbom.value = undefined; load() }, { immedia
   <p v-if="error" role="alert">{{ error }}</p>
   <section v-else-if="!sbom" class="ds-panel"><SkeletonBlock :rows="8" /></section>
   <template v-if="sbom">
-    <ServiceTrail :project="service?.project" :service="sbom.service" :page="{ to: '/sboms/' + sbom.id, name: '建置 ' + sbom.build.name }" />
-    <header class="ds-head"><h1 class="ds-title">{{ sbom.service.name }} · 建置 {{ sbom.build.name }}</h1>
+    <ServiceTrail :project="service?.project" :service="sbom.service" :page="{ to: '/sboms/' + sbom.id, name: t('assets.build3', { buildName: sbom.build.name }) }" />
+    <header class="ds-head"><h1 class="ds-title">{{ t('assets.build4', { serviceName: sbom.service.name, buildName: sbom.build.name }) }}</h1>
       <div class="row tags">
-        <span class="ds-status">{{ sbomStates[sbom.state] }}</span><span v-if="sbom.effective" class="ds-status">目前有效</span>
-        <span v-if="sbom.build.historical" class="ds-status">歷史補登</span>
+        <span class="ds-status">{{ sbomStates[sbom.state] }}</span><span v-if="sbom.effective" class="ds-status">{{ t('assets.current') }}</span>
+        <span v-if="sbom.build.historical" class="ds-status">{{ t('assets.historical') }}</span>
         <span class="ds-status">{{ ingestSources[sbom.build.ingestSource] ?? sbom.build.ingestSource }}</span>
-        <span v-if="sbom.build.branch">分支 {{ sbom.build.branch }}</span>
+        <span v-if="sbom.build.branch">{{ t('assets.branch', { branch: sbom.build.branch }) }}</span>
         <span v-if="sbom.build.commitSha">Commit <code class="mono" :title="sbom.build.commitSha">{{ sbom.build.commitSha.slice(0, 12) }}</code></span>
-        <span>版本 {{ sbom.build.version }}</span><span>第 {{ sbom.number }} 次匯入</span><span>CycloneDX {{ sbom.specVersion }}</span>
-        <span>{{ time(sbom.createdAt) }}</span><span>摘要值 <code class="mono">{{ sbom.digest.slice(0, 12) }}</code></span>
-        <RouterLink :to="'/services/' + sbom.service.id + '/sboms'">歷次清冊</RouterLink>
-        <RouterLink v-if="sbom.effective" :to="{ path: '/assessments', query: { sbom: sbom.id } }">風險判定</RouterLink>
-        <RouterLink v-if="sbom.state === 'ready'" :to="{ path: '/services/' + sbom.service.id + '/comparison', query: { to: sbom.id } }">與其他清冊比較</RouterLink>
+        <span>{{ t('assets.version5', { version: sbom.build.version }) }}</span><span>{{ t('assets.import2', { number: sbom.number }) }}</span><span>CycloneDX {{ sbom.specVersion }}</span>
+        <span>{{ time(sbom.createdAt) }}</span><span>{{ t('assets.digest') }} <code class="mono">{{ sbom.digest.slice(0, 12) }}</code></span>
+        <RouterLink :to="'/services/' + sbom.service.id + '/sboms'">{{ t('assets.sbomHistory') }}</RouterLink>
+        <RouterLink v-if="sbom.effective" :to="{ path: '/assessments', query: { sbom: sbom.id } }">{{ t('assets.assessments') }}</RouterLink>
+        <RouterLink v-if="sbom.state === 'ready'" :to="{ path: '/services/' + sbom.service.id + '/comparison', query: { to: sbom.id } }">{{ t('assets.compareWithAnotherSbom') }}</RouterLink>
       </div>
     </header>
-    <p v-if="sbom.errorCode" role="alert">匯入失敗，{{ reasonOf(sbom.errorCode) }}。</p>
+    <p v-if="sbom.errorCode" role="alert">{{ t('assets.importFailed', { reasonOf: reasonOf(sbom.errorCode) }) }}</p>
     <section class="ds-panel">
-      <h2>原始碼座標</h2>
+      <h2>{{ t('assets.sourceCoordinates') }}</h2>
       <dl v-if="hasSourceCoordinates" class="coords">
-        <dt>匯入方式</dt><dd>{{ ingestSources[sbom.build.ingestSource] ?? sbom.build.ingestSource }}</dd>
-        <template v-if="sbom.build.sourceProvider"><dt>來源平台</dt><dd>{{ sourceProviders[sbom.build.sourceProvider] ?? sbom.build.sourceProvider }}</dd></template>
-        <template v-if="sbom.build.repoUrl"><dt>儲存庫網址</dt><dd><code class="mono">{{ sbom.build.repoUrl }}</code></dd></template>
-        <template v-if="sbom.build.branch"><dt>分支</dt><dd><code class="mono">{{ sbom.build.branch }}</code></dd></template>
+        <dt>{{ t('assets.importMethod') }}</dt><dd>{{ ingestSources[sbom.build.ingestSource] ?? sbom.build.ingestSource }}</dd>
+        <template v-if="sbom.build.sourceProvider"><dt>{{ t('assets.sourcePlatform') }}</dt><dd>{{ sourceProviders[sbom.build.sourceProvider] ?? sbom.build.sourceProvider }}</dd></template>
+        <template v-if="sbom.build.repoUrl"><dt>{{ t('assets.repositoryUrl') }}</dt><dd><code class="mono">{{ sbom.build.repoUrl }}</code></dd></template>
+        <template v-if="sbom.build.branch"><dt>{{ t('assets.branch2') }}</dt><dd><code class="mono">{{ sbom.build.branch }}</code></dd></template>
         <template v-if="sbom.build.commitSha"><dt>Commit SHA</dt><dd><code class="mono">{{ sbom.build.commitSha }}</code></dd></template>
       </dl>
-      <p v-else class="muted">未綁定原始碼座標（受控程式碼分析將無法檢出對應提交）。</p>
+      <p v-else class="muted">{{ t('assets.noSourceCoordinatesLinkedSo') }}</p>
     </section>
     <template v-if="sbom.state === 'ready'">
       <section class="ds-panel">
-        <h2>涵蓋程度</h2>
-        <div class="scroll" tabindex="0" role="region" aria-label="涵蓋程度">
-          <table><thead><tr><th>類別</th><th>狀態</th><th>元件數</th><th>資料缺口</th></tr></thead>
+        <h2>{{ t('assets.coverage') }}</h2>
+        <div class="scroll" tabindex="0" role="region" :aria-label="t('assets.coverage')">
+          <table><thead><tr><th>{{ t('assets.category') }}</th><th>{{ t('assets.status') }}</th><th>{{ t('assets.components2') }}</th><th>{{ t('assets.dataGaps') }}</th></tr></thead>
             <tbody><tr v-for="c in sbom.coverage" :key="c.category">
               <th scope="row">{{ categories[c.category] }}</th><td>{{ coverageStates[c.state] }}</td><td>{{ c.count }}</td>
-              <td>{{ c.gaps.map(gapText).join('、') || '無' }}</td></tr></tbody></table>
+              <td>{{ c.gaps.map(gapText).join(t('common.separator')) || t('assets.none') }}</td></tr></tbody></table>
         </div>
         <div v-if="sbom.unlistedUnknown" class="unlisted">
-          <h3>公告未涵蓋版本（{{ sbom.unlistedUnknown }} 筆）</h3>
-          <p class="muted">以下元件版本不在公告列明範圍內，標註為「版本範圍不明（未知）」。不建立告警，且絕不可視為確認不受影響。</p>
+          <h3>{{ t('assets.versionsNotCoveredByAdvisories', { unlistedUnknown: sbom.unlistedUnknown }) }}</h3>
+          <p class="muted">{{ t('assets.theseComponentVersionsAreOutside') }}</p>
           <ul v-if="unlisted?.items.length">
             <li v-for="a in unlisted.items" :key="a.id">
-              <RouterLink :to="'/assessments/' + a.id">{{ a.vulnerability?.key }} · {{ a.component ? a.component.name + ' ' + (a.component.version || '缺少版本') : categories[a.category] }}</RouterLink>
-              <span class="ds-status gap">版本範圍不明（未知）</span>
+              <RouterLink :to="'/assessments/' + a.id">{{ a.vulnerability?.key }} · {{ a.component ? a.component.name + ' ' + (a.component.version || t('common.noVersion')) : categories[a.category] }}</RouterLink>
+              <span class="ds-status gap">{{ t('common.versionRangeUnclearUnknown') }}</span>
             </li>
           </ul>
-          <p v-if="unlisted && unlisted.total > unlisted.items.length" class="muted">只列出前 {{ unlisted.items.length }} 筆，共 {{ unlisted.total }} 筆。</p>
-          <p><RouterLink :to="{ path: '/assessments', query: { sbom: sbom.id, verdict: 'undetermined' } }">查看全部未知判定</RouterLink></p>
+          <p v-if="unlisted && unlisted.total > unlisted.items.length" class="muted">{{ t('assets.showingTheFirstOf', { items: unlisted.items.length, total: unlisted.total }) }}</p>
+          <p><RouterLink :to="{ path: '/assessments', query: { sbom: sbom.id, verdict: 'undetermined' } }">{{ t('assets.viewAllUnknownAssessments') }}</RouterLink></p>
         </div>
       </section>
       <DependencyTree :key="sbom.id" :sbom-id="sbom.id" :coverage="sbom.coverage" />

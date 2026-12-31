@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { time } from './labels'
 import { conflictText, gapText, stateNames, stateText, type Environment } from './deployment'
+import { t } from './i18n'
 
 const { environment } = defineProps<{ environment: Environment }>()
 const note = computed(() => stateText(environment))
@@ -12,7 +13,7 @@ const note = computed(() => stateText(environment))
     <div class="ds-panel-head">
       <h2 :id="'environment-' + environment.id">{{ environment.name }}</h2>
       <div class="row tags">
-        <span v-if="environment.production" class="ds-status">正式環境</span>
+        <span v-if="environment.production" class="ds-status">{{ t('assets.production') }}</span>
         <span class="ds-status" :data-tone="environment.state === 'unconfirmed' ? 'danger' : undefined">{{ stateNames[environment.state] }}</span>
         <span v-if="environment.completeAt">{{ time(environment.completeAt) }}</span>
       </div>
@@ -24,21 +25,21 @@ const note = computed(() => stateText(environment))
     <p v-else-if="note" class="muted">{{ note }}</p>
     <article v-for="v in environment.versions" :key="v.buildId" class="record">
       <div class="row spread">
-        <strong>{{ v.version ? '版本 ' + v.version + ' · ' : '' }}建置 {{ v.buildId }}</strong>
-        <strong>{{ v.count === null ? '數量未回報' : v.count + ' 個執行個體' }}</strong>
+        <strong>{{ t('assets.build2', { version: v.version ? t('assets.version4', { version: v.version }) : '', buildId: v.buildId }) }}</strong>
+        <strong>{{ v.count === null ? t('assets.countNotReported') : t('assets.instance', { count: v.count }) }}</strong>
       </div>
       <div class="row tags">
-        <span v-if="v.status === 'removal_reported'" class="ds-status">已回報移除，待快照確認</span>
-        <span v-if="v.historical" class="ds-status">歷史補登</span>
+        <span v-if="v.status === 'removal_reported'" class="ds-status">{{ t('assets.reportedAsRemovedWaitingFor') }}</span>
+        <span v-if="v.historical" class="ds-status">{{ t('assets.historical') }}</span>
         <template v-if="v.risks">
-          <span v-if="v.risks.immediate" class="ds-status" data-tone="danger">立即處理 {{ v.risks.immediate }}</span>
-          <span v-if="v.risks.daily" class="ds-status">每日摘要 {{ v.risks.daily }}</span>
-          <span v-if="v.risks.watch">持續觀察 {{ v.risks.watch }}</span>
-          <span v-if="v.risks.suspected" class="ds-status">疑似 {{ v.risks.suspected }}</span>
+          <span v-if="v.risks.immediate" class="ds-status" data-tone="danger">{{ t('assets.immediate', { immediate: v.risks.immediate }) }}</span>
+          <span v-if="v.risks.daily" class="ds-status">{{ t('assets.dailyDigest', { daily: v.risks.daily }) }}</span>
+          <span v-if="v.risks.watch">{{ t('assets.watch', { watch: v.risks.watch }) }}</span>
+          <span v-if="v.risks.suspected" class="ds-status">{{ t('assets.suspected4', { suspected: v.risks.suspected }) }}</span>
         </template>
-        <span>{{ time(v.observedAt) }} 觀測</span>
-        <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="'建置 ' + v.buildId + ' 的清冊'">清冊</RouterLink>
-        <RouterLink v-if="v.sbomId" :to="{ path: '/assessments', query: { sbom: v.sbomId } }" :aria-label="'建置 ' + v.buildId + ' 的風險判定'">風險判定</RouterLink>
+        <span>{{ t('assets.observed', { observedAt: time(v.observedAt) }) }}</span>
+        <RouterLink v-if="v.sbomId" :to="'/sboms/' + v.sbomId" :aria-label="t('assets.sbomOfBuild', { buildId: v.buildId })">{{ t('assets.sbom') }}</RouterLink>
+        <RouterLink v-if="v.sbomId" :to="{ path: '/assessments', query: { sbom: v.sbomId } }" :aria-label="t('assets.assessmentsOfBuild', { buildId: v.buildId })">{{ t('assets.assessments') }}</RouterLink>
       </div>
       <p v-if="v.gap" :class="v.gap === 'digest_unverified' ? 'muted' : 'gap'">{{ gapText(v.gap) }}</p>
     </article>

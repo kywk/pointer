@@ -5,6 +5,7 @@ import { useTask } from './useTask'
 import type { Trend } from './exposure'
 import AlertTrendChart from './AlertTrendChart.vue'
 import BuildRiskChart from './BuildRiskChart.vue'
+import { t } from './i18n'
 
 const { serviceId } = defineProps<{ serviceId: number }>()
 const session = useSession()
@@ -15,12 +16,12 @@ onMounted(() => run(async () => { trend.value = await session.api('services/' + 
 
 <template>
   <section class="ds-panel">
-    <h2>風險趨勢</h2>
+    <h2>{{ t('assets.riskTrend') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="trend">
-      <p v-if="!trend.builds.length">尚無完成比對的清冊，風險尚未評估，無法顯示趨勢。</p>
+      <p v-if="!trend.builds.length">{{ t('assets.noSbomHasBeenMatched') }}</p>
       <template v-else>
-        <p class="muted">所有建置都以目前的情資判定，因此新公布的漏洞也會出現在舊建置。最多顯示最近 12 個建置。</p>
+        <p class="muted">{{ t('assets.allBuildsAreAssessedWith') }}</p>
         <BuildRiskChart :builds="trend.builds" />
         <AlertTrendChart :weeks="trend.weeks" />
       </template>

@@ -10,6 +10,7 @@ import ServiceTabs from './ServiceTabs.vue'
 import DeployedEnvironment from './DeployedEnvironment.vue'
 import DeploymentEntry from './DeploymentEntry.vue'
 import DeploymentHistory from './DeploymentHistory.vue'
+import { t } from './i18n'
 
 const id = Number(useRoute().params.id)
 const session = useSession()
@@ -31,13 +32,13 @@ onMounted(load)
 </script>
 
 <template>
-  <ServiceTrail :project="service?.project" :service="service" :page="{ to: '/services/' + id + '/deployments', name: '部署狀態' }" />
-  <header class="ds-head"><h1 class="ds-title">{{ service ? service.name + ' · ' : '' }}部署狀態</h1></header>
+  <ServiceTrail :project="service?.project" :service="service" :page="{ to: '/services/' + id + '/deployments', name: t('assets.deployments') }" />
+  <header class="ds-head"><h1 class="ds-title">{{ t('assets.deployments2', { serviceName: service ? service.name + ' · ' : '' }) }}</h1></header>
   <ServiceTabs :service-id="id" :tokens="service?.canDeploy" />
   <p v-if="error" role="alert">{{ error }}</p>
   <section v-if="environments && !environments.length" class="ds-panel">
-    <p>尚無部署紀錄，這個服務在哪裡運行仍屬未知。</p>
-    <p class="muted">可由 CD 流程回報，或由主要團隊負責人登錄附證據的紀錄。</p>
+    <p>{{ t('assets.noDeploymentRecordsYetWhere') }}</p>
+    <p class="muted">{{ t('assets.aCdPipelineCanReport') }}</p>
   </section>
   <DeployedEnvironment v-for="e in environments" :key="e.id" :environment="e" />
   <DeploymentEntry v-if="service?.canDeploy && environments" :service-id="id" :environments="environments.map(e => e.name)" @saved="saved" />

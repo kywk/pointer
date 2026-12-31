@@ -9,6 +9,7 @@ import ArticleLines from './ArticleLines.vue'
 import VulnerabilityLines from './VulnerabilityLines.vue'
 import WatchlistEditor from './WatchlistEditor.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import { t } from './i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,25 +42,25 @@ function remove() {
   <section v-else-if="!list" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <template v-if="list">
     <header class="ds-head"><h1 class="ds-title">{{ list.name }}</h1>
-      <div v-if="list.canManage && !editing" class="ds-actions"><button type="button" class="quiet" @click="editing = true">修改</button>
-        <button v-if="!removing" type="button" class="quiet" @click="removing = true">刪除</button>
-        <template v-else><button type="button" class="primary" :disabled="busy" @click="remove">確定刪除</button><button type="button" class="quiet" @click="removing = false">保留</button></template></div>
-      <div class="row tags"><span class="ds-status">{{ list.team ? list.team.name + '全體成員' : '個人' }}</span>
-      <span v-for="t in list.terms" :key="t.kind + t.value">{{ termText(t) }}</span><span v-if="list.severity">嚴重度 {{ severities[list.severity] }}</span>
-      <span>{{ list.notify ? '有新情資時通知' : '不通知' }}</span><span v-if="list.team">由 {{ list.createdBy.name }} 建立</span></div></header>
+      <div v-if="list.canManage && !editing" class="ds-actions"><button type="button" class="quiet" @click="editing = true">{{ t('intelligence.edit') }}</button>
+        <button v-if="!removing" type="button" class="quiet" @click="removing = true">{{ t('intelligence.delete') }}</button>
+        <template v-else><button type="button" class="primary" :disabled="busy" @click="remove">{{ t('intelligence.confirmDeletion') }}</button><button type="button" class="quiet" @click="removing = false">{{ t('intelligence.keep') }}</button></template></div>
+      <div class="row tags"><span class="ds-status">{{ list.team ? t('intelligence.allMembersOf', { teamName: list.team.name }) : t('intelligence.personal') }}</span>
+      <span v-for="term in list.terms" :key="term.kind + term.value">{{ termText(term) }}</span><span v-if="list.severity">{{ t('intelligence.severity2', { severity: severities[list.severity] }) }}</span>
+      <span>{{ list.notify ? t('intelligence.notifyAboutNewIntel') : t('intelligence.noNotifications') }}</span><span v-if="list.team">{{ t('intelligence.createdBy', { createdByName: list.createdBy.name }) }}</span></div></header>
     <WatchlistEditor v-if="editing" :key="list.version" :list="list" @saved="show" @close="editing = false" />
     <p v-if="vulnerabilities.error.value || articles.error.value" role="alert">{{ vulnerabilities.error.value || articles.error.value }}</p>
     <section class="ds-panel">
-      <h2>符合的漏洞 <small v-if="vulnerabilities.page.value">{{ vulnerabilities.page.value.total }} 個</small></h2>
-      <p v-if="vulnerabilities.page.value?.total === 0">目前沒有符合的漏洞。之後收到時會列在這裡。</p>
+      <h2>{{ t('intelligence.matchingVulnerabilities') }} <small v-if="vulnerabilities.page.value">{{ t('intelligence.total', { total: vulnerabilities.page.value.total }) }}</small></h2>
+      <p v-if="vulnerabilities.page.value?.total === 0">{{ t('intelligence.noMatchingVulnerabilitiesYetNew') }}</p>
       <VulnerabilityLines :items="vulnerabilities.items.value" />
-      <button v-if="vulnerabilities.page.value?.nextCursor" type="button" class="quiet" :disabled="vulnerabilities.busy.value" @click="vulnerabilities.more">載入更多漏洞</button>
+      <button v-if="vulnerabilities.page.value?.nextCursor" type="button" class="quiet" :disabled="vulnerabilities.busy.value" @click="vulnerabilities.more">{{ t('intelligence.loadMoreVulnerabilities') }}</button>
     </section>
     <section class="ds-panel">
-      <h2>相關報導 <small v-if="articles.page.value">{{ articles.page.value.total }} 篇</small></h2>
-      <p v-if="articles.page.value?.total === 0">目前沒有相關報導。</p>
+      <h2>{{ t('intelligence.relatedArticles') }} <small v-if="articles.page.value">{{ t('intelligence.total2', { total: articles.page.value.total }) }}</small></h2>
+      <p v-if="articles.page.value?.total === 0">{{ t('intelligence.noRelatedArticlesYet2') }}</p>
       <ArticleLines :items="articles.items.value" />
-      <button v-if="articles.page.value?.nextCursor" type="button" class="quiet" :disabled="articles.busy.value" @click="articles.more">載入更多報導</button>
+      <button v-if="articles.page.value?.nextCursor" type="button" class="quiet" :disabled="articles.busy.value" @click="articles.more">{{ t('intelligence.loadMoreArticles') }}</button>
     </section>
   </template>
 </template>

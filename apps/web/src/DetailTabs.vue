@@ -2,6 +2,7 @@
 import { computed, nextTick, useId, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiIcon from './UiIcon.vue'
+import { useTabInView } from './useTabInView'
 
 // One record, several tasks. Every part stays mounted, so that nothing that was
 // typed is lost and a printed page holds the whole record. The address keeps
@@ -13,6 +14,7 @@ const router = useRouter()
 const uid = useId()
 const list = useTemplateRef<HTMLElement>('list')
 const selected = computed(() => tabs.find(tab => tab.id === route.query.tab)?.id ?? tabs[0]!.id)
+useTabInView(list, selected)
 
 function choose(id: T) {
   const query = { ...route.query, tab: id === tabs[0]!.id ? undefined : id }

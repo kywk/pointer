@@ -2,6 +2,7 @@
 import type { Page } from './session'
 import type { Impact } from './exposure'
 import ServiceImpact from './ServiceImpact.vue'
+import { t } from './i18n'
 
 // The only part of a vulnerability that differs between readers.
 const { vulnerability, page, items, busy, error, more } = defineProps<{
@@ -18,15 +19,15 @@ const { vulnerability, page, items, busy, error, more } = defineProps<{
 <template>
   <section class="ds-panel" aria-labelledby="company-impact-title">
     <div class="ds-panel-head">
-      <h3 id="company-impact-title">公司內部影響</h3>
-      <RouterLink :to="{ path: '/assessments', query: { q: vulnerability } }">全部判定</RouterLink>
+      <h3 id="company-impact-title">{{ t('intelligence.internalImpact') }}</h3>
+      <RouterLink :to="{ path: '/assessments', query: { q: vulnerability } }">{{ t('intelligence.allAssessments') }}</RouterLink>
     </div>
-    <p v-if="error && !page" class="muted">影響資料未取得，無法判定。</p>
+    <p v-if="error && !page" class="muted">{{ t('intelligence.impactDataCouldNotBe') }}</p>
     <template v-if="page">
-      <p v-if="!page.total">你可查看的服務沒有命中這個漏洞。尚未匯入清冊的服務風險尚未評估，不能視為安全。</p>
-      <p v-else class="muted">{{ page.total }} 個你可查看的服務命中或曾經命中。</p>
+      <p v-if="!page.total">{{ t('intelligence.noneOfTheServicesYou') }}</p>
+      <p v-else class="muted">{{ t('intelligence.serviceYouCanViewMatches', { total: page.total }) }}</p>
       <ServiceImpact v-for="i in items" :key="i.service.id" :impact="i" />
-      <button v-if="page.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多服務</button>
+      <button v-if="page.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('intelligence.loadMoreServices') }}</button>
     </template>
   </section>
 </template>

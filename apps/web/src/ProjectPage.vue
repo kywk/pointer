@@ -10,6 +10,7 @@ import RiskSummary from './RiskSummary.vue'
 import ServiceLines from './ServiceLines.vue'
 import ServiceTrail from './ServiceTrail.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import { t } from './i18n'
 
 const id = Number(useRoute().params.id)
 const router = useRouter()
@@ -37,14 +38,14 @@ function saved(renamed: boolean) {
   <template v-if="project">
     <ServiceTrail :project="project" />
     <header class="ds-head"><h1 class="ds-title">{{ project.name }}</h1>
-      <button v-if="session.owners.includes(project.teamId)" type="button" class="quiet" @click="editing = !editing">維護專案</button>
-      <div class="row tags"><RiskSummary v-if="project.services" :alerts="project.alerts" :comparison="project.comparison" /><span>負責團隊 {{ project.team.name }}</span></div></header>
+      <button v-if="session.owners.includes(project.teamId)" type="button" class="quiet" @click="editing = !editing">{{ t('assets.manageProject') }}</button>
+      <div class="row tags"><RiskSummary v-if="project.services" :alerts="project.alerts" :comparison="project.comparison" /><span>{{ t('assets.owningTeam', { teamName: project.team.name }) }}</span></div></header>
     <OrganizationEditor v-if="editing" kind="projects" :item="{ ...project, canManage: true, disabledAt: null }" @saved="saved" @close="editing = false" />
     <section class="ds-panel">
-      <div class="ds-panel-head"><h2>服務</h2><span v-if="page" class="muted">{{ page.total }} 個可查看的服務</span></div>
-      <p v-if="page && !page.total" class="ds-empty">這個專案沒有你可查看的服務。</p>
+      <div class="ds-panel-head"><h2>{{ t('assets.services') }}</h2><span v-if="page" class="muted">{{ t('assets.serviceYouCanView', { total: page.total }) }}</span></div>
+      <p v-if="page && !page.total" class="ds-empty">{{ t('assets.thisProjectHasNoServices') }}</p>
       <ServiceLines :services="items" in-project />
-      <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+      <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
     </section>
   </template>
 </template>

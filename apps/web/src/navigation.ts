@@ -5,26 +5,26 @@ declare module 'vue-router' {
 }
 // Either administrator may open a page marked with 'any'.
 export type Admin = boolean | 'any'
-export type Section = { id: string; name: string; pages: { to: string; name: string; icon: string; admin?: Admin }[] }
+export type Section = { id: string; pages: { to: string; icon: string; admin?: Admin }[] }
 
 export const SIDEBAR_PREFERENCE_KEY = 'pointer.sidebar'
 export type SidebarPreference = 'expanded' | 'compact'
 
 // The first page of a section is where its name leads.
 export const sections: Section[] = [
-  { id: 'overview', name: '總覽', pages: [{ to: '/', name: '總覽', icon: 'overview' }] },
-  { id: 'intelligence', name: '威脅情報', pages: [
-    { to: '/news', name: '資安新聞', icon: 'news' }, { to: '/daily', name: '每日情資', icon: 'calendar' }, { to: '/vulnerabilities', name: '漏洞資料庫', icon: 'database' }, { to: '/kev', name: '已知遭利用', icon: 'target' },
-    { to: '/watchlists', name: '關注清單', icon: 'eye' }, { to: '/intelligence', name: '原始文件', icon: 'document' }, { to: '/sources', name: '情資來源', icon: 'feed' }, { to: '/imports', name: '離線匯入', icon: 'upload' },
+  { id: 'overview', pages: [{ to: '/', icon: 'overview' }] },
+  { id: 'intelligence', pages: [
+    { to: '/news', icon: 'news' }, { to: '/daily', icon: 'calendar' }, { to: '/vulnerabilities', icon: 'database' }, { to: '/kev', icon: 'target' },
+    { to: '/watchlists', icon: 'eye' }, { to: '/intelligence', icon: 'document' }, { to: '/sources', icon: 'feed' }, { to: '/imports', icon: 'upload' },
   ] },
-  { id: 'inventory', name: '軟體資產', pages: [{ to: '/services', name: '專案與服務', icon: 'server' }, { to: '/components', name: '元件', icon: 'inventory' }] },
-  { id: 'alerts', name: '告警與處理', pages: [{ to: '/alerts', name: '告警', icon: 'alerts' }, { to: '/assessments', name: '風險判定', icon: 'checklist' }] },
-  { id: 'notifications', name: '通知中心', pages: [{ to: '/notifications', name: '通知', icon: 'notifications' }, { to: '/notification-policies', name: '收件設定', icon: 'administration' }] },
-  { id: 'administration', name: '系統管理', pages: [
-    { to: '/accounts', name: '團隊與帳號', icon: 'user', admin: true }, { to: '/integrations', name: '整合憑證', icon: 'key', admin: true },
-    { to: '/notification-settings', name: '通知設定', icon: 'notifications', admin: true }, { to: '/ai', name: 'AI 助理', icon: 'message', admin: true },
-    { to: '/code-analysis', name: '程式碼分析代理', icon: 'code', admin: true }, { to: '/deliveries', name: '派送紀錄', icon: 'send', admin: true },
-    { to: '/recovery', name: '備份與復原', icon: 'history', admin: true }, { to: '/retention', name: '資料保存', icon: 'archive', admin: 'any' }, { to: '/audit', name: '稽核紀錄', icon: 'list', admin: true },
+  { id: 'inventory', pages: [{ to: '/services', icon: 'server' }, { to: '/components', icon: 'inventory' }] },
+  { id: 'alerts', pages: [{ to: '/alerts', icon: 'alerts' }, { to: '/assessments', icon: 'checklist' }] },
+  { id: 'notifications', pages: [{ to: '/notifications', icon: 'notifications' }, { to: '/notification-policies', icon: 'administration' }] },
+  { id: 'administration', pages: [
+    { to: '/accounts', icon: 'user', admin: true }, { to: '/integrations', icon: 'key', admin: true },
+    { to: '/notification-settings', icon: 'notifications', admin: true }, { to: '/ai', icon: 'message', admin: true },
+    { to: '/code-analysis', icon: 'code', admin: true }, { to: '/deliveries', icon: 'send', admin: true },
+    { to: '/recovery', icon: 'history', admin: true }, { to: '/retention', icon: 'archive', admin: 'any' }, { to: '/audit', icon: 'list', admin: true },
   ] },
 ]
 

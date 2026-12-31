@@ -5,6 +5,7 @@ import { useTask } from './useTask'
 import { day, reasonOf, runStates, sourceKinds, time } from './labels'
 import SourceEditor from './SourceEditor.vue'
 import TrustReviews from './TrustReviews.vue'
+import { t } from './i18n'
 
 type Run = {
   id: number; state: string; startedAt: string; finishedAt: string | null
@@ -35,10 +36,10 @@ function saved() {
 }
 function sync(source: Source) {
   run(async () => {
-    notice.value = source.name + ' 更新中…'
+    notice.value = t('intelligence.updating', { sourceName: source.name })
     const { jobId } = await session.start('sources/' + source.id + '/sync', crypto.randomUUID())
     const job = await session.finished(jobId)
-    notice.value = source.name + ' 更新' + runStates[job.state] + (job.errorCode ? '，' + reasonOf(job.errorCode) : '')
+    notice.value = t('intelligence.update', { sourceName: source.name, state: runStates[job.state], errorCode: job.errorCode ? t('intelligence.reasonof', { reasonOf: reasonOf(job.errorCode) }) : '' })
     await load()
   })
 }
@@ -48,52 +49,51 @@ function showRuns(source: Source) {
     history.value = { id: source.id, runs: (await session.api<{ items: Run[] }>('sources/' + source.id + '/runs?limit=10')).items }
   })
 }
-const counts = (r: Run) => `新增 ${r.added}、修訂 ${r.revised}、未變 ${r.unchanged}、拒收 ${r.rejected}`
+const counts = (r: Run) => t('intelligence.addedRevisedUnchangedRejected', { added: r.added, revised: r.revised, unchanged: r.unchanged, rejected: r.rejected })
 </script>
 
 <template>
-  <header class="ds-head"><h1 class="ds-title">情資來源</h1>
-    <button v-if="session.admin" type="button" :class="{ primary: !editing }" @click="editing = {}">新增來源</button></header>
+  <header class="ds-head"><h1 class="ds-title">{{ t('intelligence.intelSources') }}</h1>
+    <button v-if="session.admin" type="button" :class="{ primary: !editing }" @click="editing = {}">{{ t('intelligence.addSource') }}</button></header>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <SourceEditor v-if="editing" :key="editing.source?.id" :source="editing.source" :trust="editing.trust" @saved="saved" @close="editing = undefined" />
   <TrustReviews v-if="session.admin || session.security" :key="reviews" @decided="run(load)" />
   <section class="ds-panel">
-    <p v-if="!busy && !sources.length">尚未設定來源。</p>
+    <p v-if="!busy && !sources.length">{{ t('intelligence.noSourcesYet') }}</p>
     <article v-for="s in sources" :key="s.id" class="record">
       <div class="row spread">
-        <div><strong>{{ s.name }}</strong> <span class="ds-status">{{ s.trust }} 級</span>
-          <span v-if="s.offline" class="ds-status">離線匯入</span><span v-else-if="!s.enabled" class="ds-status">已停用</span><span v-if="s.overdue" class="ds-status" data-tone="danger">更新逾期</span>
-          <span v-if="s.pendingReview" class="ds-status">等級待審</span>
-          <div class="muted">{{ sourceKinds[s.kind] }} · <template v-if="!s.offline">每 {{ s.intervalMinutes }} 分鐘 · </template>{{ s.url }}</div></div>
+        <div><strong>{{ s.name }}</strong> <span class="ds-status">{{ t('intelligence.level5', { trust: s.trust }) }}</span>
+          <span v-if="s.offline" class="ds-status">{{ t('intelligence.offlineImport') }}</span><span v-else-if="!s.enabled" class="ds-status">{{ t('intelligence.disabled') }}</span><span v-if="s.overdue" class="ds-status" data-tone="danger">{{ t('intelligence.updateOverdue') }}</span>
+          <span v-if="s.pendingReview" class="ds-status">{{ t('intelligence.levelUnderReview') }}</span>
+          <div class="muted">{{ sourceKinds[s.kind] }} · <template v-if="!s.offline">{{ t('intelligence.everyMinute', { intervalMinutes: s.intervalMinutes }) }}</template>{{ s.url }}</div></div>
         <div class="row">
-          <button type="button" class="quiet" :disabled="busy" @click="showRuns(s)">更新紀錄</button>
-          <button v-if="session.admin && s.enabled" type="button" class="quiet" :disabled="busy" @click="sync(s)">立即更新</button>
-          <button v-if="session.admin" type="button" class="quiet" @click="editing = { source: s }">調整排程</button>
-          <button v-if="(session.admin || session.security) && !s.pendingReview" type="button" class="quiet" @click="editing = { source: s, trust: true }">申請調整等級</button>
+          <button type="button" class="quiet" :disabled="busy" @click="showRuns(s)">{{ t('intelligence.updateHistory') }}</button>
+          <button v-if="session.admin && s.enabled" type="button" class="quiet" :disabled="busy" @click="sync(s)">{{ t('intelligence.updateNow') }}</button>
+          <button v-if="session.admin" type="button" class="quiet" @click="editing = { source: s }">{{ t('intelligence.changeSchedule2') }}</button>
+          <button v-if="(session.admin || session.security) && !s.pendingReview" type="button" class="quiet" @click="editing = { source: s, trust: true }">{{ t('intelligence.requestLevelChange') }}</button>
         </div>
       </div>
-      <p v-if="s.gap">{{ time(s.gap.from) }} 至 {{ time(s.gap.to) }} 的變更可能漏收。
-        補救步驟：停用來源 → 匯入涵蓋該期間的離線情資包 → 重新啟用。</p>
+      <p v-if="s.gap">{{ t('intelligence.changesFromToMayBe', { from: time(s.gap.from), to: time(s.gap.to) }) }}</p>
       <dl class="facts">
         <template v-if="s.offline">
-          <div><dt>匯入時間</dt><dd>{{ time(s.importedAt) }}</dd></div>
-          <div><dt>連網主機讀取時間</dt><dd>{{ time(s.collectedAt) }}</dd></div>
+          <div><dt>{{ t('intelligence.importedAt') }}</dt><dd>{{ time(s.importedAt) }}</dd></div>
+          <div><dt>{{ t('intelligence.readByConnectedHostAt') }}</dt><dd>{{ time(s.collectedAt) }}</dd></div>
         </template>
         <template v-else>
-        <div><dt>最後成功</dt><dd>{{ time(s.lastSuccess) }}</dd></div>
-        <div><dt>最近嘗試</dt><dd>{{ time(s.lastAttempt) }}</dd></div>
-        <div><dt>連續失敗</dt><dd>{{ s.failures }} 次</dd></div>
+        <div><dt>{{ t('intelligence.lastSuccess') }}</dt><dd>{{ time(s.lastSuccess) }}</dd></div>
+        <div><dt>{{ t('intelligence.lastAttempt') }}</dt><dd>{{ time(s.lastAttempt) }}</dd></div>
+        <div><dt>{{ t('intelligence.failuresInARow') }}</dt><dd>{{ t('intelligence.failures', { failures: s.failures }) }}</dd></div>
         </template>
-        <div><dt>涵蓋範圍</dt><dd>{{ s.coveredTo ? day(s.coveredFrom) + ' 至 ' + time(s.coveredTo) : '尚無資料' }}</dd></div>
-        <div v-if="s.progress"><dt>首次載入</dt><dd><progress :value="s.progress.done" :max="s.progress.total" aria-label="首次載入進度"></progress> {{ s.progress.done }} / {{ s.progress.total }}</dd></div>
-        <div v-if="s.lastRun"><dt>最近結果</dt><dd>{{ runStates[s.lastRun.state] }}<template v-if="s.lastRun.errorCode">，{{ reasonOf(s.lastRun.errorCode) }}</template>。{{ counts(s.lastRun) }}</dd></div>
+        <div><dt>{{ t('intelligence.coverage') }}</dt><dd>{{ s.coveredTo ? t('intelligence.to', { coveredFrom: day(s.coveredFrom), coveredTo: time(s.coveredTo) }) : t('intelligence.noDataYet') }}</dd></div>
+        <div v-if="s.progress"><dt>{{ t('intelligence.initialLoad') }}</dt><dd><progress :value="s.progress.done" :max="s.progress.total" :aria-label="t('intelligence.initialLoadProgress')"></progress> {{ s.progress.done }} / {{ s.progress.total }}</dd></div>
+        <div v-if="s.lastRun"><dt>{{ t('intelligence.lastResult') }}</dt><dd>{{ runStates[s.lastRun.state] }}<template v-if="s.lastRun.errorCode">{{ t('intelligence.reasonof', { reasonOf: reasonOf(s.lastRun.errorCode) }) }}</template>{{ t('intelligence.counts', { counts: counts(s.lastRun) }) }}</dd></div>
       </dl>
       <ol v-if="history?.id === s.id" class="runs">
-        <li v-for="r in history.runs" :key="r.id">{{ time(r.startedAt) }} {{ runStates[r.state] }}，{{ counts(r) }}
-          <template v-if="r.errorCode">，{{ reasonOf(r.errorCode) }}</template>
-          <div v-if="r.rejectedIds.length" class="muted">拒收 {{ r.rejectedIds.join('、') }}</div></li>
-        <li v-if="!history.runs.length">尚無更新紀錄。</li>
+        <li v-for="r in history.runs" :key="r.id">{{ t('intelligence.startedatStateCounts', { startedAt: time(r.startedAt), state: runStates[r.state], counts: counts(r) }) }}
+          <template v-if="r.errorCode">{{ t('intelligence.reasonof', { reasonOf: reasonOf(r.errorCode) }) }}</template>
+          <div v-if="r.rejectedIds.length" class="muted">{{ t('intelligence.rejected', { list: r.rejectedIds.join(t('common.separator')) }) }}</div></li>
+        <li v-if="!history.runs.length">{{ t('intelligence.noUpdatesYet') }}</li>
       </ol>
     </article>
   </section>

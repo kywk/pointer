@@ -1,3 +1,4 @@
+import { labelMap } from './i18n'
 import type { Named } from './session'
 import type { AlertLine } from './notification'
 import type { CompareState } from './exposure'
@@ -85,16 +86,16 @@ export type Overview = {
   progress: { states: Record<string, number>; items: (AlertLine & { affected: string[]; exited: string[] })[] } | null
 }
 
-export const severities: Record<string, string> = {
-  critical: '嚴重（9.0 以上）', high: '重以上（7.0 起）', medium: '中以上（4.0 起）', low: '輕以上（有評分）',
-}
+export const severities: Record<string, string> = labelMap({
+  critical: 'intelligence.critical90OrHigher', high: 'intelligence.highOrHigherFrom7', medium: 'intelligence.mediumOrHigherFrom4', low: 'intelligence.lowOrHigherScored',
+})
 export const severityOf = (score: number | null) => severityTier(score).label
-export const termKinds: Record<string, string> = {
-  product: '產品', package: '套件', vendor: '供應商', keyword: '關鍵字', category: '技術分類', vulnerability: '漏洞編號',
-}
-export const techCategories: Record<string, string> = {
-  operating_system: '作業系統', network: '網路設備與 VPN', web: '網站與應用程式框架', runtime: '程式語言與執行環境', database: '資料庫',
-  cloud: '容器與雲端', browser: '瀏覽器', identity: '身分驗證', collaboration: '郵件與協作', supply_chain: '軟體供應鏈',
-}
+export const termKinds: Record<string, string> = labelMap({
+  product: 'intelligence.product', package: 'intelligence.package', vendor: 'intelligence.vendor', keyword: 'intelligence.keyword', category: 'intelligence.technology', vulnerability: 'intelligence.vulnerabilityId',
+})
+export const techCategories: Record<string, string> = labelMap({
+  operating_system: 'intelligence.operatingSystems', network: 'intelligence.networkDevicesAndVpn', web: 'intelligence.webAndApplicationFrameworks', runtime: 'intelligence.programmingLanguagesAndRuntimes', database: 'intelligence.databases',
+  cloud: 'intelligence.containersAndCloud', browser: 'intelligence.browsers', identity: 'intelligence.authentication', collaboration: 'intelligence.emailAndCollaboration', supply_chain: 'intelligence.softwareSupplyChain',
+})
 export const termText = (t: Term) => termKinds[t.kind] + ' ' + (t.kind === 'category' ? techCategories[t.value] ?? t.value : t.value)
 export const vulnerabilityPath = (key: string) => '/vulnerabilities/' + encodeURIComponent(key)

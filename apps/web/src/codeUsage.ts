@@ -1,3 +1,4 @@
+import { labelMap, t } from './i18n'
 import type { Named } from './session'
 import type { Step } from './inventory'
 
@@ -93,27 +94,27 @@ export type ReachabilitySettings = {
 
 export type CodeUsageFilterOption = { value: string; label: string }
 
-export const codeUsageLabels: Record<CodeUsageVerdict | 'unanalyzed', string> = {
-  used: '確認使用',
-  possibly_used: '疑似使用',
-  not_used: '未發現使用',
-  undetermined: '無法判定',
-  pending: '分析中',
-  unanalyzed: '尚未分析',
-}
+export const codeUsageLabels: Record<CodeUsageVerdict | 'unanalyzed', string> = labelMap({
+  used: 'alerts.used',
+  possibly_used: 'alerts.possiblyUsed',
+  not_used: 'alerts.noUseFound',
+  undetermined: 'alerts.undetermined',
+  pending: 'alerts.analyzing',
+  unanalyzed: 'alerts.notAnalyzed',
+})
 
 export const codeUsageIndividualOptions: CodeUsageFilterOption[] = [
-  { value: 'used', label: '確認使用' },
-  { value: 'possibly_used', label: '疑似使用' },
-  { value: 'not_used', label: '未發現使用' },
-  { value: 'undetermined', label: '無法判定' },
-  { value: 'pending', label: '分析中' },
-  { value: 'unanalyzed', label: '尚未分析' },
+  { value: 'used', get label() { return t('alerts.used') } },
+  { value: 'possibly_used', get label() { return t('alerts.possiblyUsed') } },
+  { value: 'not_used', get label() { return t('alerts.noUseFound') } },
+  { value: 'undetermined', get label() { return t('alerts.undetermined') } },
+  { value: 'pending', get label() { return t('alerts.analyzing') } },
+  { value: 'unanalyzed', get label() { return t('alerts.notAnalyzed') } },
 ]
 
 export const codeUsageFunnelGroupOptions: CodeUsageFilterOption[] = [
-  { value: 'used,possibly_used', label: '實際用到（確認＋疑似）' },
-  { value: 'not_used,undetermined,pending,unanalyzed', label: '未發現使用／待分析' },
+  { value: 'used,possibly_used', get label() { return t('alerts.inUseUsedPossiblyUsed') } },
+  { value: 'not_used,undetermined,pending,unanalyzed', get label() { return t('alerts.noUseFoundNotAnalyzed') } },
 ]
 
 export const codeUsageFilterOptions: CodeUsageFilterOption[] = [
@@ -121,14 +122,14 @@ export const codeUsageFilterOptions: CodeUsageFilterOption[] = [
   ...codeUsageFunnelGroupOptions,
 ]
 
-const failureReasons: Record<string, string> = {
-  missing_coordinates: '缺少原始碼座標，無法派送受控分析代理',
-  agent_off: '受控分析代理未啟用',
-  agent_timeout: '受控分析代理分析逾時',
-  agent_unauthorized: '受控分析代理無權限存取儲存庫',
-  unsupported_language: '不支援的程式語言或建置系統',
-  agent_failed: '受控分析代理執行失敗',
-}
+const failureReasons: Record<string, string> = labelMap({
+  missing_coordinates: 'alerts.noSourceCoordinatesSoThe',
+  agent_off: 'alerts.theManagedAnalysisAgentIs',
+  agent_timeout: 'alerts.theManagedAnalysisAgentTimed',
+  agent_unauthorized: 'alerts.theManagedAnalysisAgentHas',
+  unsupported_language: 'alerts.unsupportedProgrammingLanguageOrBuild',
+  agent_failed: 'alerts.theManagedAnalysisAgentFailed',
+})
 
 export function failureReasonText(code?: string | null): string {
   if (!code) return ''

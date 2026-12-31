@@ -4,6 +4,7 @@ import { day } from './labels'
 import { ticksFor } from './chart'
 import type { TrendWeek } from './exposure'
 import ChartFrame from './ChartFrame.vue'
+import { locale, t } from './i18n'
 
 const { weeks } = defineProps<{ weeks: TrendWeek[] }>()
 const ticks = computed(() => ticksFor(Math.max(...weeks.map(w => w.unfinished))))
@@ -12,22 +13,22 @@ const shown = computed(() => weeks[chosen.value] ?? weeks.at(-1)!)
 const points = computed(() => weeks.map((w, i) => ({ x: (i + .5) / weeks.length * 100, y: 100 - w.unfinished / ticks.value.at(-1)! * 100 })))
 const line = computed(() => points.value.map(p => p.x + ',' + p.y).join(' '))
 const area = computed(() => `${points.value[0]!.x},100 ${line.value} ${points.value.at(-1)!.x},100`)
-const span = (w: TrendWeek) => day(w.from) + ' 至 ' + day(w.to)
-const short = (value: string) => new Date(value).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })
+const span = (w: TrendWeek) => t('alerts.to', { from: day(w.from), to: day(w.to) })
+const short = (value: string) => new Date(value).toLocaleDateString(locale.value, { month: 'numeric', day: 'numeric' })
 </script>
 
 <template>
-  <ChartFrame title="每週結束時的未結告警數" :ticks="ticks">
-    <template #reading><strong>未結 {{ shown.unfinished }}</strong> · 當週新增 {{ shown.opened }}、結案 {{ shown.closed }}<div class="muted">{{ span(shown) }}</div></template>
+  <ChartFrame :title="t('alerts.openAlertsAtTheEnd')" :ticks="ticks">
+    <template #reading><strong>{{ t('alerts.open2', { unfinished: shown.unfinished }) }}</strong> {{ t('alerts.newAndClosedThisWeek', { opened: shown.opened, closed: shown.closed }) }}<div class="muted">{{ span(shown) }}</div></template>
     <template #plot>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon :points="area" /><polyline :points="line" /></svg>
       <i class="dot" :style="{ left: points[chosen]!.x + '%', top: points[chosen]!.y + '%' }" />
-      <div class="columns"><button v-for="(w, i) in weeks" :key="w.from" type="button" :class="{ chosen: i === chosen }" :aria-label="span(w) + '：未結 ' + w.unfinished + '，新增 ' + w.opened + '，結案 ' + w.closed"
+      <div class="columns"><button v-for="(w, i) in weeks" :key="w.from" type="button" :class="{ chosen: i === chosen }" :aria-label="t('alerts.openNewClosed', { span: span(w), unfinished: w.unfinished, opened: w.opened, closed: w.closed })"
         @pointerenter="chosen = i" @focus="chosen = i" @click="chosen = i" /></div>
     </template>
     <template #labels><span v-for="w in weeks" :key="w.from" class="label">{{ short(w.to) }}</span></template>
     <template #table>
-      <table><thead><tr><th>期間</th><th>新增</th><th>結案</th><th>期末未結</th></tr></thead>
+      <table><thead><tr><th>{{ t('alerts.period') }}</th><th>{{ t('common.new') }}</th><th>{{ t('alerts.closed') }}</th><th>{{ t('alerts.openAtEnd') }}</th></tr></thead>
         <tbody><tr v-for="w in weeks" :key="w.from"><th scope="row">{{ span(w) }}</th><td>{{ w.opened }}</td><td>{{ w.closed }}</td><td>{{ w.unfinished }}</td></tr></tbody></table>
     </template>
   </ChartFrame>

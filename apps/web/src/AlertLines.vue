@@ -4,6 +4,7 @@ import { states } from './alert'
 import { events, type AlertLine } from './notification'
 import CodeUsageBadge from './CodeUsageBadge.vue'
 import SeverityBadge from './SeverityBadge.vue'
+import { t } from './i18n'
 
 const { items } = defineProps<{ items: AlertLine[] }>()
 </script>
@@ -14,11 +15,11 @@ const { items } = defineProps<{ items: AlertLine[] }>()
     <div class="row tags">
       <span v-if="a.event && events[a.event]" class="ds-status">{{ events[a.event] }}</span>
       <SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" />
-      <span class="ds-status">目前 {{ states[a.state] }}</span>
+      <span class="ds-status">{{ t('alerts.now', { state: states[a.state] }) }}</span>
       <CodeUsageBadge :verdict="a.codeUsageVerdict" compact />
-      <span>{{ a.environment ? '正式環境 ' + a.environment : '建置版本預警' }}</span>
-      <span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span>
-      <span v-if="a.acceptedUntil">接受風險至 {{ time(a.acceptedUntil) }}</span><span v-else>{{ time(a.openedAt) }}</span>
+      <span>{{ a.environment ? t('alerts.production', { environment: a.environment }) : t('common.buildWarning') }}</span>
+      <span>{{ a.assignee ? t('common.owner', { assigneeName: a.assignee.name }) : t('common.noOwner') }}</span>
+      <span v-if="a.acceptedUntil">{{ t('alerts.riskAcceptedUntil', { acceptedUntil: time(a.acceptedUntil) }) }}</span><span v-else>{{ time(a.openedAt) }}</span>
     </div>
   </article>
 </template>

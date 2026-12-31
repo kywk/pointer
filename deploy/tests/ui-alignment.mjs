@@ -221,6 +221,8 @@ async function exercise(browser, width, height) {
     { id: 10, name: 'agent-callback', kind: 'agent', environment: null, serviceId: null, version: 1, revokedAt: null, lastUsedAt: null },
   ]
   const exportedFormats = []
+  // Chinese that the answers contain. It stays as it is in English.
+  const served = new Set()
 
   await page.route('**/*', async route => {
     const request = route.request()
@@ -231,7 +233,13 @@ async function exercise(browser, width, height) {
       return route.fulfill({ path: dist + path })
     }
     const key = url.pathname.slice(8)
-    const reply = (json, status = 200) => route.fulfill({ json, status })
+    const reply = (json, status = 200) => {
+      JSON.stringify(json, (_, value) => {
+        if (typeof value === 'string' && /\p{Script=Han}/u.test(value)) served.add(value)
+        return value
+      })
+      return route.fulfill({ json, status })
+    }
     switch (key) {
       case 'status': return reply({ version: 'dev', status: 'ready' })
       case 'sessions/options': return reply({ oidc: true, csrf: 'fixture' })
@@ -653,8 +661,19 @@ async function exercise(browser, width, height) {
   await button('深色').click()
   assert.equal(await button('深色').getAttribute('aria-pressed'), 'true')
   assert.equal(await ground(), dark)
+  // English is fetched on first use. Without it the language stays and a second try works.
+  const english = /\/assets\/en-[^/]+\.js$/
+  await page.route(english, route => route.abort())
+  await button('English').click()
+  await page.getByText('英文介面載入失敗。請再選一次 English，或重新整理頁面。').waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.lang + localStorage.getItem('dogstack.locale')), 'zh-TWnull')
+  assert.equal(await button('繁體中文').getAttribute('aria-pressed'), 'true')
+  await check('locale-failed')
+  await page.unroute(english)
   await button('English').click()
   await button('Dark').waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en')
+  assert.equal(await page.getByLabel('Username', { exact: true }).inputValue(), '尚未送出')
   await button('繁體中文').click()
   assert.equal(await name.inputValue(), '尚未送出')
   assert.deepEqual(await page.evaluate(lowContrast), [])
@@ -718,6 +737,42 @@ async function exercise(browser, width, height) {
   await page.getByText('系統健康', { exact: true }).waitFor()
   await pick('系統')
   assert.equal(await ground(), light)
+
+  // English on every page: the choice survives a new address, nothing widens the
+  // page, and the only Chinese left came from the fixtures.
+  if (mobile) await primary.click()
+  await menu.click()
+  await button('English').click()
+  await link('Sign-in security').waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('dogstack.locale')), 'en')
+  for (const [path, ready] of [
+    ['/', 'Open alerts'], ['/alerts', '3 alerts'], ['/alerts/1', 'Requirements to close as fixed'], ['/alerts/1?tab=code', 'Code usage analysis by build'],
+    ['/alerts/1?tab=work', 'Activity history'], ['/services/1', 'Risk trend'], ['/retention', 'Retention periods in days'], ['/integrations', 'Add credential'],
+    ['/code-analysis', 'Save settings'], ['/security', 'After the change, you must sign in again on all devices.'],
+  ]) {
+    await page.goto(origin + path)
+    await page.getByText(ready, { exact: true }).first().waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en')
+    const left = (await page.evaluate(() => {
+      const found = [document.title]
+      const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      while (texts.nextNode()) if (!texts.currentNode.parentElement.closest('script, style, noscript')) found.push(texts.currentNode.data)
+      for (const el of document.querySelectorAll('[aria-label], [title], [alt], [placeholder]')) {
+        for (const name of ['aria-label', 'title', 'alt', 'placeholder']) found.push(el.getAttribute(name) ?? '')
+      }
+      return found
+    })).map(text => [...served].sort((a, b) => b.length - a.length).reduce((rest, own) => rest.replaceAll(own, ''), text)).map(text => text.trim())
+      .filter(text => /\p{Script=Han}/u.test(text) && text !== '繁體中文' && ![...served].some(own => own.includes(text)))
+    assert.deepEqual(left, [], path + ' in English')
+    await check('en' + path.replace(/\W/g, '-'))
+  }
+  await page.goto(origin)
+  if (mobile) await button('Primary navigation').click()
+  await button('More').click()
+  await button('繁體中文').click()
+  await link('登入安全').waitFor()
+  await page.keyboard.press('Escape')
+  if (mobile) await page.keyboard.press('Escape')
 
   if (mobile) {
     await sidebarNav.waitFor({ state: 'hidden' })

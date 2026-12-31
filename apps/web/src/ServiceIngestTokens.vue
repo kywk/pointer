@@ -6,6 +6,8 @@ import { confirmAction } from './confirm'
 import { time } from './labels'
 import type { CreatedIngestToken, IngestToken } from './inventory'
 import SuccessNotice from './SuccessNotice.vue'
+import RichText from './RichText'
+import { t } from './i18n'
 
 const { serviceId } = defineProps<{ serviceId: number }>()
 const session = useSession()
@@ -57,9 +59,9 @@ function isExpired(item: IngestToken) {
 }
 
 function tokenStatus(item: IngestToken) {
-  if (item.revokedAt) return { label: '已撤銷', alarm: false }
-  if (isExpired(item)) return { label: '已到期', alarm: true }
-  return { label: '有效', alarm: false }
+  if (item.revokedAt) return { label: t('common.revoked'), alarm: false }
+  if (isExpired(item)) return { label: t('assets.expired'), alarm: true }
+  return { label: t('assets.active'), alarm: false }
 }
 
 async function revealSecret(result: CreatedIngestToken, message: string) {
@@ -77,7 +79,7 @@ function create() {
   if (rawDays) {
     const parsed = Number(rawDays)
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3650) {
-      error.value = '有效天數須為 1 至 3650 之間的整數。'
+      error.value = t('assets.enterAWholeNumberOf')
       return
     }
     expiresAt = new Date(Date.now() + parsed * 86_400_000).toISOString()
@@ -87,28 +89,28 @@ function create() {
     const result = await session.api<CreatedIngestToken>('services/' + serviceId + '/ingest-tokens', 'POST', payload)
     name.value = ''
     days.value = ''
-    await revealSecret(result, '已建立 CI/CD 推送權杖。')
+    await revealSecret(result, t('assets.ciCdPushTokenCreated'))
   })
 }
 
 async function rotate(item: IngestToken) {
-  if (!(await confirmAction({ title: '輪替推送權杖', message: '確定輪替「' + item.name + '」？舊權杖將立即失效，且新權杖只會顯示一次。', confirmText: '輪替權杖' }))) return
+  if (!(await confirmAction({ title: t('assets.rotatePushToken'), message: t('assets.rotateTheOldTokenStops', { itemName: item.name }), confirmText: t('assets.rotateToken') }))) return
   run(async () => {
     const result = await session.api<CreatedIngestToken>(
       'services/' + serviceId + '/ingest-tokens/' + item.id + '/rotate',
       'POST',
       { version: item.version },
     )
-    await revealSecret(result, '已輪替推送權杖。')
+    await revealSecret(result, t('assets.pushTokenRotated'))
   })
 }
 
 async function revoke(item: IngestToken) {
-  if (!(await confirmAction({ title: '撤銷推送權杖', message: '確定撤銷「' + item.name + '」？此權杖將立即失效。', confirmText: '撤銷權杖' }))) return
+  if (!(await confirmAction({ title: t('assets.revokePushToken'), message: t('assets.revokeThisTokenStopsWorking', { itemName: item.name }), confirmText: t('assets.revokeToken') }))) return
   run(async () => {
     await session.api('services/' + serviceId + '/ingest-tokens/' + item.id, 'DELETE', { version: item.version })
     if (created.value?.id === item.id) created.value = undefined
-    notice.value = '已撤銷推送權杖。'
+    notice.value = t('assets.pushTokenRevoked')
     await fetchTokens()
   })
 }
@@ -118,43 +120,43 @@ async function copyToken() {
   try {
     await navigator.clipboard.writeText(created.value.token)
     copied.value = true
-    notice.value = '已複製權杖。'
+    notice.value = t('assets.tokenCopied')
   } catch {
-    error.value = '無法存取剪貼簿，請手動選取複製。'
+    error.value = t('assets.theClipboardIsNotAvailable')
   }
 }
 </script>
 
 <template>
   <section class="ds-panel ingest-tokens">
-    <h2>CI/CD 推送權杖</h2>
-    <p class="muted">供 Husky 或 CI/CD 流水線自動推送此服務的 CycloneDX 清冊與原始碼座標，僅限此服務使用。</p>
+    <h2>{{ t('assets.ciCdPushTokens') }}</h2>
+    <p class="muted">{{ t('assets.letsHuskyOrACi') }}</p>
     <SuccessNotice v-model="notice" />
     <p v-if="error" role="alert">{{ error }}</p>
 
     <form class="create-form" @submit.prevent="create">
       <div class="grid">
-        <label>權杖名稱<input v-model.trim="name" maxlength="160" placeholder="例如 github-actions" autocorrect="off" spellcheck="false" required /></label>
-        <label>有效天數（選填）<input v-model="days" type="number" min="1" max="3650" step="1" placeholder="留空表示無期限" /></label>
+        <label>{{ t('assets.tokenName') }}<input v-model.trim="name" maxlength="160" :placeholder="t('assets.forExampleGithubActions')" autocorrect="off" spellcheck="false" required /></label>
+        <label>{{ t('assets.validForDaysOptional') }}<input v-model="days" type="number" min="1" max="3650" step="1" :placeholder="t('assets.leaveBlankForNoExpiry')" /></label>
       </div>
-      <div><button class="primary" :disabled="busy">建立推送權杖</button></div>
+      <div><button class="primary" :disabled="busy">{{ t('assets.createPushToken') }}</button></div>
     </form>
 
     <div v-if="created" ref="secretPanel" class="secret-panel" role="status" tabindex="-1">
       <div class="row spread">
-        <strong>新權杖：{{ created.name }}</strong>
-        <button type="button" class="quiet" @click="created = undefined">關閉提示</button>
+        <strong>{{ t('assets.newToken', { createdName: created.name }) }}</strong>
+        <button type="button" class="quiet" @click="created = undefined">{{ t('assets.dismiss') }}</button>
       </div>
-      <p class="secret-warning">此權杖僅於建立或輪替當下顯示一次，請立即妥善保存。</p>
+      <p class="secret-warning">{{ t('assets.thisTokenIsOnlyShown') }}</p>
       <div class="token-box">
         <code class="mono token-value">{{ created.token }}</code>
-        <button type="button" class="quiet" @click="copyToken">{{ copied ? '已複製' : '複製權杖' }}</button>
+        <button type="button" class="quiet" @click="copyToken">{{ copied ? t('assets.copied') : t('assets.copyToken') }}</button>
       </div>
-      <p class="muted">Husky / CI/CD 推送範例：</p>
+      <p class="muted">{{ t('assets.examplePushFromHuskyOr') }}</p>
       <pre class="mono curl-snippet"><code>{{ curlSnippet }}</code></pre>
     </div>
 
-    <p v-if="loaded && !tokens.length" class="muted">尚未建立 CI/CD 推送權杖。</p>
+    <p v-if="loaded && !tokens.length" class="muted">{{ t('assets.noCiCdPushTokens') }}</p>
     <article v-for="item in tokens" :key="item.id" class="record">
       <div class="row spread">
         <div class="token-meta">
@@ -164,16 +166,16 @@ async function copyToken() {
             <span class="ds-status" :data-tone="tokenStatus(item).alarm ? 'danger' : undefined">{{ tokenStatus(item).label }}</span>
           </div>
           <div class="row tags meta-line">
-            <span>建立者 {{ item.createdBy.name }}</span>
-            <span>建立於 <span class="mono">{{ time(item.createdAt) }}</span></span>
-            <span>到期時間 <span class="mono">{{ item.expiresAt ? time(item.expiresAt) : '無期限' }}</span></span>
-            <span>上次使用 <span class="mono">{{ time(item.lastUsedAt) }}</span></span>
-            <span v-if="item.revokedAt && item.revokedBy">由 {{ item.revokedBy.name }} 於 <span class="mono">{{ time(item.revokedAt) }}</span> 撤銷</span>
+            <span>{{ t('assets.createdBy', { createdByName: item.createdBy.name }) }}</span>
+            <span>{{ t('assets.created') }} <span class="mono">{{ time(item.createdAt) }}</span></span>
+            <span>{{ t('assets.expires') }} <span class="mono">{{ item.expiresAt ? time(item.expiresAt) : t('assets.never') }}</span></span>
+            <span>{{ t('assets.lastUsed') }} <span class="mono">{{ time(item.lastUsedAt) }}</span></span>
+            <span v-if="item.revokedAt && item.revokedBy"><RichText :text="t('assets.revokedByOn', { revokedByName: item.revokedBy.name })"><template #at><span class="mono">{{ time(item.revokedAt) }}</span></template></RichText></span>
           </div>
         </div>
         <div v-if="!item.revokedAt" class="row">
-          <button v-if="!isExpired(item)" type="button" class="quiet" :disabled="busy" @click="rotate(item)">輪替</button>
-          <button type="button" class="quiet" :disabled="busy" @click="revoke(item)">撤銷</button>
+          <button v-if="!isExpired(item)" type="button" class="quiet" :disabled="busy" @click="rotate(item)">{{ t('assets.rotate') }}</button>
+          <button type="button" class="quiet" :disabled="busy" @click="revoke(item)">{{ t('common.revoke') }}</button>
         </div>
       </div>
     </article>

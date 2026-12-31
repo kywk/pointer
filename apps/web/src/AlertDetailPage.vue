@@ -18,6 +18,8 @@ import SeverityBadge from './SeverityBadge.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
 import VexExportButtons from './VexExportButtons.vue'
 import VulnerableSurfaceSection from './VulnerableSurfaceSection.vue'
+import RichText from './RichText'
+import { t } from './i18n'
 
 const route = useRoute()
 const session = useSession()
@@ -25,9 +27,9 @@ const { run, busy, error } = useTask()
 const item = shallowRef<AlertDetail>()
 const history = useTemplateRef('history')
 const parts = [
-  { id: 'versions', name: '版本與部署', title: '版本與部署影響', icon: 'server' },
-  { id: 'code', name: '程式碼使用', title: '受影響功能面與程式碼使用分析', icon: 'code' },
-  { id: 'work', name: '處理與歷程', title: '處理與歷程', icon: 'checklist' },
+  { id: 'versions', get name() { return t('alerts.versionsAndDeployments') }, get title() { return t('alerts.impactOnVersionsAndDeployments') }, icon: 'server' },
+  { id: 'code', get name() { return t('alerts.codeUsage') }, get title() { return t('alerts.affectedFunctionalityAndCodeUsage') }, icon: 'code' },
+  { id: 'work', get name() { return t('alerts.actionsAndHistory') }, get title() { return t('alerts.actionsAndHistory') }, icon: 'checklist' },
 ] as const
 const headerReviewed = computed(() => {
   const alert = item.value
@@ -74,23 +76,23 @@ function changed() {
         <CodeUsageBadge :verdict="item.codeUsageVerdict" :reviewed="headerReviewed" />
         <span class="ds-status">{{ states[item.state] }}</span>
         <span>{{ kinds[item.kind] }}{{ item.environment ? ' ' + item.environment.name : '' }}</span>
-        <span>{{ time(item.openedAt) }} 發現</span><span v-if="item.closedAt">{{ time(item.closedAt) }} 結束</span>
-        <span>{{ item.assignee ? '負責人 ' + item.assignee.name : '尚無負責人' }}</span>
+        <span>{{ t('alerts.found', { openedAt: time(item.openedAt) }) }}</span><span v-if="item.closedAt">{{ t('alerts.ended', { closedAt: time(item.closedAt) }) }}</span>
+        <span>{{ item.assignee ? t('common.owner', { assigneeName: item.assignee.name }) : t('common.noOwner') }}</span>
       </div>
     </header>
-    <p v-if="standings[item.standing] && !item.closedAt" role="status" class="warning">{{ standings[item.standing] }}。</p>
-    <p v-if="item.acceptedUntil" role="status">已接受風險至 {{ time(item.acceptedUntil) }}。漏洞仍然存在，到期未修復會重新開啟。</p>
-    <p v-if="item.requests.some(r => !r.decision)" role="status" class="warning">接受風險申請等待核准，詳見「處理與歷程」。</p>
-    <p v-if="item.conflicts.length" role="status" class="warning">部署資料互相衝突，詳見「版本與部署」。</p>
-    <p v-if="item.predecessor">此案延續 <RouterLink :to="'/alerts/' + item.predecessor.id">告警 #{{ item.predecessor.id }}</RouterLink>，前案於 {{ time(item.predecessor.closedAt) }} 結束。</p>
-    <p v-if="item.successor">後續由 <RouterLink :to="'/alerts/' + item.successor.id">告警 #{{ item.successor.id }}</RouterLink> 追蹤。</p>
+    <p v-if="standings[item.standing] && !item.closedAt" role="status" class="warning">{{ t('alerts.standing', { standing: standings[item.standing] }) }}</p>
+    <p v-if="item.acceptedUntil" role="status">{{ t('alerts.riskAcceptedUntilTheVulnerability', { acceptedUntil: time(item.acceptedUntil) }) }}</p>
+    <p v-if="item.requests.some(r => !r.decision)" role="status" class="warning">{{ t('alerts.aRiskAcceptanceRequestIs') }}</p>
+    <p v-if="item.conflicts.length" role="status" class="warning">{{ t('alerts.deploymentDataConflictsSeeVersions') }}</p>
+    <p v-if="item.predecessor"><RichText :text="t('alerts.continuesWhichEnded', { closedAt: time(item.predecessor.closedAt) })"><template #alert><RouterLink :to="'/alerts/' + item.predecessor.id">{{ t('alerts.alert', { id: item.predecessor.id }) }}</RouterLink></template></RichText></p>
+    <p v-if="item.successor"><RichText :text="t('alerts.trackedFurtherBy')"><template #alert><RouterLink :to="'/alerts/' + item.successor.id">{{ t('alerts.alert', { id: item.successor.id }) }}</RouterLink></template></RichText></p>
 
-    <DetailTabs label="告警內容" :tabs="parts">
+    <DetailTabs :label="t('alerts.alertDetails')" :tabs="parts">
       <template #versions><AlertVersions :alert="item" /></template>
       <template #code>
         <VulnerableSurfaceSection :vulnerability-key="item.vulnerability.key" />
         <section class="ds-panel" aria-labelledby="alert-code-usage-title">
-          <h3 id="alert-code-usage-title">建置程式碼使用分析</h3>
+          <h3 id="alert-code-usage-title">{{ t('alerts.codeUsageAnalysisByBuild') }}</h3>
           <template v-for="v in item.versions" :key="v.id">
             <CodeUsagePanel
               v-if="v.assessment"
@@ -100,11 +102,11 @@ function changed() {
               :alert-closed="Boolean(item.closedAt)"
               :source="v.source"
               :code-usage="v.codeUsage"
-              :component-label="v.assessment.component + ' · 版本 ' + v.version + '（建置 ' + v.name + '）'"
+              :component-label="t('alerts.versionBuild', { component: v.assessment.component, version: v.version, build: v.name })"
               @changed="changed"
             />
             <article v-else class="record">
-              <p class="muted">版本 {{ v.version }} · 建置 {{ v.name }}：尚未關聯版本比對判定，無法執行第二階段分析。</p>
+              <p class="muted">{{ t('alerts.versionBuildNotLinkedTo', { version: v.version, build: v.name }) }}</p>
             </article>
           </template>
         </section>

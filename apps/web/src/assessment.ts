@@ -1,3 +1,4 @@
+import { labelMap, t } from './i18n'
 import type { Named } from './session'
 import type { Span } from './spans'
 import type { Step } from './inventory'
@@ -28,23 +29,23 @@ export type AssessmentDetail = Assessment & {
   reviews: Review[]; paths: Step[][]; parents: number
 }
 
-export const rematchFailed = '結論已保存，但重新比對失敗，系統會自動重試。'
-export const verdicts: Record<string, string> = {
-  confirmed: '確認命中', suspected: '疑似命中', not_affected: '確認不受影響', undetermined: '無法判定',
-}
-export const urgencies: Record<string, string> = { immediate: '立即處理', daily: '列入每日摘要', watch: '持續觀察', none: '' }
-const reasons: Record<string, string> = {
-  version_in_range: '版本落在公告的受影響範圍', version_fixed: '版本已包含公告所列的修正', version_excluded: '版本不在公告的受影響範圍',
-  source_conflict: '可信來源對這個版本的說法互相矛盾，等待資安團隊覆核', platform_condition: '公告另有平台或設定條件，清冊無法證明是否符合',
-  identity_uncertain: '只能以產品名稱或通用識別對應，無法確認是同一個套件', missing_version: '清冊缺少可比對的版本',
-  missing_release: '清冊缺少作業系統發行版', incomparable_version: '版本格式無法與公告範圍比較',
-  unlisted_version: '公告未涵蓋此版本，版本範圍不明（未知）', reviewed: '資安團隊已覆核',
-  missing_identity: '元件缺少套件座標，無法對應公告', not_listed: '清冊未提供這類元件，不能視為安全',
-  no_dependency_graph: '清冊沒有可追溯的相依關係，不能視為安全',
-}
+export const rematchFailed = () => t('alerts.theConclusionWasSavedBut')
+export const verdicts: Record<string, string> = labelMap({
+  confirmed: 'alerts.confirmedMatch', suspected: 'alerts.suspectedMatch', not_affected: 'alerts.notAffected', undetermined: 'alerts.undetermined',
+})
+export const urgencies: Record<string, string> = { get immediate() { return t('alerts.immediate') }, get daily() { return t('alerts.dailyDigest') }, get watch() { return t('alerts.watch') }, none: '' }
+const reasons: Record<string, string> = labelMap({
+  version_in_range: 'alerts.theVersionIsWithinThe', version_fixed: 'alerts.theVersionAlreadyContainsThe', version_excluded: 'alerts.theVersionIsOutsideThe',
+  source_conflict: 'alerts.trustedSourcesContradictEachOther', platform_condition: 'alerts.theAdvisoryHasPlatformOr',
+  identity_uncertain: 'alerts.onlyTheProductNameOr', missing_version: 'alerts.theSbomHasNoComparable',
+  missing_release: 'alerts.theSbomDoesNotName', incomparable_version: 'alerts.theVersionFormatCannotBe',
+  unlisted_version: 'alerts.theAdvisoryDoesNotCover', reviewed: 'alerts.reviewedByTheSecurityTeam',
+  missing_identity: 'alerts.theComponentHasNoPackage', not_listed: 'alerts.theSbomDoesNotCover',
+  no_dependency_graph: 'alerts.theSbomHasNoTraceable',
+})
 export const reasonText = (code: string) => reasons[code] ?? code
-export const roles: Record<string, string> = {
-  affected: '列為受影響', unaffected: '列為不受影響', conditional: '符合條件時受影響', unknown: '無法比較',
-  relay: '轉述同一份原始公告，不另計', score: '採用的嚴重度評分', kev: '已知遭利用', review: '人工覆核',
-}
-export const closedReasons: Record<string, string> = { replaced: '有新的判定取代', no_longer_stated: '可信公告不再提及' }
+export const roles: Record<string, string> = labelMap({
+  affected: 'alerts.listedAsAffected', unaffected: 'alerts.listedAsNotAffected', conditional: 'alerts.affectedWhenConditionsApply', unknown: 'alerts.notComparable',
+  relay: 'alerts.citesTheSameOriginalAdvisory', score: 'alerts.severityScoreUsed', kev: 'alerts.knownExploited', review: 'alerts.manualReview',
+})
+export const closedReasons: Record<string, string> = labelMap({ replaced: 'alerts.replacedByANewerAssessment', no_longer_stated: 'alerts.trustedAdvisoriesNoLongerMention' })

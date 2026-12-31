@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 import type { Admin } from './navigation'
 import { filenameFromDisposition, saveFile } from './download'
-import { locale } from './i18n'
+import { labelMap, locale, t } from './i18n'
+import { errorText } from './serverText'
 
 export type Membership = { teamId: number; role: string }
 export type Account = {
@@ -11,10 +12,10 @@ export type Account = {
 export type Job = { id: number; state: 'queued' | 'running' | 'succeeded' | 'partial' | 'failed'; errorCode: string | null; result: unknown }
 export type Named = { id: number; name: string }
 export type Page<T> = { items: T[]; nextCursor: string | null; total: number }
-export const roleNames: Record<string, string> = {
-  system_admin: '系統管理者', security_admin: '資安管理者', team_owner: '團隊負責人',
-  developer: '開發人員', viewer: '檢視者',
-}
+export const roleNames: Record<string, string> = labelMap({
+  system_admin: 'ui.systemAdministrator2', security_admin: 'ui.securityAdministrator2', team_owner: 'ui.teamLead2',
+  developer: 'ui.developer2', viewer: 'ui.viewer2',
+})
 
 export class Refusal extends Error {
   constructor(message: string, readonly code: string) { super(message) }
@@ -53,9 +54,9 @@ export const useSession = defineStore('session', () => {
       signal: signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, signal]) : timeout,
     })
     if (res.status === 401) user.value = undefined
-    if (!res.headers.get('content-type')?.includes('application/json')) throw Error('暫時無法連線。')
+    if (!res.headers.get('content-type')?.includes('application/json')) throw Error(t('ui.pointerCannotBeReachedRight'))
     const result = await res.json()
-    if (!res.ok) throw new Refusal(result.message, result.code)
+    if (!res.ok) throw new Refusal(errorText(result.code, result.message), result.code)
     return result
   }
 
@@ -80,9 +81,9 @@ export const useSession = defineStore('session', () => {
     if (!res.ok) {
       if (res.headers.get('content-type')?.includes('application/json')) {
         const result = await res.json()
-        throw new Refusal(result.message, result.code)
+        throw new Refusal(errorText(result.code, result.message), result.code)
       }
-      throw Error('暫時無法匯出報告。')
+      throw Error(t('ui.theReportCannotBeExported'))
     }
     const filename = filenameFromDisposition(res.headers.get('content-disposition'), fallbackFilename)
     saveFile(await res.blob(), filename)
@@ -111,7 +112,7 @@ export const useSession = defineStore('session', () => {
       if (job.state !== 'queued' && job.state !== 'running') return job
       await new Promise(resolve => setTimeout(resolve, wait))
     }
-    throw Error('工作仍在執行，請稍後重新載入。')
+    throw Error(t('ui.theJobIsStillRunning'))
   }
 
   async function refresh() {

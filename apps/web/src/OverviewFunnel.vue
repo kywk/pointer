@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Overview } from './reading'
 import { unassessed } from './exposure'
+import { t } from './i18n'
 
 const { funnel, comparison } = defineProps<{
   funnel: Overview['funnel']
@@ -15,18 +16,18 @@ const stages = computed(() => {
   return [
     {
       key: 'publicMajor',
-      title: '公開重大情資',
-      detail: 'CVSS ≥ 9.0 或列入 KEV',
+      title: t('overview.majorPublicIntel'),
+      detail: t('overview.cvss90OrIn'),
       count: funnel.publicMajor,
       ratio: funnel.publicMajor > 0 ? 100 : 0,
-      share: '情資基數',
+      share: t('overview.intelBaseline'),
       to: '/vulnerabilities?major=true',
       tone: 'public',
     },
     {
       key: 'versionConfirmed',
-      title: '版本確認命中',
-      detail: '目前未結案告警',
+      title: t('overview.confirmedVersionMatches'),
+      detail: t('overview.openAlerts2'),
       count: funnel.versionConfirmed,
       ratio: funnel.versionConfirmed > 0 ? 100 : 0,
       share: funnel.versionConfirmed > 0 ? '100%' : '0%',
@@ -35,8 +36,8 @@ const stages = computed(() => {
     },
     {
       key: 'codeUsed',
-      title: '實際用到受影響範圍',
-      detail: `確認使用 ${funnel.used} · 疑似使用 ${funnel.possiblyUsed}`,
+      title: t('overview.affectedCodeInUse'),
+      detail: t('overview.usedPossiblyUsed', { used: funnel.used, possiblyUsed: funnel.possiblyUsed }),
       count: funnel.codeUsed,
       ratio: funnel.versionConfirmed > 0 ? Math.round((funnel.codeUsed / alertBase) * 100) : 0,
       share: funnel.versionConfirmed > 0 ? pct(funnel.codeUsed, alertBase) : '0%',
@@ -45,8 +46,8 @@ const stages = computed(() => {
     },
     {
       key: 'notUsedOrPending',
-      title: '未發現使用／待分析',
-      detail: `未發現使用 ${funnel.notUsed} · 待分析或無法判定 ${funnel.pendingAnalysis}`,
+      title: t('overview.noUseFoundNotAnalyzed'),
+      detail: t('overview.noUseFoundPendingOr', { notUsed: funnel.notUsed, pendingAnalysis: funnel.pendingAnalysis }),
       count: nonUsedCount,
       ratio: funnel.versionConfirmed > 0 ? Math.round((nonUsedCount / alertBase) * 100) : 0,
       share: funnel.versionConfirmed > 0 ? pct(nonUsedCount, alertBase) : '0%',
@@ -60,18 +61,18 @@ const stages = computed(() => {
 <template>
   <section aria-labelledby="overview-funnel-title">
     <div class="ds-panel-head">
-      <h2 id="overview-funnel-title">風險篩減漏斗</h2>
-      <span class="muted">點擊各層進入對應清單</span>
+      <h2 id="overview-funnel-title">{{ t('overview.riskFunnel') }}</h2>
+      <span class="muted">{{ t('overview.selectALevelToOpen') }}</span>
     </div>
     <p v-if="comparison !== 'done'" role="status" class="warning incomplete-note">
-      {{ unassessed[comparison] }}，漏斗數字可能尚未完整，不能視為零風險。
+      {{ t('overview.theseNumbersMayBeIncomplete', { comparison: unassessed[comparison] }) }}
     </p>
     <ol class="funnel-list">
       <li v-for="(stage, idx) in stages" :key="stage.key">
         <RouterLink :to="stage.to" class="funnel-link">
           <div class="row spread stage-top">
             <span class="stage-name">{{ idx + 1 }}. {{ stage.title }}</span>
-            <span class="stage-count">{{ stage.count }} 筆 <small>({{ stage.share }})</small></span>
+            <span class="stage-count">{{ t('overview.count', { count: stage.count }) }} <small>({{ stage.share }})</small></span>
           </div>
           <div class="bar-track" aria-hidden="true">
             <div class="bar-fill" :class="'tone-' + stage.tone" :style="{ width: stage.ratio + '%' }" />

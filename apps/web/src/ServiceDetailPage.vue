@@ -21,6 +21,7 @@ import ServiceTrend from './ServiceTrend.vue'
 import SeverityBadge from './SeverityBadge.vue'
 import VexExportButtons from './VexExportButtons.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import { t } from './i18n'
 
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
@@ -66,10 +67,10 @@ function saved(stays: boolean) {
     <header class="ds-head">
       <h1 class="ds-title">{{ service.name }}</h1>
       <div class="ds-actions">
-        <template v-if="service.canManage"><button type="button" @click="editing = 'item'">維護服務</button><button type="button" @click="editing = 'grants'">協作授權</button></template>
+        <template v-if="service.canManage"><button type="button" @click="editing = 'item'">{{ t('assets.manageService') }}</button><button type="button" @click="editing = 'grants'">{{ t('assets.collaborationAccess') }}</button></template>
         <ExportMenu><VexExportButtons :service-id="id" /></ExportMenu>
       </div>
-      <div class="row tags"><RiskSummary :alerts="service.alerts" :comparison="service.comparison" /><span>{{ service.team ? '主要團隊 ' + service.team.name : '尚未指定主要團隊' }}</span></div>
+      <div class="row tags"><RiskSummary :alerts="service.alerts" :comparison="service.comparison" /><span>{{ service.team ? t('assets.owningTeam2', { teamName: service.team.name }) : t('assets.noOwningTeam') }}</span></div>
     </header>
     <OrganizationEditor v-if="editing === 'item'" kind="services" :item="{ ...service, disabledAt: null }" class="editor" @saved="saved" @close="editing = undefined" />
     <ServiceEditor v-if="editing === 'grants'" :service="service" class="editor" @saved="saved(true)" @close="editing = undefined" />
@@ -77,18 +78,18 @@ function saved(stays: boolean) {
     <div v-show="!settingTokens">
       <template v-if="facts">
         <section class="ds-panel">
-          <div class="ds-panel-head"><h2>未結告警</h2>
-            <div class="row"><RouterLink :to="{ path: '/assessments', query: { service: id } }">風險判定</RouterLink><RouterLink :to="{ path: '/alerts', query: { service: id } }">全部告警</RouterLink></div></div>
-          <p v-if="!facts.alerts.total">{{ service.comparison === 'done' ? '目前沒有未結告警。' : unassessed[service.comparison] + '。' }}</p>
+          <div class="ds-panel-head"><h2>{{ t('assets.openAlerts') }}</h2>
+            <div class="row"><RouterLink :to="{ path: '/assessments', query: { service: id } }">{{ t('assets.assessments') }}</RouterLink><RouterLink :to="{ path: '/alerts', query: { service: id } }">{{ t('assets.allAlerts') }}</RouterLink></div></div>
+          <p v-if="!facts.alerts.total">{{ service.comparison === 'done' ? t('assets.thereAreNoOpenAlerts') : t('assets.comparison', { comparison: unassessed[service.comparison] }) }}</p>
           <article v-for="a in facts.alerts.items" :key="a.id" class="record">
             <RouterLink :to="'/alerts/' + a.id"><strong>{{ a.vulnerability.key }}</strong></RouterLink>
             <div class="row tags"><SeverityBadge :score="a.score" :kev="a.kev" :urgency="a.urgency" :closed="Boolean(a.closedAt)" /><span class="ds-status">{{ states[a.state] }}</span>
-              <span>{{ a.environment ? a.environment.name : '建置版本預警' }}</span><span>{{ a.assignee ? '負責人 ' + a.assignee.name : '尚無負責人' }}</span>
-              <RouterLink :to="vulnerabilityPath(a.vulnerability.key)">漏洞說明</RouterLink></div>
+              <span>{{ a.environment ? a.environment.name : t('common.buildWarning') }}</span><span>{{ a.assignee ? t('common.owner', { assigneeName: a.assignee.name }) : t('common.noOwner') }}</span>
+              <RouterLink :to="vulnerabilityPath(a.vulnerability.key)">{{ t('assets.aboutTheVulnerability') }}</RouterLink></div>
           </article>
-          <p v-if="facts.alerts.total > facts.alerts.items.length" class="muted">共 {{ facts.alerts.total }} 筆未結告警。</p>
+          <p v-if="facts.alerts.total > facts.alerts.items.length" class="muted">{{ t('assets.openAlert', { total: facts.alerts.total }) }}</p>
         </section>
-        <section v-if="!facts.environments.length" class="ds-panel"><h2>部署</h2><p>尚無部署紀錄，這個服務在哪裡運行仍屬未知。</p></section>
+        <section v-if="!facts.environments.length" class="ds-panel"><h2>{{ t('assets.deployments3') }}</h2><p>{{ t('assets.noDeploymentRecordsYetWhere') }}</p></section>
         <DeployedEnvironment v-for="e in facts.environments" :key="e.id" :environment="e" />
         <InventoryCoverage :sboms="facts.sboms" />
       </template>

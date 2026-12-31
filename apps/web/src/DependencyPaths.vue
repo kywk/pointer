@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import type { Step } from './inventory'
+import { t } from './i18n'
 
 defineProps<{ paths: Step[][]; parents: number; component: { name: string; version: string; category: string } }>()
 </script>
 
 <template>
-  <p v-if="component.category === 'subject'">這是清冊描述的應用程式。</p>
-  <p v-else-if="!paths.length">相依資料不足，清冊未說明由哪個套件引入。</p>
+  <p v-if="component.category === 'subject'">{{ t('assets.thisIsTheApplicationThe') }}</p>
+  <p v-else-if="!paths.length">{{ t('assets.dependencyDataIsIncompleteThe') }}</p>
   <template v-else>
     <ul class="paths">
       <li v-for="path in paths" :key="path.at(-1)!.id">
         <template v-for="step in path" :key="step.id">{{ step.name }} {{ step.version }} → </template><strong>{{ component.name }} {{ component.version }}</strong>
       </li>
     </ul>
-    <small v-if="parents > paths.length">共由 {{ parents }} 個套件引入，僅列出 {{ paths.length }} 條最短路徑。</small>
+    <small v-if="parents > paths.length">{{ t('assets.introducedByPackageShowingThe', { parents, paths: paths.length }) }}</small>
   </template>
 </template>
 

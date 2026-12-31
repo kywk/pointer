@@ -1,3 +1,4 @@
+import { t } from './i18n'
 export type BundleImport = {
   id: number; jobId: number; name: string; size: number; state: string; errorCode: string | null
   detail: { present?: number | null; base?: number; source?: string; document?: string; fingerprint?: string; coveredTo?: string }
@@ -14,19 +15,19 @@ export type Signer = { id: number; name: string; fingerprint: string; addedBy: s
 export function refusalOf({ errorCode, detail }: BundleImport): string {
   switch (errorCode) {
     case 'missing_base': return detail.present
-      ? `缺少版本 ${detail.base}，目前為版本 ${detail.present}。請先匯入中間的資料包，或在連網主機以 --base ${detail.present} 重新製作增量包，也可改用完整包。`
-      : '尚未匯入過這一系列的資料包。請先匯入完整包。'
-    case 'bundle_outdated': return `資料包比目前的版本 ${detail.present} 舊。請改用較新的資料包。`
-    case 'source_outdated': return `「${detail.source}」的涵蓋日期早於目前資料。請在連網主機更新後重新製作。`
-    case 'source_online': return `「${detail.source}」正在連網更新。請先到情資來源停用它，再匯入資料包。`
-    case 'source_name_taken': return `已有另一個名為「${detail.source}」的來源，網址不同。請在連網主機的來源設定改用其他名稱。`
-    case 'untrusted_signer': return `簽署者不受信任，金鑰指紋 ${detail.fingerprint}。確認來源後，請資安管理者登錄這把公鑰。`
-    case 'invalid_signature': return '簽章不符，內容可能遭到更動。請重新取得資料包。'
-    case 'bundle_damaged': return '內容與清單不符，檔案可能在移轉時損壞。請重新複製。'
-    case 'bundle_format': return '檔案不是有效的離線情資包' + (detail.document ? `，「${detail.source}」的 ${detail.document} 無法讀取` : '') + '。請確認檔案或重新製作。'
-    case 'bundle_unsupported': return '資料包的格式比目前的 Pointer 新。請先更新 Pointer。'
-    case 'bundle_conflict': return '相同識別碼的資料包已匯入過，但內容不同。請確認來源並重新製作。'
-    case 'storage': return '暫存空間不足。請清出空間後重新上傳。'
-    default: return '處理時發生錯誤，請重新上傳。若仍失敗，請查看伺服器日誌。'
+      ? t('intelligence.versionIsMissingTheCurrent', { base: detail.base, present: detail.present })
+      : t('intelligence.noBundleOfThisSeries')
+    case 'bundle_outdated': return t('intelligence.theBundleIsOlderThan', { present: detail.present })
+    case 'source_outdated': return t('intelligence.theCoverageDateOfIs', { source: detail.source })
+    case 'source_online': return t('intelligence.isBeingUpdatedOnlineDisable', { source: detail.source })
+    case 'source_name_taken': return t('intelligence.anotherSourceNamedExistsWith', { source: detail.source })
+    case 'untrusted_signer': return t('intelligence.theSignerIsNotTrusted', { fingerprint: detail.fingerprint })
+    case 'invalid_signature': return t('intelligence.theSignatureDoesNotMatch')
+    case 'bundle_damaged': return t('intelligence.theContentDoesNotMatch')
+    case 'bundle_format': return t('intelligence.thisFileIsNotA', { document: detail.document ? t('intelligence.ofCouldNotBeRead', { source: detail.source, document: detail.document }) : '' })
+    case 'bundle_unsupported': return t('intelligence.theBundleFormatIsNewer')
+    case 'bundle_conflict': return t('intelligence.aBundleWithTheSame')
+    case 'storage': return t('intelligence.notEnoughTemporaryStorageFree')
+    default: return t('intelligence.somethingWentWrongDuringProcessing')
   }
 }

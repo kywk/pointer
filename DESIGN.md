@@ -1,5 +1,5 @@
 ---
-design-version: 2.4.0
+design-version: 2.5.0
 navigation-pattern: sidebar
 ---
 
@@ -7,7 +7,7 @@ navigation-pattern: sidebar
 
 > **共用設計以 [DogStack](https://github.com/kywk/DogStack) 為準。** 任何介面、版型或樣式工作開始前，必須先讀 DogStack 的 [DESIGN.md](https://github.com/kywk/DogStack/blob/main/DESIGN.md)（本機位於 `~/workspace/DogStack`）。嚴格共用層與本檔衝突時，以 DogStack 為準。本專案的 `apps/web/src/dogstack.css` 由 DogStack 同步，禁止直接修改；共用元件的異動先改 DogStack，再同步回來。主色由本專案的 `--color-brand-*` 覆寫。
 
-資安、開發與維運團隊從公開威脅追查到軟體資產，先由程式比對確認版本命中，再透過受控分析代理確認程式碼是否實際使用受影響功能面，接手告警並驗證修補部署。文字採台灣繁體中文，領域用語見 [GLOSSARY.md](GLOSSARY.md)，第一版規格見[第一版規格](docs/requirements/spec.md)，第二版規格見[第二版規格](docs/requirements/v2-spec.md)。
+資安、開發與維運團隊從公開威脅追查到軟體資產，先由程式比對確認版本命中，再透過受控分析代理確認程式碼是否實際使用受影響功能面，接手告警並驗證修補部署。介面提供台灣繁體中文與英文，預設繁體中文，領域用語與英文名稱見 [GLOSSARY.md](GLOSSARY.md)，第一版規格見[第一版規格](docs/requirements/spec.md)，第二版規格見[第二版規格](docs/requirements/v2-spec.md)。
 
 ## 品牌與基礎樣式
 
@@ -63,6 +63,18 @@ navigation-pattern: sidebar
 - 248px 展開、68px 收合及手機抽屜共用品牌、角色導覽與底部功能。犬標以品牌底色區隔，無常駐邊框、白底或外圈陰影，保留鍵盤焦點環。收合仍標示目前位置，品牌、導覽及帳號圖示皆有可讀名稱與滑鼠、鍵盤提示。
 - 展開及抽屜的底部選單與觸發鈕等寬，左右各內縮 14px（248px 欄內為 220px）。收合時從欄右側 8px 處開啟 240px 選單。高度受視窗限制，長內容可捲動，支援 Escape 與外部點擊關閉。
 - 原始 UI、完整 Demo 與官網 iframe 共用 [SiteNavigation.vue](apps/web/src/SiteNavigation.vue)。[UI 回歸](deploy/tests/ui-alignment.mjs)量測按鈕與選單，[Demo 回歸](scripts/site/preview.mjs)檢查五種角色與低高度捲動。官網行銷頂列沿用下方 Husky 規格。
+
+## 中英文介面
+
+共用規則與譯法見 DogStack 的「中英文介面」，架構見 [ADR-0012](docs/adr/0012-i18n-architecture.md)。Pointer 另守以下規則：
+
+- 文字依功能放在 `apps/web/src/locales/{zh-TW,en}/`，元件只寫 `t('功能.名稱')`。由代碼對應的標籤用 `labelMap()`，語言切換後立即換字。送往 API 的值與篩選條件維持代碼。
+- 句子中間有連結或程式碼時用 [RichText.ts](apps/web/src/RichText.ts)，整句翻譯後把連結放回 `{link}` 的位置。
+- 英文數量用 `{count|alert|alerts}`，不拼接字尾。
+- CVE 說明、新聞標題與摘要、AI 產出、使用者輸入、匯出檔案內容維持原文。後端錯誤在英文介面依錯誤代碼取譯文，沒有代碼的訊息照原文顯示。
+- 英文對照表在需要時才載入。載入完成前維持目前語言，不顯示鍵名或混合兩種語言。載入失敗時在語言切換鈕下方提示，再選一次即重試。
+- 表格標題在單字之間換行，不切斷英文單字。寬度不足時由表格容器左右捲動。
+- 頁籤的英文名稱取短，頁標題可用全名，例如頁籤 Retention、標題 Data retention。頁籤列過窄時由 `useTabInView` 捲到目前頁籤。
 
 ## 嚴重度、分數與兩階段判定語意
 
@@ -167,7 +179,7 @@ Use native rasterization and the shared frame.css typography across all seven si
 
 ### 語系與展示 / Language and demo
 
-初始英文 HTML 與 JS 字典一致。語系按鈕群組以 `aria-pressed` 表示選取狀態，切換 `en` 與 `zh-TW`（文件語言 `zh-Hant-TW`）。官網與內嵌預覽同步切換語系（產品尚未翻譯的欄位維持繁中），完整展示保留獨立偏好。展示入口 `./demo/` 使用合成資料，僅展示版登入頁開放五種角色。
+初始英文 HTML 與 JS 字典一致。語系按鈕群組以 `aria-pressed` 表示選取狀態，切換 `en` 與 `zh-TW`（文件語言 `zh-Hant-TW`）。官網與內嵌預覽同步切換語系，完整展示保留獨立偏好。展示入口 `./demo/` 使用合成資料，僅展示版登入頁開放五種角色。
 
 Match initial English HTML to the JS dictionary. The language group uses `aria-pressed` and switches the homepage between English and Traditional Chinese. The horizontal tabs above a single live iframe open the Vue demo at `#/`, `#/alerts/1` and `#/alerts`. The preview uses an in-memory synthetic security account and follows the website locale without changing the full demo preferences. Navigation links use `data-nav-demo="true"`. The `./demo/` build uses `apps/web/demo.html`, hash routing, relative brand assets and synthetic API responses. Only `VITE_DEMO_MODE=1` enables the five-role selector `#demo-identity` in [LoginPanel.vue](apps/web/src/LoginPanel.vue).
 
@@ -194,4 +206,4 @@ git diff --check
 
 獨立回歸攔截 API 並使用合成帳號，逐一檢查 1920×1080、1440×900、1280×800、1024×768、960×700、640×400、390×844 與 320×568。檢視 `SCREENS` 下的登入、側欄、三層總覽、清單和兩段式詳情，另手動確認 200% 放大與螢幕閱讀器宣告。
 
-**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.4.0`。
+**跨專案聯動規範（Cross-Project Synchronization）**：共用字體、間距、色彩語意、登入框架、頂欄／官網架構與共用元件如有重大設計變更，**必須同步協調並更新全部七個關聯專案**（`airedale` 含 Collie、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`），並同步更新各專案的 `DESIGN.md` 與回歸測試。**左側欄斷點、收合、抽屜與焦點調整時聯動 Whippet、Husky、Corgi 側欄家族**。僅影響 Pointer 的兩階段報告、情資或資產作業在本專案驗證。產品特例須記錄原因與驗收情境。產品側欄規格修訂版為 `2.5.0`。

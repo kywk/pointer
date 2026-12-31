@@ -209,3 +209,51 @@ _Avoid_：建置版本預警、已遭入侵
 **接受風險**\
 資安管理者核准在指定範圍及期限內暫時容許已知風險存在的決定。原本的 **確認命中** 仍然成立。\
 _Avoid_：已修復、確認不受影響
+
+## 英文介面名稱
+
+介面切換到 English 時使用下列名稱，處理時機依序為 Immediate、Daily digest、Watch。通用按鈕與欄位的譯法以 DogStack 的 DESIGN.md 為準。
+
+| 用語 | English |
+|---|---|
+| 威脅情資 | Threat intel |
+| 漏洞 | Vulnerability |
+| 漏洞嚴重度（CVSS） | Severity: Critical, High, Medium, Low |
+| 受影響功能面 | Affected functionality |
+| 已知遭利用漏洞清單（KEV） | Known exploited (KEV) |
+| 待確認情資 | Unconfirmed intel |
+| 情資預警 | Early warning |
+| 關注清單（Watchlist） | Watchlist |
+| 來源信任等級 | Trust level |
+| 原始公告 | Original advisory |
+| 離線情資包 | Offline bundle |
+| 情資包簽署者 | Signer |
+| 移轉 | Transfer |
+| 停用 | Disable |
+| 稽核保留 | Audit hold |
+| 待確認派送 | Held notification |
+| 主要負責團隊 | Owning team |
+| 協作團隊 | Collaborating team |
+| 軟體元件 | Component |
+| 直接相依套件 | Direct dependency |
+| 間接相依套件 | Indirect dependency |
+| 相依路徑 | Dependency path |
+| 軟體物料清單（SBOM） | SBOM |
+| 建置版本 | Build |
+| 原始碼座標 | Source coordinates |
+| 部署證據 | Deployment evidence |
+| 部署快照（Deployment Snapshot） | Deployment snapshot |
+| 確認命中 | Confirmed match |
+| 疑似命中 | Suspected match |
+| 確認不受影響 | Not affected |
+| 無法判定 | Undetermined |
+| 程式碼使用判定 | Code usage: Used, Possibly used, No use found |
+| 受控分析代理 | Managed analysis agent |
+| 告警 | Alert |
+| 通報 | Notification |
+| 告警已確認 | Acknowledged |
+| 派送嘗試 | Attempt |
+| 升級通報 | Reminder |
+| 建置版本預警 | Build warning |
+| 正式環境告警 | Production alert |
+| 接受風險 | Risk acceptance |

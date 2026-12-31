@@ -10,6 +10,7 @@ import ComparedComponents from './ComparedComponents.vue'
 import ComparedVulnerabilities from './ComparedVulnerabilities.vue'
 import ServiceTrail from './ServiceTrail.vue'
 import ServiceTabs from './ServiceTabs.vue'
+import { t } from './i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,7 +25,7 @@ const error = shallowRef('')
 const from = computed({ get: () => String(route.query.from ?? ''), set: value => { router.replace({ query: { ...route.query, from: value } }) } })
 const to = computed({ get: () => String(route.query.to ?? ''), set: value => { router.replace({ query: { ...route.query, to: value } }) } })
 const query = computed(() => from.value && to.value && from.value !== to.value ? 'from=' + encodeURIComponent(from.value) + '&to=' + encodeURIComponent(to.value) : '')
-const name = (s: Sbom) => buildText(s.build) + ' · 第 ' + s.number + ' 次匯入 · ' + time(s.createdAt) + (s.effective ? '' : ' · 已被取代')
+const name = (s: Sbom) => t('assets.import', { buildText: buildText(s.build), number: s.number, createdAt: time(s.createdAt), effective: s.effective ? '' : t('assets.superseded') })
 
 onMounted(() => run(async () => {
   service.value = await session.api('services/' + id)
@@ -49,40 +50,40 @@ watch(query, async value => {
 
 function notes(s: ComparedSbom) {
   const list = []
-  if (s.missing.length) list.push('未列出' + s.missing.map(c => categories[c]).join('、') + '，這些類別不能據此判定沒有漏洞。')
-  if (s.judged === 'none') list.push('尚未完成漏洞比對，請稍後重新查看。')
-  if (s.judged === 'frozen') list.push('已被較新的匯入取代，漏洞判定停在當時的情資。')
+  if (s.missing.length) list.push(t('assets.notListedSoThisDoes', { list: s.missing.map(c => categories[c]).join(t('common.separator')) }))
+  if (s.judged === 'none') list.push(t('assets.vulnerabilityMatchingHasNotFinished'))
+  if (s.judged === 'frozen') list.push(t('assets.replacedByANewerImport'))
   return list
 }
 </script>
 
 <template>
-  <ServiceTrail :project="service?.project" :service="service" :page="{ to: route.fullPath, name: '比較清冊' }" />
-  <header class="ds-head"><h1 class="ds-title">{{ service ? service.name + ' · ' : '' }}比較清冊</h1></header>
+  <ServiceTrail :project="service?.project" :service="service" :page="{ to: route.fullPath, name: t('assets.compareSBOMs') }" />
+  <header class="ds-head"><h1 class="ds-title">{{ t('assets.compareSBOMs2', { serviceName: service ? service.name + ' · ' : '' }) }}</h1></header>
   <ServiceTabs :service-id="id" :tokens="service?.canDeploy" />
   <p v-if="loadError || error" role="alert">{{ loadError || error }}</p>
-  <p v-if="sboms && sboms.length < 2">至少需要兩份匯入完成的清冊才能比較。</p>
+  <p v-if="sboms && sboms.length < 2">{{ t('assets.atLeastTwoImportedSBOMs') }}</p>
   <section v-else-if="sboms" class="ds-panel">
     <form class="ds-toolbar filters" @submit.prevent>
-      <label>比較基準<select v-model="from"><option v-for="s in sboms" :key="s.id" :value="String(s.id)">{{ name(s) }}</option></select></label>
-      <label>與它比較<select v-model="to"><option v-for="s in sboms" :key="s.id" :value="String(s.id)">{{ name(s) }}</option></select></label>
+      <label>{{ t('assets.baseline2') }}<select v-model="from"><option v-for="s in sboms" :key="s.id" :value="String(s.id)">{{ name(s) }}</option></select></label>
+      <label>{{ t('assets.compareWith') }}<select v-model="to"><option v-for="s in sboms" :key="s.id" :value="String(s.id)">{{ name(s) }}</option></select></label>
     </form>
-    <p v-if="from === to">請選擇兩份不同的清冊。</p>
+    <p v-if="from === to">{{ t('assets.selectTwoDifferentSBOMs') }}</p>
   </section>
   <template v-if="result">
     <section class="ds-panel">
-      <h2>摘要</h2>
+      <h2>{{ t('assets.summary') }}</h2>
       <div class="grid">
         <div v-for="(s, i) in [result.from, result.to]" :key="s.sbomId">
-          <h3>{{ i ? '比較對象' : '比較基準' }}</h3>
+          <h3>{{ i ? t('assets.compared2') : t('assets.baseline2') }}</h3>
           <RouterLink :to="'/sboms/' + s.sbomId">{{ buildText(s.build) }}</RouterLink>
-          <div class="muted">{{ s.components }} 個元件 · {{ s.running.map(runningText).join('、') || '沒有部署紀錄顯示正在運行' }}</div>
+          <div class="muted">{{ t('assets.component', { components: s.components, list: s.running.map(runningText).join(t('common.separator')) || t('assets.noDeploymentRecordShowsIt') }) }}</div>
           <p v-for="n in notes(s)" :key="n" class="note">{{ n }}</p>
         </div>
       </div>
       <dl class="grid">
-        <div><dt>漏洞</dt><dd>新增 {{ result.vulnerabilities.introduced }}、已修復 {{ result.vulnerabilities.fixed }}、仍存在 {{ result.vulnerabilities.remaining }}<template v-if="result.vulnerabilities.unclear">、無法判定 {{ result.vulnerabilities.unclear }}</template></dd></div>
-        <div><dt>元件</dt><dd>版本變更 {{ result.components.changed }}、新增 {{ result.components.added }}、移除 {{ result.components.removed }}、未變更 {{ result.components.unchanged }}</dd></div>
+        <div><dt>{{ t('assets.vulnerabilities') }}</dt><dd>{{ t('assets.newFixedRemaining', { introduced: result.vulnerabilities.introduced, fixed: result.vulnerabilities.fixed, remaining: result.vulnerabilities.remaining }) }}<template v-if="result.vulnerabilities.unclear">{{ t('assets.undetermined', { unclear: result.vulnerabilities.unclear }) }}</template></dd></div>
+        <div><dt>{{ t('assets.components') }}</dt><dd>{{ t('assets.changedAddedRemovedUnchanged', { changed: result.components.changed, added: result.components.added, removed: result.components.removed, unchanged: result.components.unchanged }) }}</dd></div>
       </dl>
     </section>
     <ComparedVulnerabilities :key="'v' + query" :service-id="id" :query="query" :production="result.production" />

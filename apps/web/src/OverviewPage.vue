@@ -18,6 +18,7 @@ import OverviewSources from './OverviewSources.vue'
 import OverviewTeams from './OverviewTeams.vue'
 import OverviewUpgrades from './OverviewUpgrades.vue'
 import SkeletonBlock from './SkeletonBlock.vue'
+import { t } from './i18n'
 
 const session = useSession()
 const inbox = useInbox()
@@ -45,7 +46,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <header class="ds-head"><h1 class="ds-title">總覽</h1></header>
+  <header class="ds-head"><h1 class="ds-title">{{ t('overview.overview') }}</h1></header>
   <p v-if="error" role="alert">{{ error }}</p>
   <section v-if="!home && !error" class="ds-panel"><SkeletonBlock :rows="6" /></section>
   <template v-if="home">
@@ -59,17 +60,17 @@ onUnmounted(() => {
     <div class="layer-2 ds-grid">
       <section class="ds-panel priority-alerts">
         <div class="ds-panel-head">
-          <h2>{{ home.role === 'security' ? '全公司嚴重與已遭利用告警' : '待處理告警' }}</h2>
-          <RouterLink :to="home.role === 'security' ? '/alerts?urgency=immediate' : '/alerts'">查看全部</RouterLink>
+          <h2>{{ home.role === 'security' ? t('overview.criticalAndExploitedAlertsAcross') : t('overview.openAlerts') }}</h2>
+          <RouterLink :to="home.role === 'security' ? '/alerts?urgency=immediate' : '/alerts'">{{ t('overview.viewAll') }}</RouterLink>
         </div>
         <dl class="alert-strip">
-          <div><dt>須立即處理</dt><dd :class="{ hot: home.alerts.immediate }">{{ home.alerts.immediate }}</dd></div>
-          <div><dt>其他高風險</dt><dd>{{ home.alerts.other }}</dd></div>
-          <div><dt>{{ home.role === 'security' ? '嚴重告警未接手' : '尚未接手' }}</dt><dd>{{ home.alerts.waiting }}</dd></div>
-          <div><dt>由我負責</dt><dd><RouterLink to="/alerts?mine=1">{{ home.alerts.assigned }}</RouterLink></dd></div>
-          <div><dt>未讀通知</dt><dd><RouterLink to="/notifications">{{ inbox.unread }}</RouterLink></dd></div>
+          <div><dt>{{ t('overview.immediateAction') }}</dt><dd :class="{ hot: home.alerts.immediate }">{{ home.alerts.immediate }}</dd></div>
+          <div><dt>{{ t('overview.otherHighRisk') }}</dt><dd>{{ home.alerts.other }}</dd></div>
+          <div><dt>{{ home.role === 'security' ? t('overview.criticalAlertsNotAcknowledged') : t('overview.unacknowledged') }}</dt><dd>{{ home.alerts.waiting }}</dd></div>
+          <div><dt>{{ t('overview.assignedToMe') }}</dt><dd><RouterLink to="/alerts?mine=1">{{ home.alerts.assigned }}</RouterLink></dd></div>
+          <div><dt>{{ t('overview.unreadNotifications') }}</dt><dd><RouterLink to="/notifications">{{ inbox.unread }}</RouterLink></dd></div>
         </dl>
-        <p v-if="!home.alerts.items.length">{{ home.inventory.comparison === 'done' ? '目前沒有待處理的告警。' : unassessed[home.inventory.comparison] + '。' }}</p>
+        <p v-if="!home.alerts.items.length">{{ home.inventory.comparison === 'done' ? t('overview.thereAreNoOpenAlerts') : t('overview.comparison', { comparison: unassessed[home.inventory.comparison] }) }}</p>
         <AlertLines :items="home.alerts.items" />
       </section>
 
@@ -77,10 +78,10 @@ onUnmounted(() => {
         <template v-if="home.role === 'security'">
           <OverviewTeams v-if="home.teams" :teams="home.teams" />
           <section v-if="home.expiring" class="ds-panel">
-            <h2>14 天內到期的接受風險</h2>
-            <p v-if="!home.expiring.total">沒有即將到期的項目。</p>
+            <h2>{{ t('overview.riskAcceptancesExpiringWithin14') }}</h2>
+            <p v-if="!home.expiring.total">{{ t('overview.nothingIsAboutToExpire') }}</p>
             <AlertLines :items="home.expiring.items" />
-            <p v-if="home.expiring.total > home.expiring.items.length"><RouterLink to="/alerts?state=accepted">查看全部 {{ home.expiring.total }} 筆</RouterLink></p>
+            <p v-if="home.expiring.total > home.expiring.items.length"><RouterLink to="/alerts?state=accepted">{{ t('overview.viewAll2', { total: home.expiring.total }) }}</RouterLink></p>
           </section>
         </template>
         <template v-else>
@@ -94,7 +95,7 @@ onUnmounted(() => {
       <DailyBrief />
       <OverviewNews :news="home.news" :unconfirmed="home.unconfirmed" />
       <details v-if="home.health.status !== 'healthy'" class="health-details">
-        <summary>檢視異常細節（清冊完整度與情資來源狀態）</summary>
+        <summary>{{ t('overview.viewIssuesInDetailSbom') }}</summary>
         <div class="layer-3-extra ds-grid">
           <OverviewInventory v-if="home.role === 'security' || home.inventory.services" :inventory="home.inventory" />
           <OverviewSources :sources="home.sources" />

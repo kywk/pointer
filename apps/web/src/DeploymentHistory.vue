@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { usePaged } from './usePaged'
 import { time } from './labels'
 import { kindText, type Report } from './deployment'
+import { t } from './i18n'
 
 const { serviceId } = defineProps<{ serviceId: number }>()
 const { page, items, busy, error, load, more } = usePaged<Report>('services/' + serviceId + '/deployments/reports', 10)
@@ -13,20 +14,20 @@ const memberText = (m: Report['members'][number]) => m.buildId + (m.count === nu
 
 <template>
   <section class="ds-panel">
-    <div class="ds-panel-head"><h2>回報歷程</h2><span v-if="page" class="muted">共 {{ page.total }} 筆</span></div>
+    <div class="ds-panel-head"><h2>{{ t('assets.reportHistory') }}</h2><span v-if="page" class="muted">{{ t('assets.entry', { total: page.total }) }}</span></div>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="page && !page.total" class="muted">尚無回報。</p>
+    <p v-if="page && !page.total" class="muted">{{ t('assets.noReportsYet') }}</p>
     <article v-for="r in items" :key="r.id" class="record">
       <strong>{{ r.environment }} · {{ kindText(r) }}</strong>
-      <div>{{ r.members.length ? r.members.map(memberText).join('、') : '沒有運行中的版本' }}</div>
+      <div>{{ r.members.length ? r.members.map(memberText).join(t('common.separator')) : t('assets.noRunningVersions') }}</div>
       <p v-if="r.evidence" class="evidence">{{ r.evidence }}</p>
       <div class="row tags">
-        <span class="ds-status">{{ r.source === 'cd' ? 'CD 回報' : '手動登錄' }}</span>
-        <span>{{ time(r.observedAt) }} 觀測</span><span>{{ time(r.receivedAt) }} 收到</span>
-        <span>{{ r.source === 'cd' ? '憑證 #' + r.credentialId + ' · ' + r.externalId : '帳號 #' + r.accountId }}</span>
+        <span class="ds-status">{{ r.source === 'cd' ? t('assets.cdReport') : t('assets.manualRecord') }}</span>
+        <span>{{ t('assets.observed', { observedAt: time(r.observedAt) }) }}</span><span>{{ t('assets.received', { receivedAt: time(r.receivedAt) }) }}</span>
+        <span>{{ r.source === 'cd' ? t('assets.credential', { credentialId: r.credentialId, externalId: r.externalId }) : t('assets.account', { accountId: r.accountId }) }}</span>
       </div>
     </article>
-    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
   </section>
 </template>
 

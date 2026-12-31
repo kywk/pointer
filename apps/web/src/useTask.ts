@@ -1,11 +1,12 @@
+import { t } from './i18n'
 import { shallowRef } from 'vue'
 
 // Only messages written for people are shown. What the browser reports about a
 // request, in its own language, becomes one of ours.
 export function messageOf(e: unknown) {
-  if (e instanceof DOMException && e.name === 'TimeoutError') return '等候回應逾時，請稍後再試。'
+  if (e instanceof DOMException && e.name === 'TimeoutError') return t('ui.theResponseTimedOutTry')
   if (!(e instanceof Error) || e instanceof TypeError || e instanceof SyntaxError || e instanceof DOMException) {
-    return '無法連線，請稍後再試。'
+    return t('ui.pointerCannotBeReachedTry')
   }
   return e.message
 }

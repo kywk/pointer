@@ -1,3 +1,4 @@
+import { labelMap, t } from './i18n'
 import type { Named } from './session'
 import type { AlertLine } from './notification'
 import type { Step } from './inventory'
@@ -12,9 +13,9 @@ export type Risk = { confirmed: number; suspected: number; score: number | null;
 
 // Only done allows the conclusion that no alert means no known risk.
 export type CompareState = 'missing' | 'pending' | 'failed' | 'done'
-export const unassessed: Record<Exclude<CompareState, 'done'>, string> = {
-  missing: '尚未匯入清冊，風險未評估', pending: '清冊比對中，風險尚未評估完成', failed: '比對失敗，風險判定可能不完整',
-}
+export const unassessed: Record<Exclude<CompareState, 'done'>, string> = labelMap({
+  missing: 'assets.noSbomImportedSoThe', pending: 'assets.sbomsAreBeingMatchedSo', failed: 'assets.matchingFailedSoAssessmentsMay',
+})
 
 export type Service = Named & {
   projectId: number; ownerId: number | null; version: number; canManage: boolean; canDeploy: boolean; canWork: boolean
@@ -74,20 +75,20 @@ export type Occurrence = {
 }
 export type Dependency = Build & { category: string; leads: boolean; children: number; risk: Risk }
 
-export const componentChanges: Record<string, string> = { changed: '版本變更', added: '新增', removed: '移除', unchanged: '未變更' }
-export const vulnerabilityChanges: Record<string, string> = { introduced: '新增', unclear: '無法判定', remaining: '仍存在', fixed: '已修復' }
-export const versionVerdicts: Record<string, string> = { confirmed: '受影響', suspected: '疑似受影響', none: '未命中', unknown: '版本範圍不明（未知）' }
-export const buildText = (b: { name: string; version: string }) => b.version && b.version !== b.name ? b.version + '（建置 ' + b.name + '）' : '建置 ' + b.name
-export const deployedText = (d: Deployed) => (d.count === null ? '數量未回報' : d.count + ' 個執行個體') + (d.status === 'removal_reported' ? '，已回報移除' : '')
+export const componentChanges: Record<string, string> = labelMap({ changed: 'assets.versionChanged', added: 'common.new', removed: 'assets.removed', unchanged: 'assets.unchanged' })
+export const vulnerabilityChanges: Record<string, string> = labelMap({ introduced: 'common.new', unclear: 'assets.undetermined2', remaining: 'assets.remaining', fixed: 'assets.fixed' })
+export const versionVerdicts: Record<string, string> = labelMap({ confirmed: 'common.affected', suspected: 'assets.suspected5', none: 'assets.noMatch', unknown: 'common.versionRangeUnclearUnknown' })
+export const buildText = (b: { name: string; version: string }) => b.version && b.version !== b.name ? t('assets.build5', { version: b.version, build: b.name }) : t('assets.build6', { build: b.name })
+export const deployedText = (d: Deployed) => (d.count === null ? t('assets.countNotReported') : t('assets.instance', { count: d.count })) + (d.status === 'removal_reported' ? t('assets.reportedAsRemoved') : '')
 export const runningText = (r: Running) => r.environment + ' ' + deployedText(r)
 export const pathText = (path: Step[], last: { name: string; version: string }) => [...path, last].map(s => (s.name + ' ' + s.version).trim()).join(' → ')
 
 // Says whether the deployment evidence supports that a repair has reached
 // production. An inventory alone never proves it.
 export function repairText(v: ComparedVulnerability, production: Production[]) {
-  if (v.running.length) return '正式環境仍在運行受影響版本：' + v.running.map(r => r.environment + ' ' + buildText({ name: r.build, version: r.version }) + ' ' + deployedText(r)).join('、')
-  if (!production.length) return '尚無正式環境部署紀錄，不能確認受影響版本是否仍在運行。'
-  if (production.some(e => e.state !== 'confirmed')) return '正式環境缺少完整或一致的部署證據，不能確認受影響版本已退出。'
-  if (v.unproven.length) return '正式環境運行的建置 ' + v.unproven.join('、') + ' 沒有足以判定的清冊或部分版本範圍不明，不能確認受影響版本已退出。'
-  return '正式環境最新完整快照（' + production.map(e => e.name + ' ' + time(e.completeAt)).join('、') + '）沒有受影響版本。'
+  if (v.running.length) return t('assets.productionStillRunsAffectedVersions', { list: v.running.map(r => r.environment + ' ' + buildText({ name: r.build, version: r.version }) + ' ' + deployedText(r)).join(t('common.separator')) })
+  if (!production.length) return t('assets.thereAreNoProductionDeployment')
+  if (production.some(e => e.state !== 'confirmed')) return t('assets.productionLacksCompleteOrConsistent')
+  if (v.unproven.length) return t('assets.theBuildsRunningInProduction', { list: v.unproven.join(t('common.separator')) })
+  return t('assets.theLatestCompleteProductionSnapshot', { list: production.map(e => e.name + ' ' + time(e.completeAt)).join(t('common.separator')) })
 }

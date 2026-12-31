@@ -80,6 +80,8 @@ fieldset.plain { gap: 1.1rem; }
 .record:first-of-type { margin-top: 1rem; }
 table { width: 100%; border-collapse: collapse; margin-top: 1rem; min-width: 38rem; }
 th { background: light-dark(#f6f9fc, var(--ds-dark-lane)); }
+/* A narrow column breaks between English words, never inside one. */
+:lang(en) th { overflow-wrap: break-word; }
 td .quiet { margin: 2px; font-size: 13px; }
 small, .muted { color: var(--color-text-secondary); font-size: 13px; }
 [role=alert] { color: light-dark(#962c1d, var(--ds-danger)); border-radius: var(--radius-sm); background: light-dark(#fff3ec, var(--ds-danger-soft)); padding: .75rem; }

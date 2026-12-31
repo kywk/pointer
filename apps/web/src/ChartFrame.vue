@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from './i18n'
 // One chart with its legend, the figures of the chosen column, and a table that
 // holds every value. Hover, focus and touch choose a column.
 const { title, ticks } = defineProps<{ title: string; ticks: number[] }>()
@@ -18,7 +19,7 @@ defineSlots<{ legend?(): unknown; reading(): unknown; plot(): unknown; labels():
       </div>
       <div class="labels" aria-hidden="true"><slot name="labels" /></div>
     </div>
-    <details><summary>以表格查看</summary><div class="scroll" tabindex="0" role="region" :aria-label="title + '表格'"><slot name="table" /></div></details>
+    <details><summary>{{ t('ui.viewAsTable') }}</summary><div class="scroll" tabindex="0" role="region" :aria-label="t('ui.table', { title })"><slot name="table" /></div></details>
   </figure>
 </template>
 

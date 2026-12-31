@@ -12,6 +12,7 @@ import { codeUsageFilterOptions } from './codeUsage'
 import BatchReview from './BatchReview.vue'
 import CodeUsageBadge from './CodeUsageBadge.vue'
 import SeverityBadge from './SeverityBadge.vue'
+import { t } from './i18n'
 
 const route = useRoute()
 const session = useSession()
@@ -27,43 +28,43 @@ watch(() => route.query, () => {
 </script>
 
 <template>
-  <header class="ds-head"><h1 class="ds-title">風險判定</h1></header>
+  <header class="ds-head"><h1 class="ds-title">{{ t('alerts.assessments') }}</h1></header>
   <search>
     <form class="ds-toolbar filters" @submit.prevent="search">
-      <label>漏洞編號或元件名稱<input v-model.trim="form.q" type="search" autocorrect="off" spellcheck="false" /></label>
-      <label>判定<select v-model="form.verdict"><option value="">全部</option>
+      <label>{{ t('alerts.vulnerabilityIdOrComponentName') }}<input v-model.trim="form.q" type="search" autocorrect="off" spellcheck="false" /></label>
+      <label>{{ t('alerts.verdict') }}<select v-model="form.verdict"><option value="">{{ t('common.all') }}</option>
         <option v-for="(name, value) in verdicts" :key="value" :value="value">{{ name }}</option></select></label>
-      <label>處理時機<select v-model="form.urgency"><option value="">全部</option>
+      <label>{{ t('alerts.urgency') }}<select v-model="form.urgency"><option value="">{{ t('common.all') }}</option>
         <option v-for="value in ['immediate', 'daily', 'watch']" :key="value" :value="value">{{ urgencies[value] }}</option></select></label>
-      <label class="wide">程式碼使用<select v-model="form.codeUsage"><option value="">全部</option>
+      <label class="wide">{{ t('alerts.codeUsage') }}<select v-model="form.codeUsage"><option value="">{{ t('common.all') }}</option>
         <option v-for="opt in codeUsageFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option></select></label>
-      <button :disabled="busy">篩選</button>
+      <button :disabled="busy">{{ t('common.filter') }}</button>
     </form>
   </search>
   <section class="ds-panel">
-    <p v-if="route.query.service || route.query.sbom" class="muted">只顯示指定的{{ route.query.sbom ? '清冊' : '服務' }}。<RouterLink to="/assessments">查看全部</RouterLink></p>
-    <ListStatus v-bind="status" unit="筆判定">
-      <RouterLink v-if="filtered || route.query.reason" :to="{ query: { service: route.query.service, sbom: route.query.sbom } }">清除條件</RouterLink>
+    <p v-if="route.query.service || route.query.sbom" class="muted">{{ t('alerts.showingOnlyTheSelected', { sbom: route.query.sbom ? t('alerts.sbom') : t('alerts.service') }) }}<RouterLink to="/assessments">{{ t('alerts.viewAll') }}</RouterLink></p>
+    <ListStatus v-bind="status" unit="assessments">
+      <RouterLink v-if="filtered || route.query.reason" :to="{ query: { service: route.query.service, sbom: route.query.sbom } }">{{ t('alerts.clearFilters') }}</RouterLink>
     </ListStatus>
-    <p v-if="page && !page.total" class="ds-empty">目前沒有符合的判定。尚未匯入清冊的服務，風險尚未評估。</p>
-    <p v-if="reviewing && page?.total" class="muted">勾選相同情況的判定，可一次覆核。先以漏洞編號篩選較容易核對。</p>
+    <p v-if="page && !page.total" class="ds-empty">{{ t('alerts.noAssessmentsMatchTheRisk') }}</p>
+    <p v-if="reviewing && page?.total" class="muted">{{ t('alerts.selectAssessmentsOfTheSame') }}</p>
     <BatchReview v-if="reviewing && selected.length" :ids="selected" @saved="selected = []; load()" />
     <article v-for="a in items" :key="a.id" class="record">
       <input v-if="reviewing" v-model="selected" type="checkbox" :value="a.id" :disabled="!selected.includes(a.id) && selected.length >= 100"
-        :aria-label="'選取 ' + a.vulnerability?.key + ' ' + a.service.name + ' ' + a.build.name" class="pick" />
-      <RouterLink :to="'/assessments/' + a.id"><strong>{{ a.vulnerability?.key ?? '資料缺口' }} · {{ a.component ? a.component.name + ' ' + (a.component.version || '缺少版本') : categories[a.category] }}</strong></RouterLink>
+        :aria-label="t('alerts.select', { key: a.vulnerability?.key, serviceName: a.service.name, buildName: a.build.name })" class="pick" />
+      <RouterLink :to="'/assessments/' + a.id"><strong>{{ a.vulnerability?.key ?? t('alerts.dataGap') }} · {{ a.component ? a.component.name + ' ' + (a.component.version || t('common.noVersion')) : categories[a.category] }}</strong></RouterLink>
       <div class="row tags">
         <span class="ds-status" :data-tone="a.verdict === 'confirmed' ? 'danger' : undefined">{{ verdicts[a.verdict] }}</span>
         <SeverityBadge v-if="a.vulnerability" :score="a.score" :kev="a.kev" :urgency="a.urgency" :show-unscored="a.verdict !== 'not_affected'" />
         <CodeUsageBadge v-if="a.verdict === 'confirmed' || a.codeUsageVerdict" :verdict="a.codeUsageVerdict" compact />
-        <span v-if="a.disputed" class="ds-status">來源爭議</span><span v-if="a.exempt" class="ds-status">歷史版本，免發預警</span>
-        <span>{{ a.service.name }} · 建置 {{ a.build.name }} · 版本 {{ a.build.version }}</span><span>{{ time(a.createdAt) }}</span>
+        <span v-if="a.disputed" class="ds-status">{{ t('alerts.sourcesDisagree') }}</span><span v-if="a.exempt" class="ds-status">{{ t('alerts.historicalVersionNoWarnings') }}</span>
+        <span>{{ t('alerts.buildVersion2', { serviceName: a.service.name, buildName: a.build.name, version: a.build.version }) }}</span><span>{{ time(a.createdAt) }}</span>
       </div>
       <p class="muted">{{ reasonText(a.reason) }}</p>
     </article>
-    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">載入更多</button>
+    <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>
   </section>
-  <p v-if="!session.security && !session.user?.memberships.length" class="muted">加入團隊後才能查看該團隊的判定。</p>
+  <p v-if="!session.security && !session.user?.memberships.length" class="muted">{{ t('alerts.joinATeamToSee') }}</p>
 </template>
 
 <style scoped>
