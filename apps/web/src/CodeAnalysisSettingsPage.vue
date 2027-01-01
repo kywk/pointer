@@ -88,9 +88,9 @@ function save() {
             autocapitalize="none" autocorrect="off" spellcheck="false" />
         </label>
         <div v-if="form.mode === 'corgi'" class="grid">
-          <label>{{ t('administration.projectIdOrAlias') }}<input v-model.trim="form.project" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+          <label>{{ t('administration.projectIdOrAlias') }}<input v-model.trim="form.project" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,127}"
             autocapitalize="none" autocorrect="off" spellcheck="false" /></label>
-          <label>{{ t('administration.agentAlias') }}<input v-model.trim="form.agent" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+          <label>{{ t('administration.agentAlias') }}<input v-model.trim="form.agent" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,127}"
             autocapitalize="none" autocorrect="off" spellcheck="false" /></label>
         </div>
         <div class="grid">
