@@ -175,7 +175,7 @@ func save(c *identity.Call, id int64, terms []term) error {
 			return err
 		}
 		if words != nil && *words == 0 && len(t.names) == 0 {
-			return identity.Problem{Status: 422, Code: "too_common", Message: "「" + t.Value + "」只含過於常見的字，請換一個關鍵字。"}
+			return identity.CommonWordsOnly.With(map[string]any{"value": t.Value})
 		}
 	}
 	return nil

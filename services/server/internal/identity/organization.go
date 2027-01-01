@@ -257,22 +257,29 @@ func changeState(kind string) Action {
 // disable refuses while something still depends on the item. The versions are
 // those that production may still execute, as the service list shows them.
 func (c *Call) disable(kind string, _ claimed) error {
-	refuse := map[string][]struct{ code, query, message string }{
-		"service": {{"open_alerts", "SELECT nullif(count(*),0)::text FROM alert WHERE service_id=$1 AND closed_at IS NULL", "服務仍有 %s 筆未結告警，請先處理並結案。"},
-			{"still_deployed", "SELECT string_agg(DISTINCT d.build_name,'、') FROM environment e JOIN deployed_version d ON d.environment_id=e.id WHERE e.service_id=$1 AND e.production",
-				"正式環境仍可能運行建置 %s，請先以完整部署快照確認已停止運行。"}},
-		"project": {{"active_services", "SELECT nullif(count(*),0)::text FROM service WHERE project_id=$1 AND disabled_at IS NULL", "專案仍有 %s 個啟用中的服務，請先停用。"}},
-		"team": {{"active_projects", "SELECT nullif(count(*),0)::text FROM project WHERE team_id=$1 AND disabled_at IS NULL", "團隊仍有 %s 個啟用中的專案，請先移轉或停用。"},
-			{"active_services", "SELECT nullif(count(*),0)::text FROM service WHERE owner_id=$1 AND disabled_at IS NULL", "團隊仍有 %s 個啟用中的服務，請先移轉或停用。"}},
+	refuse := map[string][]struct {
+		reason Reason
+		query  string
+	}{
+		"service": {{serviceOpenAlerts, "SELECT count(*),NULL::text[] FROM alert WHERE service_id=$1 AND closed_at IS NULL"},
+			{serviceInProduction, "SELECT count(*),array_agg(DISTINCT d.build_name) FROM environment e JOIN deployed_version d ON d.environment_id=e.id WHERE e.service_id=$1 AND e.production"}},
+		"project": {{projectActiveServices, "SELECT count(*),NULL::text[] FROM service WHERE project_id=$1 AND disabled_at IS NULL"}},
+		"team": {{teamActiveProjects, "SELECT count(*),NULL::text[] FROM project WHERE team_id=$1 AND disabled_at IS NULL"},
+			{teamActiveServices, "SELECT count(*),NULL::text[] FROM service WHERE owner_id=$1 AND disabled_at IS NULL"}},
 	}
 	for _, r := range refuse[kind] {
-		var left *string
-		if err := c.Row(r.query, c.ID()).Scan(&left); err != nil {
+		var left int
+		var builds []string
+		if err := c.Row(r.query, c.ID()).Scan(&left, &builds); err != nil {
 			return err
 		}
-		if left != nil {
-			return Problem{409, r.code, fmt.Sprintf(r.message, *left)}
+		if left == 0 {
+			continue
 		}
+		if builds != nil {
+			return r.reason.With(map[string]any{"builds": builds})
+		}
+		return r.reason.With(map[string]any{"count": left})
 	}
 	if kind != "team" {
 		return nil

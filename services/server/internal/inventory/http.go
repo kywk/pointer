@@ -857,7 +857,7 @@ func stopped(c *identity.Call, build int64) error {
 	err := c.Row(`SELECT EXISTS(SELECT FROM build b JOIN environment e ON e.service_id=b.service_id
  JOIN deployed_version v ON v.environment_id=e.id AND v.build_name=b.name WHERE b.id=$1 AND v.status='running')`, build).Scan(&running)
 	if err == nil && running {
-		err = identity.Problem{Status: 409, Code: "still_deployed", Message: "部署紀錄顯示此建置仍在運行，請先更新部署紀錄。"}
+		err = identity.BuildRunning.With(nil)
 	}
 	return err
 }

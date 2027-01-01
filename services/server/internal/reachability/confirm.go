@@ -86,7 +86,7 @@ func (s *Service) confirm(c *identity.Call) (any, error) {
 		return nil, err
 	}
 	if a.supersededAt != nil || a.verdict != "confirmed" || a.componentID == nil || a.vulnID == 0 {
-		return nil, identity.Problem{Status: 409, Code: "wrong_state", Message: "只有目前有效的確認命中判定可進行人工確認。"}
+		return nil, identity.ConfirmationUnavailable.With(nil)
 	}
 
 	var cuID int64
@@ -102,7 +102,7 @@ func (s *Service) confirm(c *identity.Call) (any, error) {
 
 	if in.Conclusion == "not_used" {
 		if !hasExisting || !slices.Contains([]string{"not_used", "possibly_used", "used"}, cuVerdict) {
-			return nil, identity.Problem{Status: 409, Code: "wrong_state", Message: "須先完成程式碼使用分析，才能確認未使用。"}
+			return nil, identity.AnalysisRequired.With(nil)
 		}
 		if _, err := c.Tx.Exec(c, `UPDATE code_usage_assessment
  SET reviewed_by=$2,reviewed_at=now(),review_conclusion='not_used',review_action=$3,review_note=$4,updated_at=now()

@@ -404,7 +404,7 @@ func act(c *identity.Call) (any, error) {
 		return nil, err
 	}
 	if !step.allows(x.state) {
-		return nil, identity.Problem{Status: 409, Code: "wrong_state", Message: "目前狀態不能執行這項操作，請重新載入。"}
+		return nil, identity.ActionUnavailable.With(nil)
 	}
 	note := map[string]any{}
 	if in.Action == "verify" || in.Action == "exclude" {
@@ -490,7 +490,7 @@ func requestRisk(c *identity.Call) (any, error) {
 		return nil, identity.Invalid
 	}
 	if now := time.Now(); !in.ExpiresAt.After(now) || in.ExpiresAt.After(now.Add(maxTerm)) {
-		return nil, identity.Problem{Status: 422, Code: "term", Message: "到期時間須晚於現在，最長一年。"}
+		return nil, identity.ExpiryOutOfRange.With(nil)
 	}
 	x, err := find(c, c.ID())
 	if err != nil {
@@ -503,7 +503,7 @@ func requestRisk(c *identity.Call) (any, error) {
 		return nil, err
 	}
 	if !slices.Contains(requestable, x.state) || x.standing == cleared {
-		return nil, identity.Problem{Status: 409, Code: "wrong_state", Message: "處理中或重新審查的告警才能申請接受風險。"}
+		return nil, identity.RiskRequestUnavailable.With(nil)
 	}
 	slices.Sort(in.Builds)
 	in.Builds = slices.Compact(in.Builds)
@@ -573,7 +573,7 @@ func decideRisk(c *identity.Call) (any, error) {
 			return nil, err
 		}
 		if !until.After(time.Now()) {
-			return nil, identity.Problem{Status: 409, Code: "term", Message: "申請的期限已過，請重新申請。"}
+			return nil, identity.RequestExpired.With(nil)
 		}
 		verdict, action, to, term = "approved", "risk_approved", accepted, &until
 	}

@@ -28,11 +28,36 @@ func JSON(w http.ResponseWriter, status int, body any) {
 }
 
 func Error(w http.ResponseWriter, status int, code, message string) {
+	Refuse(w, status, code, message, "", nil)
+}
+
+// Refuse also names the exact reason when the code covers several, together
+// with the values that its message mentions.
+func Refuse(w http.ResponseWriter, status int, code, message, reason string, params map[string]any) {
 	id := w.Header().Get(requestID)
 	if id == "" {
 		id = rand.Text()
 	}
-	JSON(w, status, map[string]string{"code": code, "message": message, "requestId": id})
+	body := map[string]any{"code": code, "message": message, "requestId": id}
+	if reason != "" {
+		body["reason"] = reason
+	}
+	if len(params) > 0 {
+		body["params"] = params
+	}
+	JSON(w, status, body)
+}
+
+// Fill puts the values of params into a message, where {name} marks their place.
+func Fill(message string, params map[string]any) string {
+	var pairs []string
+	for name, value := range params {
+		if list, ok := value.([]string); ok {
+			value = strings.Join(list, "、")
+		}
+		pairs = append(pairs, "{"+name+"}", fmt.Sprint(value))
+	}
+	return strings.NewReplacer(pairs...).Replace(message)
 }
 
 const requestID = "X-Request-Id"

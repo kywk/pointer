@@ -2,16 +2,32 @@ package overview
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"pointer/server/internal/identity"
+	"pointer/server/internal/platform"
 )
 
 type issue struct {
-	Kind     string `json:"kind"`
-	Severity string `json:"severity"`
-	Message  string `json:"message"`
-	Target   string `json:"target"`
+	Kind     string         `json:"kind"`
+	Severity string         `json:"severity"`
+	Code     string         `json:"code"`
+	Params   map[string]any `json:"params,omitempty"`
+	Message  string         `json:"message"`
+	Target   string         `json:"target"`
+}
+
+// messages holds the sentence of every issue code. The codes never change.
+var messages = map[string]string{
+	"comparison_failed":  "風險比對失敗，目前的判定可能不完整，系統會自動重試。",
+	"comparison_missing": "尚未匯入軟體清冊，沒有告警不代表安全。",
+	"comparison_pending": "清冊比對中，部分服務的風險尚未評估完成。",
+	"inventory_gaps":     "有 {count} 個服務的軟體清冊存在涵蓋缺口。",
+	"source_failing":     "有 {count} 個公開情資來源同步失敗。",
+	"source_overdue":     "有 {count} 個公開情資來源逾期未更新。",
+	"source_none":        "尚未啟用公開情資來源，且未匯入離線情資包。",
+	"agent_both":         "有 {undetermined} 筆程式碼使用分析無法判定，且近 24 小時有 {failed} 筆分析工作失敗或逾時。",
+	"agent_undetermined": "有 {count} 筆程式碼使用分析無法判定，請檢查原始碼座標或重試分析。",
+	"agent_failed":       "近 24 小時有 {count} 筆程式碼使用分析失敗或逾時。",
 }
 
 // condition tells how far the figures of the home page can be trusted.
@@ -70,39 +86,40 @@ func health(c *identity.Call, inventory, sources json.RawMessage) (condition, er
 // judge names every reason for doubt. The worst one decides the status.
 func (o *condition) judge(s stock, f feeds) {
 	o.Status, o.Issues = "healthy", []issue{}
-	add := func(kind, severity, target, message string) {
-		o.Issues = append(o.Issues, issue{Kind: kind, Severity: severity, Message: message, Target: target})
+	type figures = map[string]any
+	add := func(kind, severity, target, code string, params figures) {
+		o.Issues = append(o.Issues, issue{Kind: kind, Severity: severity, Code: code, Params: params, Message: platform.Fill(messages[code], params), Target: target})
 		if o.Status != "critical" {
 			o.Status = severity
 		}
 	}
 	switch s.Comparison {
 	case "failed":
-		add("comparison", "critical", "/services", "風險比對失敗，目前的判定可能不完整，系統會自動重試。")
+		add("comparison", "critical", "/services", "comparison_failed", nil)
 	case "missing":
-		add("comparison", "warning", "/services", "尚未匯入軟體清冊，沒有告警不代表安全。")
+		add("comparison", "warning", "/services", "comparison_missing", nil)
 	case "pending":
-		add("comparison", "warning", "/services", "清冊比對中，部分服務的風險尚未評估完成。")
+		add("comparison", "warning", "/services", "comparison_pending", nil)
 	}
 	if s.Incomplete > 0 {
-		add("inventory", "warning", "/services", fmt.Sprintf("有 %d 個服務的軟體清冊存在涵蓋缺口。", s.Incomplete))
+		add("inventory", "warning", "/services", "inventory_gaps", figures{"count": s.Incomplete})
 	}
 	if f.Failing > 0 {
-		add("source", "critical", "/sources", fmt.Sprintf("有 %d 個公開情資來源同步失敗。", f.Failing))
+		add("source", "critical", "/sources", "source_failing", figures{"count": f.Failing})
 	}
 	if n := len(f.Overdue); n > 0 {
-		add("source", "warning", "/sources", fmt.Sprintf("有 %d 個公開情資來源逾期未更新。", n))
+		add("source", "warning", "/sources", "source_overdue", figures{"count": n})
 	}
 	if f.Enabled == 0 && f.Offline == 0 {
-		add("source", "warning", "/sources", "尚未啟用公開情資來源，且未匯入離線情資包。")
+		add("source", "warning", "/sources", "source_none", nil)
 	}
 	const target = "/assessments?codeUsage=undetermined"
 	switch {
 	case o.AgentUndetermined > 0 && o.AgentFailed > 0:
-		add("agent", "warning", target, fmt.Sprintf("有 %d 筆程式碼使用分析無法判定，且近 24 小時有 %d 筆分析工作失敗或逾時。", o.AgentUndetermined, o.AgentFailed))
+		add("agent", "warning", target, "agent_both", figures{"undetermined": o.AgentUndetermined, "failed": o.AgentFailed})
 	case o.AgentUndetermined > 0:
-		add("agent", "warning", target, fmt.Sprintf("有 %d 筆程式碼使用分析無法判定，請檢查原始碼座標或重試分析。", o.AgentUndetermined))
+		add("agent", "warning", target, "agent_undetermined", figures{"count": o.AgentUndetermined})
 	case o.AgentFailed > 0:
-		add("agent", "warning", target, fmt.Sprintf("近 24 小時有 %d 筆程式碼使用分析失敗或逾時。", o.AgentFailed))
+		add("agent", "warning", target, "agent_failed", figures{"count": o.AgentFailed})
 	}
 }

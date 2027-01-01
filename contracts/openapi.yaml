@@ -2578,6 +2578,18 @@ components:
         code: {type: string}
         message: {type: string}
         requestId: {type: string}
+        reason:
+          type: string
+          description: 同一 code 有多種原因時的細分代碼。發布後不改名。
+        params: {$ref: '#/components/schemas/MessageParams'}
+    MessageParams:
+      type: object
+      description: 訊息中代入的值，只含 message 已經揭露的內容。
+      additionalProperties:
+        oneOf:
+          - {type: string}
+          - {type: integer}
+          - {type: array, items: {type: string}}
     Options:
       type: object
       additionalProperties: false
@@ -4298,10 +4310,12 @@ components:
     OverviewHealthIssue:
       type: object
       additionalProperties: false
-      required: [kind, severity, message, target]
+      required: [kind, severity, code, message, target]
       properties:
         kind: {type: string, enum: [comparison, inventory, source, agent]}
         severity: {type: string, enum: [warning, critical]}
+        code: {type: string, description: message 的代碼。發布後不改名。}
+        params: {$ref: '#/components/schemas/MessageParams'}
         message: {type: string}
         target: {type: string}
     OverviewHealth:

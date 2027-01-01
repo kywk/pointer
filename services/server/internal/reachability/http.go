@@ -235,7 +235,7 @@ func (s *Service) analyze(c *identity.Call) (any, error) {
 		return nil, err
 	}
 	if a.supersededAt != nil || a.verdict != "confirmed" || a.componentID == nil || a.vulnID == 0 {
-		return nil, identity.Problem{Status: 409, Code: "wrong_state", Message: "只有目前有效的確認命中判定可進行程式碼使用分析。"}
+		return nil, identity.AnalysisUnavailable.With(nil)
 	}
 
 	var existingID int64

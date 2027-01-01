@@ -156,7 +156,9 @@ func (s *Server) route(m *http.ServeMux, method, path, access string, limit int6
 		if err != nil {
 			p := classify(err)
 			platform.Fault(w, err)
-			platform.Error(w, p.Status, p.Code, p.Message)
+			var r refusal
+			errors.As(err, &r)
+			platform.Refuse(w, p.Status, p.Code, p.Message, r.reason, r.params)
 			return
 		}
 		for _, cookie := range c.cookies {
