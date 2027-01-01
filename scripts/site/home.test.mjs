@@ -6,9 +6,9 @@ import { runInNewContext } from 'node:vm'
 const read = file => readFileSync(new URL('../../site/' + file, import.meta.url), 'utf8')
 const html = read('index.html')
 const script = read('app.js')
-const { dict, topologies } = runInNewContext(
-  script.slice(0, script.indexOf('let savedLocale')) + '\n({ dict, topologies })'
-)
+const manifest = JSON.parse(read('locales/manifest.json'))
+const dict = Object.fromEntries(manifest.locales.map(({ tag }) => [tag, JSON.parse(read(`locales/${tag}/site.json`))]))
+const topologies = runInNewContext(script.match(/const topologies = (\{[^}]*\});/)[1].replace(/^/, '(') + ')')
 
 test('English HTML matches both the default dictionary and accessible labels', () => {
   assert.deepEqual(Object.keys(dict.en).sort(), Object.keys(dict['zh-TW']).sort())
@@ -20,6 +20,9 @@ test('English HTML matches both the default dictionary and accessible labels', (
     assert.equal(label, dict.en[key], key)
     assert.ok(dict['zh-TW'][key], key)
   }
+  for (const [, href, key] of html.matchAll(/href="([^"]+)" data-i18n-href="([^"]+)"/g)) assert.equal(href, dict.en[key], key)
+  for (const [, alt, key] of html.matchAll(/alt="([^"]+)"\s+data-i18n-alt="([^"]+)"/g)) assert.equal(alt, dict.en[key], key)
+  for (const { tag, short } of manifest.locales) assert.equal(html.split(`data-locale="${tag}"`).length, 3, short)
   assert.ok(html.includes(`<title>${dict.en['page.title']}</title>`))
   assert.ok(html.includes(`name="description" content="${dict.en['page.description']}"`))
 })

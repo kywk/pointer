@@ -1,0 +1,100 @@
+{
+  "active_projects": "The team still has enabled projects. Transfer or disable them first.",
+  "active_services": "Some services are still enabled. Transfer or disable them first.",
+  "agent_both": "Code usage analyses: {undetermined, number} undetermined, and {failed, number} failed or timed out in the past 24 hours.",
+  "agent_failed": {
+    "one": "{count, number} code usage analysis failed or timed out in the past 24 hours.",
+    "other": "{count, number} code usage analyses failed or timed out in the past 24 hours."
+  },
+  "agent_off": "Set up and enable the managed analysis agent first.",
+  "agent_undetermined": {
+    "one": "{count, number} code usage analysis is undetermined. Check the source coordinates or retry.",
+    "other": "{count, number} code usage analyses are undetermined. Check the source coordinates or retry."
+  },
+  "ai_off": "Save and enable AI first.",
+  "alert_action_unavailable": "This action is not possible in the current state. Reload the page.",
+  "analysis_required": "Run the code usage analysis before you confirm that the code is not used.",
+  "analysis_unavailable": "Code usage analysis is only available for current assessments with a confirmed match.",
+  "build_mismatch": "This build ID is already registered with a different version, artifact, or source coordinates.",
+  "build_running": "Deployment records show that this build is still running. Update them first.",
+  "challenge_expired": "The verification timed out. Enter your username and password again.",
+  "channel_off": "Save and enable this channel first.",
+  "common_words_only": "“{value}” only contains words that are too common. Use another keyword.",
+  "comparison_failed": "Risk matching failed. Current assessments may be incomplete. Pointer retries automatically.",
+  "comparison_missing": "No SBOM imported yet, so no alerts does not mean safe.",
+  "comparison_pending": "SBOMs are being matched, so the risk of some services is not fully assessed.",
+  "confirmation_unavailable": "Only current assessments with a confirmed match can be reviewed manually.",
+  "conflict": "The data already exists or has changed. Reload the page.",
+  "credentials": "The current password or verification code is not correct.",
+  "disabled": "This item is disabled. Enable it first.",
+  "duplicate_member": "Each build ID can only be listed once.",
+  "endpoint": "Enter an HTTPS address. Internal addresses must first be approved in SOURCE_INTERNAL_HOSTS.",
+  "expiry_out_of_range": "The expiry date must be in the future, one year away at most.",
+  "external_identity": "The identity service manages the password and authenticator of enterprise accounts.",
+  "forbidden": "You do not have permission for this action.",
+  "idempotency_conflict": "The same Idempotency-Key was already used for different content.",
+  "idempotency_key": "Provide an Idempotency-Key of 8 to 200 characters.",
+  "invalid": "Check what you entered.",
+  "inventory_gaps": {
+    "one": "The SBOM of {count, number} service has coverage gaps.",
+    "other": "The SBOM of {count, number} services have coverage gaps."
+  },
+  "limited": "Too many attempts. Try again later.",
+  "new_code": "The code from the new authenticator is not correct. Check the key and the time.",
+  "nobody": "Select at least one recipient who can view this service.",
+  "not_a_fix": "No version was retired. Close the alert as not affected instead.",
+  "not_excluded": "There is no evidence that excludes all versions. Ask the security team to review the assessments first.",
+  "not_found": "This item was not found.",
+  "not_proven": "The evidence does not yet show that all affected versions are retired.",
+  "not_ready": "The service is not ready. Try again later.",
+  "not_target_owner": "You must also lead the target team, or ask a system administrator to transfer it.",
+  "observed_in_future": "The observed time is later than the current time. Check the clock of the host.",
+  "open_alerts": "The service still has open alerts. Handle and close them first.",
+  "own_request": "You cannot approve your own request.",
+  "project_active_services": {
+    "one": "The project still has {count, number} enabled service. Disable it first.",
+    "other": "The project still has {count, number} enabled services. Disable them first."
+  },
+  "project_disabled": "The project is disabled. Enable it first.",
+  "report_conflict": "The same ID was already used for different content.",
+  "request_expired": "The requested period has passed. Submit a new request.",
+  "risk_request_unavailable": "You can only request risk acceptance for alerts that are in progress or under review again.",
+  "sbom_format": "The file is not a complete CycloneDX JSON file.",
+  "sbom_reference": "The dependencies refer to components that are missing or duplicated in the SBOM.",
+  "sbom_structure": "The SBOM is incomplete. Check the type, name and ID of each component.",
+  "sbom_too_large": "The SBOM exceeds the allowed size or number of components.",
+  "sbom_version": "Only CycloneDX 1.6 and 1.7 are supported.",
+  "scope": "The scope must cover all currently affected versions and no others.",
+  "service_in_production": "Production may still run builds {builds}. Confirm with a complete deployment snapshot that they have stopped.",
+  "service_open_alerts": {
+    "one": "The service still has {count, number} open alert. Handle and close it first.",
+    "other": "The service still has {count, number} open alerts. Handle and close them first."
+  },
+  "source_failing": {
+    "one": "{count, number} public intel source failed to update.",
+    "other": "{count, number} public intel sources failed to update."
+  },
+  "source_none": "No public intel source is enabled, and no offline bundle was imported.",
+  "source_overdue": {
+    "one": "{count, number} public intel source is overdue for an update.",
+    "other": "{count, number} public intel sources are overdue for an update."
+  },
+  "still_deployed": "Deployment records show that this may still be running. Update them with a complete snapshot first.",
+  "target_team": "Select another enabled team.",
+  "team_active_projects": {
+    "one": "The team still has {count, number} enabled project. Transfer or disable it first.",
+    "other": "The team still has {count, number} enabled projects. Transfer or disable them first."
+  },
+  "team_active_services": {
+    "one": "The team still has {count, number} enabled service. Transfer or disable it first.",
+    "other": "The team still has {count, number} enabled services. Transfer or disable them first."
+  },
+  "team_disabled": "The team is disabled. Enable it first.",
+  "term": "The requested period is not valid. Choose an expiry date in the future, one year away at most.",
+  "too_common": "This term only contains words that are too common. Use another keyword.",
+  "too_large": "The request is too large.",
+  "too_many": "You have reached the limit of 50 watchlists. Delete one you no longer need.",
+  "unauthorized": "Authentication failed. Sign in again.",
+  "unavailable": "The service is temporarily unavailable.",
+  "wrong_state": "This action is not possible in the current state. Reload the page and check what is still missing."
+}

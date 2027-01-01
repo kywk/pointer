@@ -258,8 +258,8 @@ async function exercise(browser, width, height) {
           agentUndetermined: 1,
           agentFailed: 0,
           issues: [
-            { kind: 'comparison', severity: 'warning', message: '尚未匯入軟體清冊。', target: '/services' },
-            { kind: 'agent', severity: 'warning', message: '有 1 筆無法判定。', target: '/assessments?codeUsage=undetermined' },
+            { kind: 'comparison', severity: 'warning', code: 'comparison_missing', message: '尚未匯入軟體清冊。', target: '/services' },
+            { kind: 'agent', severity: 'warning', code: 'agent_undetermined', params: { count: 1 }, message: '有 1 筆無法判定。', target: '/assessments?codeUsage=undetermined' },
           ],
         },
         alerts: { immediate: 0, other: 0, waiting: 0, assigned: 0, items: [] },
@@ -688,10 +688,10 @@ async function exercise(browser, width, height) {
   assert.equal(await button('深色').getAttribute('aria-pressed'), 'true')
   assert.equal(await ground(), dark)
   // English is fetched on first use. Without it the language stays and a second try works.
-  const english = /\/assets\/en-[^/]+\.js$/
+  const english = /\/assets\/locale-en-[^/]+\.js$/
   await page.route(english, route => route.abort())
   await button('English').click()
-  await page.getByText('英文介面載入失敗。請再選一次 English，或重新整理頁面。').waitFor()
+  await page.getByText('語言載入失敗。請再選一次，或重新整理頁面。').waitFor()
   assert.equal(await page.evaluate(() => document.documentElement.lang + localStorage.getItem('dogstack.locale')), 'zh-TWnull')
   assert.equal(await button('繁體中文').getAttribute('aria-pressed'), 'true')
   await check('locale-failed')
@@ -1168,7 +1168,9 @@ async function exercise(browser, width, height) {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
 try {
-  for (const [w, h] of [[1440, 900], [390, 844], [1920, 1080], [1280, 800], [1024, 768], [960, 700], [640, 400], [320, 568]]) {
+  // VIEWPORTS=1440x900,390x844 runs a part, so that several parts can run side by side.
+  const sizes = process.env.VIEWPORTS ?? '1440x900,390x844,1920x1080,1280x800,1024x768,960x700,640x400,320x568'
+  for (const [w, h] of sizes.split(',').map(size => size.split('x').map(Number))) {
     await exercise(browser, w, h)
   }
 } finally { await browser.close() }

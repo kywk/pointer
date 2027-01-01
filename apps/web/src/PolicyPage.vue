@@ -27,7 +27,7 @@ async function load() {
 onMounted(() => run(load))
 const title = (p: Policy) => scopes[p.scope] + (p.name ? ' ' + p.name : '')
 const summary = (p: Policy) => [
-  p.people.length ? t('notifications.inAppRecipient', { people: p.people.length }) : t('notifications.noInAppRecipients'),
+  p.people.length ? t('notifications.inAppRecipient', { count: p.people.length }) : t('notifications.noInAppRecipients'),
   p.mail && p.channels.mail ? t('notifications.email', { list: p.mailboxes.length ? t('notifications.alsoTo', { list: p.mailboxes.join(t('common.separator')) }) : '' }) : '',
   p.slackChannel && p.channels.slack ? 'Slack ' + p.slackChannel : '', p.popups ? t('notifications.browserPopUps') : '',
 ].filter(Boolean).join(' · ')

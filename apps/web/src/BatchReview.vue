@@ -27,7 +27,7 @@ function save() {
 <template>
   <form :aria-label="t('alerts.bulkReview')" class="batch" @submit.prevent="save">
     <p v-if="error" role="alert">{{ error }}</p>
-    <p>{{ t('alerts.reviewTheSelectedAssessmentWith', { ids: ids.length }) }}</p>
+    <p>{{ t('alerts.reviewTheSelectedAssessmentWith', { count: ids.length }) }}</p>
     <label>{{ t('alerts.conclusion') }}<select v-model="conclusion" required><option value="" disabled>{{ t('common.select') }}</option>
       <option value="confirmed">{{ t('alerts.confirmedMatch') }}</option><option value="not_affected">{{ t('alerts.notAffected') }}</option></select></label>
     <label>{{ t('alerts.rationale') }}<textarea v-model.trim="rationale" required maxlength="2000" rows="2"></textarea></label>

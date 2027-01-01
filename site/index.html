@@ -109,6 +109,8 @@
     </div>
   </dialog>
 
+  <p id="localeFailed" class="locale-failed" role="alert" data-i18n="locale.failed" hidden>The language could not be loaded. Choose it again, or reload the page.</p>
+
   <main id="content" tabindex="-1">
     <!-- 1. Hero Area -->
     <section class="hero" id="top" aria-labelledby="hero-title">
@@ -129,9 +131,10 @@
           <div class="hero-art-frame">
             <img
               src="./assets/brand/login-art.webp"
-              width="670"
-              height="430"
-              alt=""
+              width="1280"
+              height="640"
+              alt="Pointer matches CVE advisories against an SBOM, checks code usage, and reports the impact on services."
+              data-i18n-alt="hero.artAlt"
               fetchpriority="high"
             >
           </div>
@@ -221,13 +224,13 @@ python3 -B deploy/release.py check --project pointer --database bundled</code></
             <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">
               <strong>DESIGN.md</strong>
             </a>
-            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/deployment-configuration.en.md" data-guide="deployment-configuration" target="_blank" rel="noopener noreferrer">
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/en/guides/deployment-configuration.md" data-i18n-href="docs.deploymentHref" target="_blank" rel="noopener noreferrer">
               <strong data-i18n="docs.d2Title">Deployment guide</strong>
             </a>
-            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/requirements/v2-spec.md" target="_blank" rel="noopener noreferrer">
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/en/requirements/v2-spec.md" data-i18n-href="docs.specHref" target="_blank" rel="noopener noreferrer">
               <strong data-i18n="docs.d3Title">v2 specification</strong>
             </a>
-            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/guides/local-development.en.md" data-guide="local-development" target="_blank" rel="noopener noreferrer">
+            <a class="doc-link-card" href="https://github.com/kywk/pointer/blob/main/docs/en/guides/local-development.md" data-i18n-href="docs.developmentHref" target="_blank" rel="noopener noreferrer">
               <strong data-i18n="docs.d4Title">Local development</strong>
             </a>
           </div>

@@ -1,0 +1,9 @@
+{
+  "name": "Pointer",
+  "tagline": "資安情報與軟體資產",
+  "loading": "載入中…",
+  "pageMissing": "頁面載入失敗。請確認網路連線後重新整理。",
+  "skipToContent": "跳到主內容",
+  "noAdminPermission": "無管理權限。",
+  "backToOverview": "回到總覽"
+}

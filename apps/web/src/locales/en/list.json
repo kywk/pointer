@@ -1,0 +1,42 @@
+{
+  "alerts": {
+    "one": "{count, number} alert",
+    "other": "{count, number} alerts"
+  },
+  "assessments": {
+    "one": "{count, number} assessment",
+    "other": "{count, number} assessments"
+  },
+  "components": {
+    "one": "{count, number} component",
+    "other": "{count, number} components"
+  },
+  "deliveries": {
+    "one": "{count, number} delivery",
+    "other": "{count, number} deliveries"
+  },
+  "documents": {
+    "one": "{count, number} document",
+    "other": "{count, number} documents"
+  },
+  "articles": {
+    "one": "{count, number} article",
+    "other": "{count, number} articles"
+  },
+  "notifications": {
+    "one": "{count, number} notification",
+    "other": "{count, number} notifications"
+  },
+  "services": {
+    "one": "{count, number} service",
+    "other": "{count, number} services"
+  },
+  "vulnerabilities": {
+    "one": "{count, number} vulnerability",
+    "other": "{count, number} vulnerabilities"
+  },
+  "watchlists": {
+    "one": "{count, number} watchlist",
+    "other": "{count, number} watchlists"
+  }
+}

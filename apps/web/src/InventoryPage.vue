@@ -30,7 +30,7 @@ onMounted(() => {
   <p v-if="serviceError || error" role="alert">{{ serviceError || error }}</p>
   <SbomUpload v-if="service?.canManage" :service-id="id" @imported="load()" />
   <section v-if="service" class="ds-panel">
-    <div class="ds-panel-head"><h2>{{ t('assets.sbomHistory') }}</h2><span v-if="page" class="muted">{{ t('assets.sbom2', { total: page.total }) }}</span></div>
+    <div class="ds-panel-head"><h2>{{ t('assets.sbomHistory') }}</h2><span v-if="page" class="muted">{{ t('assets.sbom2', { count: page.total }) }}</span></div>
     <p v-if="page && !page.total" class="ds-empty">{{ t('assets.noSbomImportedYetSo') }}</p>
     <article v-for="s in items" :key="s.id" class="record">
       <RouterLink :to="'/sboms/' + s.id"><strong>{{ t('assets.buildVersion', { buildName: s.build.name, version: s.build.version }) }}</strong></RouterLink>
@@ -42,7 +42,7 @@ onMounted(() => {
         <span v-if="s.build.branch">{{ t('assets.branch', { branch: s.build.branch }) }}</span>
         <span v-if="s.build.commitSha">Commit <code class="mono" :title="s.build.commitSha">{{ s.build.commitSha.slice(0, 8) }}</code></span>
         <span>{{ t('assets.import2', { number: s.number }) }}</span><span>CycloneDX {{ s.specVersion }}</span>
-        <span v-if="s.state === 'ready'">{{ t('assets.component3', { components: s.components }) }}</span><span>{{ time(s.createdAt) }}</span>
+        <span v-if="s.state === 'ready'">{{ t('assets.component3', { count: s.components }) }}</span><span>{{ time(s.createdAt) }}</span>
       </div>
       <p v-if="s.errorCode" class="muted">{{ t('assets.theExistingSbomIsNot', { reasonOf: reasonOf(s.errorCode) }) }}</p>
       <ul v-if="s.state === 'ready'" class="coverage">

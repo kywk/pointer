@@ -1,0 +1,10 @@
+{
+  "critical": "Critical",
+  "high": "High",
+  "medium": "Medium",
+  "low": "Low",
+  "unscored": "Unscored",
+  "cvssUnscored": "CVSS unscored",
+  "immediate": "Immediate",
+  "kev": "KEV"
+}

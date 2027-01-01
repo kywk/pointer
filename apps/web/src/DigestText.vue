@@ -32,7 +32,7 @@ const others = computed(() => digest.sources.length - cited.value.length)
       <span v-if="s.withdrawn" class="ds-status" data-tone="danger">{{ t('intelligence.withdrawn') }}</span>
       <div class="muted">{{ t('intelligence.level2', { kind: documentKinds[s.kind], source: s.source, trust: s.trust, publishedAt: day(s.publishedAt) }) }} <a :href="s.url" target="_blank" rel="noopener noreferrer">{{ t('intelligence.original') }}<UiIcon name="external" :size="14" class="external" /></a></div></li>
   </ul>
-  <p class="muted">{{ t('intelligence.generatedByAiOnIt', { mode: providers[digest.generator.mode], generatorName: digest.generator.name, createdAt: time(digest.createdAt) }) }}<template v-if="others">{{ t('intelligence.moreDocumentWasProvidedBut', { others }) }}</template></p>
+  <p class="muted">{{ t('intelligence.generatedByAiOnIt', { mode: providers[digest.generator.mode], generatorName: digest.generator.name, createdAt: time(digest.createdAt) }) }}<template v-if="others">{{ t('intelligence.moreDocumentWasProvidedBut', { count: others }) }}</template></p>
 </template>
 
 <style scoped>

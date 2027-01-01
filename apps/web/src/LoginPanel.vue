@@ -86,7 +86,7 @@ function login() {
     <button class="ds-prefs-button" type="button" popovertarget="display-prefs"><UiIcon name="administration" :size="16" />{{ t('theme.open') }}</button>
     <div id="display-prefs" class="ds-prefs" popover><DisplayPrefs /></div>
     <div class="poster ds-art">
-      <img src="/brand/login-art.webp" alt="" width="670" height="430" fetchpriority="high" decoding="async" />
+      <img src="/brand/login-art.webp" alt="" width="1280" height="640" fetchpriority="high" decoding="async" />
       <strong>{{ t('app.name') }}</strong>
       <span>{{ t('app.tagline') }}</span>
     </div>
@@ -121,9 +121,9 @@ function login() {
 .login { display: grid; grid-template-columns: 55% 45%; min-height: calc(100svh - 56px); }
 .poster {
   display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px;
-  color: light-dark(var(--ink), #11161b); font-size: 18px;
+  font-size: 18px;
 }
-.poster img { width: 100%; max-width: 670px; height: min(50svh, 430px); object-fit: contain; }
+.poster img { max-height: 50svh; object-fit: contain; }
 .poster strong { font: 700 54px/1.1 var(--font-sans); letter-spacing: -0.03em; }
 .panel { width: min(400px, 100% - 48px); margin: auto; padding-block: 32px; }
 h1 { margin: 0 0 24px; font-size: 28px; }
@@ -138,7 +138,7 @@ form { gap: 20px; }
   .login { grid-template-columns: 100%; grid-template-rows: auto 1fr; }
   .poster { gap: 4px; font-size: 15px; }
   .poster strong { font-size: 34px; }
-  .poster img { height: min(24svh, 220px); }
+  .poster img { max-height: 24svh; }
 }
 @media (max-height: 720px) and (max-width: 800px), (max-height: 480px) {
   .login { display: block; }

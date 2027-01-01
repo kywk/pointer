@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "build": "vue-tsc --noEmit && vite build",
+    "check:locales": "node scripts/dogstack-i18n-check.mjs src/locales --html index.html --html demo.html",
+    "build": "vue-tsc --noEmit && npm run check:locales && vite build",
     "build:demo": "vite build --config vite.demo.config.ts",
     "dev": "vite"
   },

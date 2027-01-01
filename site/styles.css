@@ -286,6 +286,13 @@ code {
   transition: background-color 160ms ease, color 160ms ease;
 }
 
+.locale-failed {
+  margin: 0;
+  padding: 10px 20px;
+  background: var(--color-brand-subtle);
+  text-align: center;
+}
+
 .locale-btn:hover {
   background: rgb(255 255 255 / 0.18);
 }
@@ -526,8 +533,6 @@ main {
 .hero-art-frame img {
   width: 100%;
   height: auto;
-  aspect-ratio: 670 / 430;
-  object-fit: contain;
   mix-blend-mode: multiply;
 }
 

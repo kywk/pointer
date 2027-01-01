@@ -1,0 +1,12 @@
+{
+  "alerts": "共 {count} 筆告警",
+  "assessments": "共 {count} 筆判定",
+  "components": "共 {count} 個元件",
+  "deliveries": "共 {count} 筆派送",
+  "documents": "共 {count} 筆情資",
+  "articles": "共 {count} 篇",
+  "notifications": "共 {count} 則通知",
+  "services": "共 {count} 個服務",
+  "vulnerabilities": "共 {count} 個漏洞",
+  "watchlists": "共 {count} 份清單"
+}

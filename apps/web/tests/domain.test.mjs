@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { load } from './vite.mjs'
 
 const { messageOf, useTask } = await load('useTask.ts')
-const { locale, setLocale } = await load('i18n.ts')
+const { locale, setLocale } = await load('i18n/index.ts')
 const { spanText } = await load('spans.ts')
 const { refusalOf } = await load('bundle.ts')
 const { conflictText, stateText, gapText: deployGapText, kindText } = await load('deployment.ts')

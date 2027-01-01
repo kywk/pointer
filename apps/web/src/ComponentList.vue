@@ -36,7 +36,7 @@ function toggle(item: Component) {
         <button :disabled="busy">{{ t('common.filter') }}</button>
       </form>
     </search>
-    <p v-if="page" class="muted" role="status">{{ t('assets.component2', { total: page.total }) }}</p>
+    <p v-if="page" class="muted" role="status">{{ t('assets.component2', { count: page.total }) }}</p>
     <div v-for="item in items" :key="item.id" class="record">
       <div class="row spread">
         <div><strong>{{ item.name }}</strong> {{ item.version || t('common.noVersion') }}

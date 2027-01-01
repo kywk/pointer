@@ -121,8 +121,8 @@ test('OverviewHealth renders single-line healthy bar and expanded warning banner
       agentUndetermined: 1,
       agentFailed: 0,
       issues: [
-        { kind: 'comparison', severity: 'warning', message: '尚未匯入軟體清冊。', target: '/services' },
-        { kind: 'agent', severity: 'warning', message: '有 1 筆無法判定。', target: '/assessments?codeUsage=undetermined' },
+        { kind: 'comparison', severity: 'warning', code: 'comparison_missing', message: '尚未匯入軟體清冊。', target: '/services' },
+        { kind: 'agent', severity: 'warning', code: 'agent_undetermined', params: { count: 1 }, message: '有 1 筆無法判定。', target: '/assessments?codeUsage=undetermined' },
       ],
     },
     inventory: { services: 2, missing: 2, incomplete: 0, assessed: false, comparison: 'missing', items: [] },
@@ -171,7 +171,7 @@ test('OverviewHealth renders single-line healthy bar and expanded warning banner
       agentMode: 'off',
       agentUndetermined: 0,
       agentFailed: 0,
-      issues: [{ kind: 'comparison', severity: 'warning', message: '尚未匯入軟體清冊。', target: '/services' }],
+      issues: [{ kind: 'comparison', severity: 'warning', code: 'comparison_missing', message: '尚未匯入軟體清冊。', target: '/services' }],
     },
     inventory: { services: 2, missing: 2, incomplete: 0, assessed: false, comparison: 'missing', items: [] },
     sources: {

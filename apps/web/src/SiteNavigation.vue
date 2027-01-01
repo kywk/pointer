@@ -38,7 +38,7 @@ const subpageName = computed(() => subpage.value && pageLabel(subpage.value.to))
 const onRecord = computed(() => !route.meta.keepPages && subpage.value && mark(subpage.value.to) === 'true')
 useTabInView(useTemplateRef<HTMLElement>('pages'), () => route.path)
 const inboxLabel = computed(() =>
-  inbox.unread ? t('ui.unreadNotification', { unread: inbox.unread > 99 ? '99+' : inbox.unread }) : t('ui.unreadNotifications'),
+  inbox.unread ? t('ui.unreadNotification', { count: inbox.unread > 99 ? '99+' : inbox.unread }) : t('ui.unreadNotifications'),
 )
 
 const mobileRail = matchMedia('(max-width: 960px)')

@@ -36,9 +36,9 @@ export function titleOf(n: Notice) {
     const name = facts ? t('notifications.keyFacts', { key: n.vulnerability.key, facts }) : n.vulnerability.key
     return n.kind === 'reminder' ? t('notifications.reminder2', { name }) : name
   }
-  if (n.kind === 'watch') return t('notifications.watchlistHasNewItem', { watchlistName: n.watchlist?.name, items: n.items })
-  if (n.kind === 'warning') return t('notifications.earlyWarningUnconfirmedIntelArticle', { items: n.items })
-  if (n.kind === 'recovery') return t('notifications.restoredFromABackupNotification', { held: n.held })
+  if (n.kind === 'watch') return t('notifications.watchlistHasNewItem', { watchlistName: n.watchlist?.name, count: n.items })
+  if (n.kind === 'warning') return t('notifications.earlyWarningUnconfirmedIntelArticle', { count: n.items })
+  if (n.kind === 'recovery') return t('notifications.restoredFromABackupNotification', { count: n.held })
   if (n.kind === 'matching') return t('notifications.riskMatchingFailed')
   if (n.kind === 'backup') return t('notifications.databaseBackupOverdue')
   if (n.source) return t('notifications.isOverdueForAnUpdate', { sourceName: n.source.name })

@@ -38,7 +38,7 @@ const sourceSummary = computed(() => {
       <p class="health-summary">
         <span class="ds-status" data-tone="success">{{ t('overview.systemHealthy') }}</span>
         <span>{{ sourceSummary }}</span>
-        <span>{{ t('overview.sbomMatchingCompleteService', { services: inventory.services }) }}</span>
+        <span>{{ t('overview.sbomMatchingCompleteService', { count: inventory.services }) }}</span>
         <span>{{ t('overview.analysisAgent', { agentMode: agentLabels[health.agentMode] }) }}</span>
       </p>
       <div class="row health-links">
@@ -68,19 +68,19 @@ const sourceSummary = computed(() => {
         <span class="ds-status" :data-tone="issue.severity === 'critical' ? 'danger' : 'warning'">
           {{ issue.severity === 'critical' ? t('overview.critical') : t('overview.warning') }}
         </span>
-        <span>{{ issueText(issue, { health, inventory, sources }) }}</span>
+        <span>{{ issueText(issue) }}</span>
         <RouterLink :to="issue.target">{{ t('overview.review') }}</RouterLink>
       </li>
     </ul>
 
     <ul v-if="sources.overdue.length" class="overdue-list">
       <li v-for="s in sources.overdue" :key="s.id">
-        {{ t('overview.lastSucceeded', { name: s.name, lastSuccess: time(s.lastSuccess) }) }}<template v-if="s.failures">{{ t('overview.failureInARow', { failures: s.failures }) }}</template>
+        {{ t('overview.lastSucceeded', { name: s.name, lastSuccess: time(s.lastSuccess) }) }}<template v-if="s.failures">{{ t('overview.failureInARow', { count: s.failures }) }}</template>
       </li>
     </ul>
 
     <p v-if="sources.offline" class="offline-note">
-      {{ t('overview.sourceIsUpdatedByOffline', { offline: sources.offline, imported: time(sources.imported) }) }}
+      {{ t('overview.sourceIsUpdatedByOffline', { count: sources.offline, imported: time(sources.imported) }) }}
     </p>
   </div>
 </template>

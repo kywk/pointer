@@ -65,7 +65,7 @@ function save() {
   <section v-if="saved && saved.mode !== 'off'" class="ds-panel">
     <h2>{{ t('administration.processingStatus') }}</h2>
     <dl class="grid">
-      <div><dt>{{ t('administration.completedInThePast24') }}</dt><dd>{{ t('administration.itemStartedLimit', { done: saved.usage.done, started: saved.usage.started, dailyLimit: saved.dailyLimit }) }}</dd></div>
+      <div><dt>{{ t('administration.completedInThePast24') }}</dt><dd>{{ t('administration.itemStartedLimit', { count: saved.usage.done, started: saved.usage.started, dailyLimit: saved.dailyLimit }) }}</dd></div>
       <div><dt>{{ t('administration.waiting') }}</dt><dd>{{ saved.usage.waiting }}</dd></div>
       <div><dt>{{ t('administration.failedInThePast24') }}</dt><dd>{{ saved.usage.failed }}</dd></div>
       <div><dt>{{ t('administration.lastCompleted') }}</dt><dd>{{ time(saved.usage.lastDone) }}</dd></div>

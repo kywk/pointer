@@ -17,7 +17,7 @@ const memberText = (m: Report['members'][number]) => m.buildId + (m.count === nu
 
 <template>
   <section class="ds-panel">
-    <div class="ds-panel-head"><h2>{{ t('assets.reportHistory') }}</h2><span v-if="page" class="muted">{{ t('assets.entry', { total: page.total }) }}</span></div>
+    <div class="ds-panel-head"><h2>{{ t('assets.reportHistory') }}</h2><span v-if="page" class="muted">{{ t('assets.entry', { count: page.total }) }}</span></div>
     <RouterLink v-if="route.query.report" :to="route.path">{{ t('alerts.allDeploymentReports') }}</RouterLink>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="page && !page.total" class="muted">{{ t('assets.noReportsYet') }}</p>

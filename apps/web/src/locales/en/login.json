@@ -1,0 +1,12 @@
+{
+  "title": "Sign in to Pointer",
+  "mfaTitle": "Two-step verification",
+  "username": "Username",
+  "password": "Password",
+  "totpCode": "6-digit authenticator code",
+  "submit": "Sign in",
+  "verify": "Verify",
+  "backToLogin": "Back to sign in",
+  "oidc": "Sign in with enterprise SSO",
+  "reconnect": "Reconnect"
+}

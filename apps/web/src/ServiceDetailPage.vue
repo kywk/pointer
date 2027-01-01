@@ -88,7 +88,7 @@ function saved(stays: boolean) {
               <span>{{ a.environment ? a.environment.name : t('common.buildWarning') }}</span><span>{{ a.assignee ? t('common.owner', { assigneeName: a.assignee.name }) : t('common.noOwner') }}</span>
               <RouterLink :to="vulnerabilityPath(a.vulnerability.key)">{{ t('assets.aboutTheVulnerability') }}</RouterLink></div>
           </article>
-          <p v-if="facts.alerts.total > facts.alerts.items.length" class="muted">{{ t('assets.openAlert', { total: facts.alerts.total }) }}</p>
+          <p v-if="facts.alerts.total > facts.alerts.items.length" class="muted">{{ t('assets.openAlert', { count: facts.alerts.total }) }}</p>
         </section>
         <section v-if="!facts.environments.length" class="ds-panel"><h2>{{ t('assets.deployments3') }}</h2><p>{{ t('assets.noDeploymentRecordsYetWhere') }}</p></section>
         <DeployedEnvironment v-for="e in facts.environments" :key="e.id" :environment="e" />

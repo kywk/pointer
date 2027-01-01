@@ -56,7 +56,7 @@ async function retry(d: Delivery) {
       <div class="row tags">
         <span class="ds-status" :data-tone="d.state === 'failed' || d.state === 'unknown' ? 'danger' : undefined">{{ deliveryStates[d.state] }}</span>
         <span>{{ noticeKinds[d.kind] }}{{ d.vulnerability ? ' ' + d.vulnerability : '' }}</span>
-        <span>{{ t('notifications.attempt', { attempts: d.attempts }) }}</span><span v-if="d.error">{{ problemOf(d.error) }}</span>
+        <span>{{ t('notifications.attempt', { count: d.attempts }) }}</span><span v-if="d.error">{{ problemOf(d.error) }}</span>
         <span v-if="d.nextAt">{{ t('notifications.next', { nextAt: time(d.nextAt) }) }}</span><span>{{ t('notifications.created', { createdAt: time(d.createdAt) }) }}</span>
       </div>
       <DeliveryAttempts v-if="opened === d.id" :key="d.version" :id="d.id" />

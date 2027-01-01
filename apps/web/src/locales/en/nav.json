@@ -1,0 +1,13 @@
+{
+  "primary": "Primary navigation",
+  "currentPage": "Current page",
+  "expandSidebar": "Expand sidebar",
+  "collapseSidebar": "Collapse sidebar",
+  "closeNav": "Close navigation",
+  "moreTools": "More",
+  "personal": "Personal",
+  "security": "Sign-in security",
+  "notifications": "Notifications",
+  "signOut": "Sign out",
+  "backToSection": "Back to {name}"
+}

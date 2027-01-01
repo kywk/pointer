@@ -13,7 +13,7 @@ defineExpose({ load: () => load() })
 
 <template>
   <section class="ds-panel">
-    <div class="ds-panel-head"><h2>{{ t('alerts.activityHistory') }}</h2><span v-if="page" class="muted">{{ t('alerts.entry', { total: page.total }) }}</span></div>
+    <div class="ds-panel-head"><h2>{{ t('alerts.activityHistory') }}</h2><span v-if="page" class="muted">{{ t('alerts.entry', { count: page.total }) }}</span></div>
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="a in items" :key="a.id" class="record">
       <strong>{{ actionText(a) }}</strong><span v-if="a.from && a.to" class="muted">{{ ' · ' + states[a.from] + ' → ' + states[a.to] }}</span>

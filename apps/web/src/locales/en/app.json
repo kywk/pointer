@@ -1,0 +1,9 @@
+{
+  "name": "Pointer",
+  "tagline": "Threat intel and software assets",
+  "loading": "Loading…",
+  "pageMissing": "This page could not be loaded. Check your connection and reload.",
+  "skipToContent": "Skip to main content",
+  "noAdminPermission": "Administrator permission required.",
+  "backToOverview": "Back to overview"
+}

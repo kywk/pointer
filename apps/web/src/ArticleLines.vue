@@ -15,7 +15,7 @@ const { items, brief = false } = defineProps<{ items: Article[]; brief?: boolean
       <span v-if="a.digest" class="ds-status">{{ brief ? t('intelligence.aiGeneratedTitle') : t('intelligence.aiGeneratedTitleAndSummary') }}</span><span v-if="a.unconfirmed" class="ds-status">{{ t('intelligence.unconfirmed') }}</span><span v-if="a.withdrawn" class="ds-status">{{ t('intelligence.withdrawn') }}</span>
       <span>{{ t('intelligence.level', { sourceName: a.source.name, trust: a.source.trust }) }}</span><span>{{ day(a.at) }}</span>
       <RouterLink v-for="v in a.vulnerabilities.slice(0, 4)" :key="v.key" :to="vulnerabilityPath(v.key)">{{ v.key }}</RouterLink>
-      <span v-if="a.vulnerabilities.length > 4">{{ t('intelligence.moreVulnerability', { vulnerabilities: a.vulnerabilities.length - 4 }) }}</span>
+      <span v-if="a.vulnerabilities.length > 4">{{ t('intelligence.moreVulnerability', { count: a.vulnerabilities.length - 4 }) }}</span>
     </div>
   </article>
 </template>

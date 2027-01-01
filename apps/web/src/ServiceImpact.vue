@@ -51,7 +51,7 @@ const versionVerdictText = (v: Impact['environments'][number]['versions'][number
           <span>{{ h.exempt ? t('intelligence.historicalBuildConfirmedAsRetired') : h.running.map(runningText).join(t('common.separator')) || t('intelligence.noDeploymentRecordShowsIt') }}</span>
           <RouterLink :to="'/components/' + h.component.softwareId">{{ t('intelligence.otherLocations') }}</RouterLink>
         </div>
-        <div>{{ h.path ? pathText(h.path, h.component) : t('intelligence.dependencyDataIsIncompleteThe') }}<small v-if="h.parents > 1">{{ t('intelligence.introducedByPackage', { parents: h.parents }) }}</small></div>
+        <div>{{ h.path ? pathText(h.path, h.component) : t('intelligence.dependencyDataIsIncompleteThe') }}<small v-if="h.parents > 1">{{ t('intelligence.introducedByPackage', { count: h.parents }) }}</small></div>
         <div class="muted">{{ reasonText(h.reason) }}</div>
       </li></ul>
       <p v-if="impact.total > impact.hits.length" class="muted">{{ t('intelligence.showingOf', { hits: impact.hits.length, total: impact.total }) }}</p>

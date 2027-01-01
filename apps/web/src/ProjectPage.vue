@@ -42,7 +42,7 @@ function saved(renamed: boolean) {
       <div class="row tags"><RiskSummary v-if="project.services" :alerts="project.alerts" :comparison="project.comparison" /><span>{{ t('assets.owningTeam', { teamName: project.team.name }) }}</span></div></header>
     <OrganizationEditor v-if="editing" kind="projects" :item="{ ...project, canManage: true, disabledAt: null }" @saved="saved" @close="editing = false" />
     <section class="ds-panel">
-      <div class="ds-panel-head"><h2>{{ t('assets.services') }}</h2><span v-if="page" class="muted">{{ t('assets.serviceYouCanView', { total: page.total }) }}</span></div>
+      <div class="ds-panel-head"><h2>{{ t('assets.services') }}</h2><span v-if="page" class="muted">{{ t('assets.serviceYouCanView', { count: page.total }) }}</span></div>
       <p v-if="page && !page.total" class="ds-empty">{{ t('assets.thisProjectHasNoServices') }}</p>
       <ServiceLines :services="items" in-project />
       <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>

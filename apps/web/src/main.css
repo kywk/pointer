@@ -10,7 +10,7 @@
   /* The brand is a pink in the dark, so danger leans to orange. It never stands without words. */
   --ds-danger: light-dark(#922c42, #ff9d7c);
   --ds-danger-soft: light-dark(#fce7ec, #46271d);
-  --ds-art-ground: light-dark(#f8f0f0, var(--ds-dark-art));
+  --ds-art-ground: #f8f0f0;
   --sidebar-width: 248px;
   --sidebar-collapsed-width: 68px;
   --header-height: 64px;

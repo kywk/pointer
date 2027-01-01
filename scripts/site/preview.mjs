@@ -54,9 +54,10 @@ async function checkTypography(page, width, lang) {
 
   // Compare the same glyphs at identical coordinates with explicit native rasterization.
   const actual = await nav.screenshot({
+    animations: 'disabled',
     path: process.env.SCREENS && process.env.SCREENS + '/type-' + width + '-' + lang + '.png',
   })
-  const reference = await nav.screenshot({ style: `
+  const reference = await nav.screenshot({ animations: 'disabled', style: `
     ${root}, ${root} * {
       font-family: ${family} !important;
       font-synthesis: weight style small-caps !important;
@@ -104,6 +105,7 @@ try {
         assert.ok(await page.isVisible('#mobileDrawer a[href*="github.com"]'))
       }
       await page.click('[data-locale="' + lang + '"]:visible')
+      await page.locator('html[lang="' + lang + '"]').waitFor({ state: 'attached' })
       if (width < 1280) {
         const colors = await page.locator('.drawer-nav a').evaluateAll(links =>
           links.map(link => getComputedStyle(link).color))

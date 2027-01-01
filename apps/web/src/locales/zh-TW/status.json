@@ -1,0 +1,7 @@
+{
+  "checking": "正在檢查連線…",
+  "ready": "API 已就緒",
+  "unavailable": "暫時無法連線",
+  "retryHint": "，請稍後再試或確認前後端版次相同。",
+  "recheck": "重新檢查"
+}

@@ -14,7 +14,7 @@ defineProps<{ paths: Step[][]; parents: number; component: { name: string; versi
         <template v-for="step in path" :key="step.id">{{ step.name }} {{ step.version }} → </template><strong>{{ component.name }} {{ component.version }}</strong>
       </li>
     </ul>
-    <small v-if="parents > paths.length">{{ t('assets.introducedByPackageShowingThe', { parents, paths: paths.length }) }}</small>
+    <small v-if="parents > paths.length">{{ t('assets.introducedByPackageShowingThe', { parents: t('assets.introducedByPackage', { count: parents }), count: paths.length }) }}</small>
   </template>
 </template>
 

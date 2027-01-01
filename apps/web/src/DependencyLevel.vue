@@ -22,7 +22,7 @@ onMounted(() => load({ parent: parent?.id, risk: risk ? '1' : undefined }))
     <li v-for="d in items" :key="d.id">
       <button v-if="d.children" type="button" class="quiet" :aria-expanded="open.has(d.id)" :aria-label="t('assets.dependenciesOf2', { name: d.name })" @click="toggle(d.id)"><UiIcon :name="open.has(d.id) ? 'down' : 'right'" :size="16" /></button><span v-else class="leaf" />
       <span class="name"><strong>{{ d.name }}</strong> {{ d.version || t('common.noVersion') }}</span>
-      <SeverityBadge v-if="d.risk.confirmed" :score="d.risk.score" :kev="d.risk.kev" :prefix="t('assets.vulnerability2', { confirmed: d.risk.confirmed, detail: d.risk.score === null ? '' : t('assets.highest') })" />
+      <SeverityBadge v-if="d.risk.confirmed" :score="d.risk.score" :kev="d.risk.kev" :prefix="t('assets.vulnerability2', { count: d.risk.confirmed, detail: d.risk.score === null ? '' : t('assets.highest') })" />
       <span v-if="d.risk.suspected" class="ds-status">{{ t('assets.suspected3', { suspected: d.risk.suspected }) }}</span>
       <small v-if="d.leads && !d.risk.confirmed && !d.risk.suspected">{{ t('assets.vulnerableBelow') }}</small>
       <DependencyLevel v-if="open.has(d.id)" :sbom-id="sbomId" :risk="risk" :parent="d" />

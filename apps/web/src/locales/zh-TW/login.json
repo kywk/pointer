@@ -1,0 +1,12 @@
+{
+  "title": "登入情報站",
+  "mfaTitle": "兩步驟驗證",
+  "username": "帳號",
+  "password": "密碼",
+  "totpCode": "驗證器的六位數代碼",
+  "submit": "登入",
+  "verify": "驗證",
+  "backToLogin": "返回登入",
+  "oidc": "使用企業帳號登入",
+  "reconnect": "重新連線"
+}

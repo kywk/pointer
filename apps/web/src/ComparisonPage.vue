@@ -77,7 +77,7 @@ function notes(s: ComparedSbom) {
         <div v-for="(s, i) in [result.from, result.to]" :key="s.sbomId">
           <h3>{{ i ? t('assets.compared2') : t('assets.baseline2') }}</h3>
           <RouterLink :to="'/sboms/' + s.sbomId">{{ buildText(s.build) }}</RouterLink>
-          <div class="muted">{{ t('assets.component', { components: s.components, list: s.running.map(runningText).join(t('common.separator')) || t('assets.noDeploymentRecordShowsIt') }) }}</div>
+          <div class="muted">{{ t('assets.component', { count: s.components, list: s.running.map(runningText).join(t('common.separator')) || t('assets.noDeploymentRecordShowsIt') }) }}</div>
           <p v-for="n in notes(s)" :key="n" class="note">{{ n }}</p>
         </div>
       </div>

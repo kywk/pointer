@@ -15,7 +15,7 @@ onMounted(() => load())
   <section class="ds-panel" :aria-busy="busy">
     <div class="ds-panel-head">
       <h2>{{ t('alerts.remediations') }}</h2>
-      <span v-if="page && !error" class="muted">{{ t('alerts.entry', { total: page.total }) }}</span>
+      <span v-if="page && !error" class="muted">{{ t('alerts.entry', { count: page.total }) }}</span>
     </div>
     <p v-if="error" role="alert">{{ error }} <button type="button" class="quiet" @click="retry">{{ t('ui.retry') }}</button></p>
     <p v-else-if="page?.total === 0" class="muted">{{ t('alerts.noRemediations') }}</p>

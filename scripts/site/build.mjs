@@ -27,6 +27,7 @@ const brandSrcDir = resolve(webDir, 'public/brand')
 const demoBuildDir = resolve(webDir, 'dist-demo')
 const demoOutDir = resolve(outDir, 'demo')
 
+execFileSync(process.execPath, [resolve(webDir, 'scripts/dogstack-i18n-check.mjs'), resolve(siteDir, 'locales')], { stdio: 'inherit' })
 execFileSync('npm', ['--prefix', webDir, 'run', 'build:demo'], {
   cwd: repoRoot,
   stdio: 'inherit',
@@ -36,6 +37,8 @@ execFileSync('npm', ['--prefix', webDir, 'run', 'build:demo'], {
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 cpSync(siteDir, outDir, { recursive: true })
+
+cpSync(resolve(webDir, 'src/i18n/dogstack-i18n.js'), resolve(outDir, 'dogstack-i18n.js'))
 
 const homepage = resolve(outDir, 'index.html')
 const html = readFileSync(homepage, 'utf8')
@@ -65,6 +68,8 @@ const requiredFiles = [
   'styles.css',
   'frame.css',
   'app.js',
+  'dogstack-i18n.js',
+  'locales/manifest.json',
   'assets/brand/favicon.svg',
   'assets/brand/mark.svg',
   'assets/brand/login-art.webp',

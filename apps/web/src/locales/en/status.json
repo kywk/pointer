@@ -1,0 +1,7 @@
+{
+  "checking": "Checking connection…",
+  "ready": "API ready",
+  "unavailable": "Temporarily unavailable",
+  "retryHint": ". Please retry or verify frontend/backend version parity.",
+  "recheck": "Recheck"
+}

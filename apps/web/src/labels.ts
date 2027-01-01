@@ -1,18 +1,21 @@
-import { labelMap, locale, t, type Locale } from './i18n'
+import { isSourceLocale, labelMap, locale, t } from './i18n'
 
-const dateTimeFormatters: Record<Locale, Intl.DateTimeFormat> = {
-  'zh-TW': new Intl.DateTimeFormat('zh-TW', {
-    year: 'numeric', month: 'numeric', day: 'numeric',
-    hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false,
-  }),
-  en: new Intl.DateTimeFormat('en-US', {
-    year: 'numeric', month: 'short', day: 'numeric',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  }),
-}
-const dateOnlyFormatters: Record<Locale, Intl.DateTimeFormat> = {
-  'zh-TW': new Intl.DateTimeFormat('zh-TW'),
-  en: new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+// The source language writes dates in figures. Elsewhere the month has a name,
+// because the order of day and month differs between countries.
+const month = () => isSourceLocale() ? 'numeric' : 'short'
+const two = () => isSourceLocale() ? 'numeric' : '2-digit'
+const formatters = new Map<string, Intl.DateTimeFormat>()
+function formatter(withTime: boolean) {
+  const id = locale.value + withTime
+  let found = formatters.get(id)
+  if (!found) {
+    found = new Intl.DateTimeFormat(locale.value, {
+      year: 'numeric', month: month(), day: 'numeric',
+      ...(withTime && { hour: two(), minute: two(), second: two(), hour12: false }),
+    })
+    formatters.set(id, found)
+  }
+  return found
 }
 
 function format(value: string, formatter: Intl.DateTimeFormat) {
@@ -20,8 +23,8 @@ function format(value: string, formatter: Intl.DateTimeFormat) {
   return Number.isNaN(date.getTime()) ? date.toString() : formatter.format(date)
 }
 
-export const time = (value?: string | null) => value ? format(value, dateTimeFormatters[locale.value]) : t('common.noRecord')
-export const day = (value?: string | null) => value ? format(value, dateOnlyFormatters[locale.value]) : t('common.unspecified')
+export const time = (value?: string | null) => value ? format(value, formatter(true)) : t('common.noRecord')
+export const day = (value?: string | null) => value ? format(value, formatter(false)) : t('common.unspecified')
 
 export const documentKinds: Record<string, string> = labelMap({ vulnerability: 'ui.vulnerabilityAdvisory', kev: 'common.exploited', article: 'ui.newsAndArticles' })
 export const sourceKinds: Record<string, string> = {

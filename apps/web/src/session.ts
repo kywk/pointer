@@ -56,7 +56,7 @@ export const useSession = defineStore('session', () => {
     if (res.status === 401) user.value = undefined
     if (!res.headers.get('content-type')?.includes('application/json')) throw Error(t('ui.pointerCannotBeReachedRight'))
     const result = await res.json()
-    if (!res.ok) throw new Refusal(errorText(result.code, result.message), result.code)
+    if (!res.ok) throw new Refusal(errorText(result), result.code)
     return result
   }
 
@@ -81,7 +81,7 @@ export const useSession = defineStore('session', () => {
     if (!res.ok) {
       if (res.headers.get('content-type')?.includes('application/json')) {
         const result = await res.json()
-        throw new Refusal(errorText(result.code, result.message), result.code)
+        throw new Refusal(errorText(result), result.code)
       }
       throw Error(t('ui.theReportCannotBeExported'))
     }

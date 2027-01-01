@@ -10,6 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def check(page, base):
+    page.set_default_timeout(5000)
     page.goto(base)
     page.locator("#topologies summary").click()
     topology = page.locator('[data-topo="external-split"]')
@@ -44,7 +45,7 @@ def check(page, base):
         expect(rows).to_have_text(filtered)
         expect(demo.locator('input[type="search"]')).to_have_value("draft")
 
-    demo.get_by_text("清除條件").click()
+    demo.get_by_text("Clear filters").click()
     expect(rows).to_have_text(original)
     demo.locator('main a[href$="/alerts/2"]').click()
     heading = demo.locator("main h1")
@@ -62,7 +63,7 @@ def check(page, base):
     expect(copy).to_have_text("Copy", timeout=3000)
     expect(heading).to_contain_text("CVE-2026-19832")
     page.locator("#tab-overview").click()
-    expect(heading).to_have_text("總覽")
+    expect(heading).to_have_text("Overview")
 
 
 def run(base):

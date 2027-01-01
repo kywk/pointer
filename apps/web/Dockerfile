@@ -2,7 +2,8 @@ FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f5
 WORKDIR /src
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
-COPY index.html tsconfig.json vite.config.ts ./
+COPY index.html demo.html tsconfig.json vite.config.ts vite.locales.ts ./
+COPY scripts scripts
 COPY src src
 COPY public public
 ARG VERSION

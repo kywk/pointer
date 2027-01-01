@@ -43,8 +43,8 @@ function readAll() {
       <div class="row tags">
         <span class="ds-status" :data-tone="n.kind === 'alert' || n.kind === 'reminder' || n.kind === 'warning' || n.kind === 'channel' ? 'danger' : undefined">{{ noticeKinds[n.kind] }}</span>
         <span v-if="!n.readAt" class="ds-status">{{ t('notifications.unread2') }}</span>
-        <span v-if="n.hours">{{ t('notifications.unacknowledgedForHour', { hours: n.hours }) }}</span>
-        <span v-if="n.alerts">{{ t('notifications.alert', { alerts: n.alerts }) }}</span><span>{{ time(n.createdAt) }}</span>
+        <span v-if="n.hours">{{ t('notifications.unacknowledgedForHour', { count: n.hours }) }}</span>
+        <span v-if="n.alerts">{{ t('notifications.alert', { count: n.alerts }) }}</span><span>{{ time(n.createdAt) }}</span>
       </div>
     </article>
     <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>

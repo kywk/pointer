@@ -31,13 +31,13 @@ const gaps = computed(() => latest.value?.coverage.filter(c => c.gaps.length) ??
     <h2>{{ t('assets.sbomCompleteness') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!sboms.total">{{ t('assets.noSbomImportedYetThe') }}</p>
-    <p v-else-if="found && !latest">{{ t('assets.thereIsSbomButNone', { total: sboms.total }) }}</p>
+    <p v-else-if="found && !latest">{{ t('assets.thereIsSbomButNone', { count: sboms.total }) }}</p>
     <template v-else-if="latest">
-      <p><RichText :text="t('assets.latestSbomComponentImportedSbom', { components: latest.components, createdAt: time(latest.createdAt), total: sboms.total })"><template #build><RouterLink :to="'/sboms/' + latest.id">{{ buildText(latest.build) }}</RouterLink></template></RichText></p>
+      <p><RichText :text="t('assets.latestSbomComponentImportedSbom', { components: t('assets.component3', { count: latest.components }), createdAt: time(latest.createdAt), count: sboms.total })"><template #build><RouterLink :to="'/sboms/' + latest.id">{{ buildText(latest.build) }}</RouterLink></template></RichText></p>
       <p v-if="!gaps.length">{{ t('assets.allComponentCategoriesAreListed') }}</p>
       <ul v-if="gaps.length || latest.unlistedUnknown">
         <li v-for="c in gaps" :key="c.category"><strong>{{ categories[c.category] }}</strong> {{ t('assets.stateJoin', { state: coverageStates[c.state], list: c.gaps.map(gapText).join(t('common.separator')) }) }}</li>
-        <li v-if="latest.unlistedUnknown"><RichText :text="t('assets.componentVersionIsOutsideThe', { unlistedUnknown: latest.unlistedUnknown })"><template #link><RouterLink :to="{ path: '/assessments', query: { sbom: latest.id, verdict: 'undetermined' } }">{{ t('assets.viewAssessments') }}</RouterLink></template></RichText></li>
+        <li v-if="latest.unlistedUnknown"><RichText :text="t('assets.componentVersionIsOutsideThe', { count: latest.unlistedUnknown })"><template #link><RouterLink :to="{ path: '/assessments', query: { sbom: latest.id, verdict: 'undetermined' } }">{{ t('assets.viewAssessments') }}</RouterLink></template></RichText></li>
       </ul>
     </template>
   </section>

@@ -39,7 +39,7 @@ watch(() => route.params.id, () => {
     <header class="ds-head"><h1 class="ds-title">{{ titleOf(item) }}</h1>
       <div class="row tags">
         <span class="ds-status" :data-tone="item.kind === 'alert' || item.kind === 'reminder' || item.kind === 'warning' ? 'danger' : undefined">{{ noticeKinds[item.kind] }}</span>
-        <span v-if="item.hours">{{ t('notifications.unacknowledgedForHour', { hours: item.hours }) }}</span><span>{{ time(item.createdAt) }}</span>
+        <span v-if="item.hours">{{ t('notifications.unacknowledgedForHour', { count: item.hours }) }}</span><span>{{ time(item.createdAt) }}</span>
         <span v-if="item.since">{{ t('notifications.to', { since: time(item.since), until: time(item.until) }) }}</span>
         <button v-if="item.recipient && item.readAt" type="button" class="quiet" :disabled="busy" @click="run(() => mark(false))">{{ t('notifications.markAsUnread') }}</button>
       </div>

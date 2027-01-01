@@ -66,7 +66,7 @@ const counts = (r: Run) => t('intelligence.addedRevisedUnchangedRejected', { add
         <div><strong>{{ s.name }}</strong> <span class="ds-status">{{ t('intelligence.level5', { trust: s.trust }) }}</span>
           <span v-if="s.offline" class="ds-status">{{ t('intelligence.offlineImport') }}</span><span v-else-if="!s.enabled" class="ds-status">{{ t('intelligence.disabled') }}</span><span v-if="s.overdue" class="ds-status" data-tone="danger">{{ t('intelligence.updateOverdue') }}</span>
           <span v-if="s.pendingReview" class="ds-status">{{ t('intelligence.levelUnderReview') }}</span>
-          <div class="muted">{{ sourceKinds[s.kind] }} · <template v-if="!s.offline">{{ t('intelligence.everyMinute', { intervalMinutes: s.intervalMinutes }) }}</template>{{ s.url }}</div></div>
+          <div class="muted">{{ sourceKinds[s.kind] }} · <template v-if="!s.offline">{{ t('intelligence.everyMinute', { count: s.intervalMinutes }) }}</template>{{ s.url }}</div></div>
         <div class="row">
           <button type="button" class="quiet" :disabled="busy" @click="showRuns(s)">{{ t('intelligence.updateHistory') }}</button>
           <button v-if="session.admin && s.enabled" type="button" class="quiet" :disabled="busy" @click="sync(s)">{{ t('intelligence.updateNow') }}</button>

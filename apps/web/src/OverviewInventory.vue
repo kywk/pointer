@@ -10,7 +10,7 @@ const { inventory } = defineProps<{ inventory: Overview['inventory'] }>()
 <template>
   <section class="ds-panel">
     <div class="ds-panel-head"><h2>{{ t('overview.sbomCompleteness') }}</h2><RouterLink to="/services">{{ t('overview.allServices') }}</RouterLink></div>
-    <p>{{ t('overview.serviceWithoutAnSbomWith', { services: inventory.services, missing: inventory.missing, incomplete: inventory.incomplete }) }}</p>
+    <p>{{ t('overview.serviceWithoutAnSbomWith', { count: inventory.services, missing: inventory.missing, incomplete: inventory.incomplete }) }}</p>
     <article v-for="i in inventory.items" :key="i.service.id" class="record">
       <RouterLink :to="i.sbomId ? '/sboms/' + i.sbomId : '/services/' + i.service.id + '/sboms'"><strong>{{ i.service.name }}</strong></RouterLink>
       <div class="row tags"><span v-if="!i.sbomId" class="ds-status" data-tone="danger">{{ t('overview.noSbom') }}</span>

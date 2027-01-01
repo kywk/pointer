@@ -1,0 +1,10 @@
+{
+  "critical": "嚴重",
+  "high": "重",
+  "medium": "中",
+  "low": "輕",
+  "unscored": "未評分",
+  "cvssUnscored": "CVSS 未評分",
+  "immediate": "立即處理",
+  "kev": "已遭利用"
+}

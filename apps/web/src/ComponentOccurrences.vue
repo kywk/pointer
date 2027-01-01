@@ -31,9 +31,9 @@ onMounted(() => load())
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="o in page?.items" :key="o.id" class="record">
       <RouterLink :to="'/services/' + o.service.id"><strong>{{ o.service.name }}</strong></RouterLink>
-      <div class="row tags"><span class="ds-status" :data-tone="o.risk.confirmed ? 'danger' : undefined">{{ o.version || t('common.noVersion') }}{{ o.risk.confirmed ? t('assets.vulnerability', { confirmed: o.risk.confirmed }) : '' }}</span>
+      <div class="row tags"><span class="ds-status" :data-tone="o.risk.confirmed ? 'danger' : undefined">{{ o.version || t('common.noVersion') }}{{ o.risk.confirmed ? t('assets.vulnerability', { count: o.risk.confirmed }) : '' }}</span>
         <RouterLink :to="'/sboms/' + o.sbomId">{{ buildText(o.build) }}</RouterLink><span>{{ categories[o.category] }}</span><span>{{ o.running.map(runningText).join(t('common.separator')) || t('assets.noDeploymentRecordShowsIt') }}</span></div>
-      <div class="path">{{ o.path ? pathText(o.path, { name, version: o.version }) : t('assets.dependencyDataIsIncompleteThe') }}<small v-if="o.parents > 1">{{ t('assets.introducedByPackage', { parents: o.parents }) }}</small></div>
+      <div class="path">{{ o.path ? pathText(o.path, { name, version: o.version }) : t('assets.dependencyDataIsIncompleteThe') }}<small v-if="o.parents > 1">{{ t('assets.introducedByPackage', { count: o.parents }) }}</small></div>
     </article>
     <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="load(true)">{{ t('common.loadMore') }}</button>
   </section>

@@ -34,6 +34,8 @@ export type Watchlist = Named & {
 export type OverviewHealthIssue = {
   kind: 'comparison' | 'inventory' | 'source' | 'agent'
   severity: 'warning' | 'critical'
+  code: string
+  params?: Record<string, number>
   message: string
   target: string
 }

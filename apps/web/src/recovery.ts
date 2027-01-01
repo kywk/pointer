@@ -31,8 +31,8 @@ export const limits: { name: keyof Limits; label: string; min: number }[] = [
 export const keptReasons: Record<string, string> = labelMap({ hold: 'administration.auditHold', deployed: 'administration.stillDeployed', alert: 'administration.alertOpen', latest: 'administration.latestSbom' })
 export function removedText(r: Removed) {
   const parts = [
-    r.inventories && t('administration.sbom', { inventories: r.inventories }), r.texts && t('administration.articleText2', { texts: r.texts }), r.articles && t('administration.article', { articles: r.articles }), r.digests && t('administration.summary', { digests: r.digests }),
-    r.alerts && t('administration.alert', { alerts: r.alerts }), r.notifications && t('administration.notification', { notifications: r.notifications }), r.audit && t('administration.auditEntry', { audit: r.audit }), r.runs && t('administration.run', { runs: r.runs }),
+    r.inventories && t('administration.sbom', { count: r.inventories }), r.texts && t('administration.articleText2', { count: r.texts }), r.articles && t('administration.article', { count: r.articles }), r.digests && t('administration.summary', { count: r.digests }),
+    r.alerts && t('administration.alert', { count: r.alerts }), r.notifications && t('administration.notification', { count: r.notifications }), r.audit && t('administration.auditEntry', { count: r.audit }), r.runs && t('administration.run', { count: r.runs }),
   ].filter(Boolean)
   return parts.length ? t('administration.removed', { list: parts.join(t('common.separator')) }) : t('administration.nothingToRemove')
 }

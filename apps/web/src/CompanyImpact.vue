@@ -25,7 +25,7 @@ const { vulnerability, page, items, busy, error, more } = defineProps<{
     <p v-if="error && !page" class="muted">{{ t('intelligence.impactDataCouldNotBe') }}</p>
     <template v-if="page">
       <p v-if="!page.total">{{ t('intelligence.noneOfTheServicesYou') }}</p>
-      <p v-else class="muted">{{ t('intelligence.serviceYouCanViewMatches', { total: page.total }) }}</p>
+      <p v-else class="muted">{{ t('intelligence.serviceYouCanViewMatches', { count: page.total }) }}</p>
       <ServiceImpact v-for="i in items" :key="i.service.id" :impact="i" />
       <button v-if="page.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('intelligence.loadMoreServices') }}</button>
     </template>

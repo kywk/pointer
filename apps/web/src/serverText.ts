@@ -1,23 +1,18 @@
-import { fill, locale, serverEnglish } from './i18n'
-import type { Overview } from './reading'
+import { locale, serverText } from './i18n'
+import type { Params } from './i18n/dogstack-i18n'
 
-// In Chinese the words of the server stand. In English its codes are looked up,
-// and a code without an entry keeps the original message.
-export const errorText = (code: string, message: string) => locale.value === 'en' ? serverEnglish()!.errors[code] ?? message : message
+type Values = Record<string, string | number | string[]>
+export type Problem = { code: string; message: string; reason?: string; params?: Values }
 
-type Issue = Overview['health']['issues'][number]
-// The figures come from the same answer the server wrote the sentence from.
-export function issueText(issue: Issue, { health, inventory, sources }: Pick<Overview, 'health' | 'inventory' | 'sources'>) {
-  if (locale.value !== 'en') return issue.message
-  const { issues } = serverEnglish()!
-  const { agentUndetermined: undetermined, agentFailed: failed } = health
-  switch (issue.kind) {
-    case 'comparison': return inventory.comparison === 'done' ? issue.message : issues[`comparison_${inventory.comparison}`]
-    case 'inventory': return fill(issues.inventory, { count: inventory.incomplete })
-    case 'source':
-      if (issue.severity === 'critical') return fill(issues.source_failing, { count: sources.failing })
-      return sources.overdue.length ? fill(issues.source_overdue, { count: sources.overdue.length }) : issues.source_none
-    case 'agent': return fill(undetermined && failed ? issues.agent_both : undetermined ? issues.agent_undetermined : issues.agent_failed, { undetermined, failed })
-    default: return issue.message
-  }
+// A list reads as one in the language of the page.
+function readable(values: Values = {}): Params {
+  return Object.fromEntries(Object.entries(values).map(([name, value]) =>
+    [name, Array.isArray(value) ? new Intl.ListFormat(locale.value).format(value) : value]))
 }
+
+// One code can stand for several reasons. The exact one is tried first, then
+// the code, and the words of the server remain if neither is known.
+export const errorText = ({ code, message, reason, params }: Problem) =>
+  serverText(reason, readable(params), serverText(code, readable(params), message))
+
+export const issueText = ({ code, params, message }: Problem) => serverText(code, readable(params), message)

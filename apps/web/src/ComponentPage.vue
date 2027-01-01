@@ -27,8 +27,8 @@ watch(() => route.query, () => load({ ...form }), { immediate: true })
     <p v-if="page && !page.total" class="ds-empty">{{ t('assets.noMatchingComponentsServicesWithout') }}</p>
     <article v-for="c in items" :key="c.id" class="record">
       <RouterLink :to="'/components/' + c.id"><strong>{{ c.name }}</strong></RouterLink>
-      <div class="row tags"><SeverityBadge v-if="c.confirmed" :score="c.score" :kev="c.kev" :prefix="t('assets.vulnerability2', { confirmed: c.confirmed, detail: c.score === null ? '' : t('assets.highest') })" />
-        <span v-if="c.suspected" class="ds-status">{{ t('assets.suspected3', { suspected: c.suspected }) }}</span><span>{{ t('assets.service', { services: c.services }) }}</span>
+      <div class="row tags"><SeverityBadge v-if="c.confirmed" :score="c.score" :kev="c.kev" :prefix="t('assets.vulnerability2', { count: c.confirmed, detail: c.score === null ? '' : t('assets.highest') })" />
+        <span v-if="c.suspected" class="ds-status">{{ t('assets.suspected3', { suspected: c.suspected }) }}</span><span>{{ t('assets.service', { count: c.services }) }}</span>
         <span>{{ t('assets.version3', { list: c.sample.map(v => v || t('assets.notStated')).join(t('common.separator')), versions: c.versions > c.sample.length ? t('assets.andMoreVersions', { versions: c.versions }) : '' }) }}</span><span>{{ c.package ?? t('assets.noPackageCoordinates') }}</span></div>
     </article>
     <button v-if="page?.nextCursor" type="button" class="quiet" :disabled="busy" @click="more">{{ t('common.loadMore') }}</button>

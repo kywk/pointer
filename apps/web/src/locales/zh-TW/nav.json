@@ -1,0 +1,13 @@
+{
+  "primary": "主要導覽",
+  "currentPage": "目前頁面",
+  "expandSidebar": "展開側欄",
+  "collapseSidebar": "收合側欄",
+  "closeNav": "關閉導覽",
+  "moreTools": "更多功能",
+  "personal": "個人",
+  "security": "登入安全",
+  "notifications": "通知",
+  "signOut": "登出",
+  "backToSection": "返回{name}"
+}

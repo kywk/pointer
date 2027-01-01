@@ -18,7 +18,7 @@ const unlinked = computed(() => coverage.find(c => c.category === 'unlinked')?.c
       <label class="check ds-check"><input v-model="risk" type="checkbox" /> {{ t('assets.onlyBranchesThatLeadTo') }}</label>
       <DependencyLevel :key="String(risk)" :sbom-id="sbomId" :risk="risk" />
     </template>
-    <p v-if="unlinked" class="muted">{{ t('assets.moreComponentIsNotLinked', { unlinked }) }}</p>
+    <p v-if="unlinked" class="muted">{{ t('assets.moreComponentIsNotLinked', { count: unlinked }) }}</p>
   </section>
 </template>
 

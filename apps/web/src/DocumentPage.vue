@@ -60,7 +60,7 @@ watch(() => route.params.id, id => run(async () => {
         <table><thead><tr><th>{{ t('intelligence.packageOrProduct') }}</th><th>{{ t('intelligence.release2') }}</th><th>{{ t('intelligence.versionRange') }}</th><th>{{ t('intelligence.otherVersions') }}</th></tr></thead>
           <tbody><tr v-for="(a, i) in item.affected" :key="i">
             <td>{{ a.package }}<small v-if="a.conditional">{{ t('intelligence.platformConditionsAlsoApply') }}</small></td><td>{{ a.release || t('intelligence.any') }}</td>
-            <td><div v-for="(s, n) in a.spans.slice(0, 12)" :key="n">{{ spanText(s) }}</div><small v-if="a.spans.length > 12">{{ t('intelligence.moreRange', { spans: a.spans.length - 12 }) }}</small></td>
+            <td><div v-for="(s, n) in a.spans.slice(0, 12)" :key="n">{{ spanText(s) }}</div><small v-if="a.spans.length > 12">{{ t('intelligence.moreRange', { count: a.spans.length - 12 }) }}</small></td>
             <td>{{ { affected: t('common.affected'), unaffected: t('intelligence.notAffected'), unknown: t('common.versionRangeUnclearUnknown') }[a.otherwise] }}</td>
           </tr></tbody></table>
       </div>

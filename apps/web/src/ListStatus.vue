@@ -13,7 +13,7 @@ defineEmits<{ retry: [] }>()
     <p class="muted" role="status">
       <template v-if="busy">{{ t('ui.loading') }}</template>
       <template v-else-if="page">
-        {{ t(`list.${unit}`, { total: page.total }) }}<span v-if="page.nextCursor">{{ t('ui.shown', { items: page.items.length }) }}</span>
+        {{ t(`list.${unit}`, { count: page.total }) }}<span v-if="page.nextCursor">{{ t('ui.shown', { items: page.items.length }) }}</span>
       </template>
     </p>
     <slot />
