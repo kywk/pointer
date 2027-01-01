@@ -4,12 +4,14 @@ import type { Assessment, AssessmentDetail } from './assessment'
 import type { CodeUsageAssessment, SurfaceStatus } from './codeUsage'
 import type { Classification } from './environment'
 import type { Environment } from './deployment'
-import type { Impact, Project, Service, Software, SoftwareDetail } from './exposure'
-import type { AiSettings, DailyDigest, PublicDigest } from './digest'
+import type { Dependency, Impact, Occurrence, Project, Service, Software, SoftwareDetail } from './exposure'
+import type { AiSettings, DailyDigest, DigestStatus, PublicDigest } from './digest'
 import type { Component, Sbom } from './inventory'
-import type { Delivery, Policy, Received, Settings } from './notification'
+import type { Delivery, DeliveryDetail, Policy, PolicyDetail, Received, Settings } from './notification'
+import type { OrganizationItem } from './organization'
 import type { Article, Overview, Vulnerability, VulnerabilityDetail, Watchlist } from './reading'
 import type { Recovery, Retention } from './recovery'
+import type { Source } from './SourcePage.vue'
 
 const STORAGE_KEY = 'pointer.demo.identity'
 
@@ -44,7 +46,7 @@ const DEMO_ACCOUNTS: Record<string, DemoAccount> = {
     id: 3,
     name: 'Mei Wu (Team Owner)',
     email: 'mei.owner@example.internal',
-    roles: ['team_owner'],
+    roles: [],
     memberships: [
       { teamId: 1, role: 'team_owner' },
       { teamId: 2, role: 'team_owner' },
@@ -59,7 +61,7 @@ const DEMO_ACCOUNTS: Record<string, DemoAccount> = {
     id: 4,
     name: 'Ken Huang (Developer)',
     email: 'ken.dev@example.internal',
-    roles: ['developer'],
+    roles: [],
     memberships: [{ teamId: 1, role: 'developer' }],
     enabled: true,
     locked: false,
@@ -71,7 +73,7 @@ const DEMO_ACCOUNTS: Record<string, DemoAccount> = {
     id: 5,
     name: 'Pat Chou (Viewer)',
     email: 'pat.viewer@example.internal',
-    roles: ['viewer'],
+    roles: [],
     memberships: [{ teamId: 1, role: 'viewer' }],
     enabled: true,
     locked: false,
@@ -260,6 +262,11 @@ const VULNERABILITIES: Vulnerability[] = [
     products: ['report-renderer'],
     articles: 0,
   },
+]
+
+const SOFTWARE: Software[] = [
+  { id: 1, name: 'tls-parser', package: 'github.com/acme/tls-parser', services: 1, versions: 1, sample: ['v1.4.2'], confirmed: 1, suspected: 0, score: 9.8, kev: true },
+  { id: 2, name: 'auth-sdk', package: 'github.com/example/auth-sdk', services: 2, versions: 1, sample: ['v2.1.0'], confirmed: 1, suspected: 0, score: 8.6, kev: true },
 ]
 
 const SURFACES: Record<string, SurfaceStatus> = {
@@ -682,7 +689,7 @@ const ARTICLES: Article[] = [
       title: 'TLS ClientHello 越界讀取漏洞（CVE-2026-21408）',
       summary: '建議優先盤點呼叫 ParseClientHello() 的對外服務，並升級至 tls-parser v1.4.5。',
     },
-    source: { id: 1, name: 'NVD & CISA KEV Feed', trust: 'A' },
+    source: { id: 4, name: 'Security Advisories', trust: 'B' },
     vulnerabilities: [{ key: 'CVE-2026-21408', score: 9.8, kev: true, confirmed: true }],
   },
 ]
@@ -710,7 +717,7 @@ const DOCUMENTS = [
     id: 201, kind: 'vulnerability', externalId: 'CVE-2026-21408', title: 'CVE-2026-21408 Advisory',
     excerpt: 'Out-of-bounds read while parsing ClientHello extensions.', body: 'Out-of-bounds read while parsing ClientHello extensions. Versions before 1.4.5 are affected.',
     url: 'https://nvd.nist.gov/vuln/detail/CVE-2026-21408', publishedAt: daysAgo(4), modifiedAt: daysAgo(3), withdrawn: false,
-    source: { name: 'NVD', trust: 'A' }, score: 9.8, key: 'CVE-2026-21408',
+    source: { id: 1, name: 'NVD Feed', trust: 'A' }, score: 9.8, key: 'CVE-2026-21408',
   },
 ]
 
@@ -769,7 +776,6 @@ function toAlertItem(a: AlertDetail): AlertItem {
     closedAt: a.closedAt,
     acceptedUntil: a.acceptedUntil,
     codeUsageVerdict: a.codeUsageVerdict,
-    severity: a.severity,
     service: a.service,
     vulnerability: a.vulnerability,
     environment: a.environment,
@@ -778,6 +784,71 @@ function toAlertItem(a: AlertDetail): AlertItem {
     versions: a.versions.map(v => ({ id: v.id, name: v.name, version: v.version, state: v.state })),
   }
 }
+
+const sourceOf = (id: number, name: string, kind: string, url: string, trust: string, intervalMinutes: number, hours: number): Source => ({
+  id, name, kind, url, redirectHosts: [], trust, enabled: true, intervalMinutes, version: 1, overdue: false, offline: false,
+  importedAt: null, collectedAt: null, nextRun: new Date(now + intervalMinutes * 30000).toISOString(), lastAttempt: hoursAgo(hours), lastSuccess: hoursAgo(hours),
+  coveredFrom: daysAgo(365), coveredTo: hoursAgo(hours), failures: 0, progress: null, gap: null, pendingReview: null,
+  lastRun: { id, state: 'succeeded', startedAt: hoursAgo(hours), finishedAt: hoursAgo(hours), added: 4, revised: 2, unchanged: 120, rejected: 0, rejectedIds: [], errorCode: null },
+})
+const SOURCES: Source[] = [
+  sourceOf(1, 'NVD Feed', 'nvd', 'https://services.nvd.nist.gov/rest/json/cves/2.0', 'A', 120, 1),
+  sourceOf(2, 'OSV Advisory Feed', 'osv', 'https://osv-vulnerabilities.storage.googleapis.com/', 'A', 120, 1),
+  sourceOf(3, 'CISA KEV Catalog', 'kev', 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json', 'A', 360, 2),
+  sourceOf(4, 'Security Advisories', 'feed', 'https://example.internal/advisories/feed.xml', 'B', 60, 1),
+]
+
+const people = (...keys: string[]): Named[] => keys.map(key => ({ id: DEMO_ACCOUNTS[key]!.id, name: DEMO_ACCOUNTS[key]!.name }))
+const POLICIES: PolicyDetail[] = [
+  { scope: 'team', id: 1, name: TEAMS[0]!.name, version: 1, mail: true, mailboxes: ['payments-sec@example.internal'], slackChannel: 'C0PAYMENTS', popups: false, people: people('alex.admin', 'mei.owner', 'ken.dev', 'pat.viewer'), channels: { mail: true, slack: true }, inherited: false, candidates: [] },
+]
+
+// A service without its own policy follows the one of its team.
+function inheritedPolicy(id: number): PolicyDetail {
+  const service = SERVICES.find(s => s.id === id)
+  const team = POLICIES.find(p => p.scope === 'team' && p.id === service?.team?.id)
+  return {
+    scope: 'service', id, name: service?.name ?? null, version: 0, mail: team?.mail ?? true, mailboxes: team?.mailboxes ?? [], slackChannel: team?.slackChannel ?? null,
+    popups: team?.popups ?? true, people: team?.people ?? people('mei.owner'), channels: { mail: true, slack: true }, inherited: true, candidates: people('mei.owner', 'ken.dev'),
+  }
+}
+
+const DELIVERY: Delivery = { id: 1, version: 1, notificationId: 901, kind: 'alert', vulnerability: 'CVE-2026-21408', channel: 'slack', target: 'C0PAYMENTS', state: 'sent', attempts: 1, nextAt: null, error: null, receipt: 'ok', createdAt: hoursAgo(4), finishedAt: hoursAgo(4) }
+
+// What the AI wrote about a report, or that it wrote nothing.
+function digestOf(article?: Article): DigestStatus {
+  if (!article?.digest) return { state: 'none', outdated: false, digest: null, fixes: [] }
+  return {
+    state: 'done', outdated: false,
+    digest: {
+      id: article.id, day: null, ...article.digest, threat: 'exploitation', technologies: ['network'],
+      points: [{ title: '升級 tls-parser', text: '升級至 v1.4.5 或更新版本。', sources: [1] }],
+      generator: { mode: 'corgi', name: 'demo-analyst' }, createdAt: hoursAgo(2),
+      sources: [{ number: 1, documentId: article.id, kind: 'article', title: article.title, url: article.url, source: article.source.name, trust: article.source.trust, publishedAt: article.publishedAt, withdrawn: false, cited: true }],
+    },
+    fixes: [{ key: 'CVE-2026-21408', package: 'github.com/acme/tls-parser', release: '', versions: ['1.4.5'] }],
+  }
+}
+
+function organizationOf(kind: string, params: URLSearchParams, user: DemoAccount): OrganizationItem[] {
+  if (params.get('state') === 'disabled') return []
+  const admin = user.roles.includes('system_admin')
+  const owns = (id?: number) => user.memberships.some(m => m.role === 'team_owner' && m.teamId === id)
+  const all = kind === 'teams' ? TEAMS.map(item => ({ ...item, owner: item.id, team: null, project: null }))
+    : kind === 'projects' ? PROJECTS.map(item => ({ ...item, owner: item.teamId, project: null }))
+      : SERVICES.map(item => ({ ...item, owner: item.team?.id }))
+  const q = (params.get('q') ?? '').toLowerCase()
+  return all.filter(item => (admin || owns(item.owner)) && item.name.toLowerCase().includes(q))
+    .map(({ id, name, team, project, owner }) => ({ id, name, version: 1, disabledAt: null, canManage: admin || owns(owner), team, project }))
+}
+
+// The demo keeps these changes until the page is reloaded. Every other one is
+// refused, because an answer that looks saved would mislead.
+const KEPT = [
+  /^POST sessions$/, /^DELETE sessions\/current$/, /^PUT notifications\/(read|\d+\/read)$/, /^PUT services\/\d+\/environments$/,
+  /^POST alerts\/\d+\/actions$/, /^POST assessments\/\d+\/code-usage\/(analyze|confirm)$/,
+  /^PUT sources\/\d+$/, /^POST sources\/\d+\/sync$/, /^(PUT|DELETE) notification-policies\/\w+\/\d+$/,
+]
 
 // Embedded website previews never read or change the standalone demo session.
 let previewIdentity: string | null | undefined
@@ -954,7 +1025,7 @@ function settingsFor(id: number) {
   return environments.get(id)!
 }
 
-function handleApiRequest(url: URL, method: string, bodyText?: string): Response {
+function handleApiRequest(url: URL, method: string, bodyText?: string, language = 'zh-TW'): Response {
   const path = url.pathname.replace(/^\/api\/v1\//, '')
   const params = url.searchParams
   const user = getCurrentAccount()
@@ -964,7 +1035,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   }
 
   if (path === 'sessions/options') {
-    return jsonResponse({ csrf: 'demo-csrf-token', oidc: false })
+    return jsonResponse({ csrf: 'demo-csrf-token', oidc: false, requireMfa: false })
   }
 
   if (path === 'sessions' && method === 'POST') {
@@ -989,8 +1060,16 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse({ code: 'unauthorized', message: '請先登入系統' }, 401)
   }
 
+  if (method !== 'GET' && !KEPT.some(pattern => pattern.test(method + ' ' + path))) {
+    return jsonResponse({
+      code: 'demo_read_only',
+      message: language.startsWith('zh') ? '展示站不提供這項操作，資料沒有變更。' : 'The demo does not support this action. Nothing was changed.',
+    }, 403)
+  }
+
   if (path === 'me') {
-    return jsonResponse({ ...user, csrf: 'demo-csrf-token', oidc: false, totpEnrolled: false })
+    const { id, name, roles, memberships } = user
+    return jsonResponse({ id, name, roles, memberships, csrf: 'demo-csrf-token', oidc: false, totpEnrolled: false })
   }
 
   if (path === 'me/security') {
@@ -1002,7 +1081,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   }
 
   if (path === 'notifications/status') {
-    return jsonResponse({ unread: NOTIFICATIONS.filter(n => !n.readAt).length, popups: 0 })
+    return jsonResponse({ unread: NOTIFICATIONS.filter(n => !n.readAt).length, popups: 0, latest: NOTIFICATIONS[0]?.id ?? null })
   }
 
   if (path === 'notifications') {
@@ -1015,6 +1094,13 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
       if (!n.readAt) n.readAt = new Date().toISOString()
     }
     return jsonResponse({ ok: true })
+  }
+
+  if (/^notifications\/\d+\/read$/.test(path)) {
+    const id = Number(path.split('/')[1])
+    const found = NOTIFICATIONS.find(n => n.id === id)
+    if (found) found.readAt = (JSON.parse(bodyText ?? '{}') as { read?: boolean }).read ? new Date().toISOString() : null
+    return jsonResponse({ id })
   }
 
   if (/^notifications\/\d+$/.test(path)) {
@@ -1045,13 +1131,14 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     const kind = params.get('kind')
     return jsonResponse(pageOf(DOCUMENTS
       .filter(d => (!kind || d.kind === kind) && (d.title + d.excerpt).toLowerCase().includes(q))
-      .map(d => ({ ...d, vulnerabilities: d.key ? [d.key] : [] }))))
+      .map(({ body: _, key, ...d }) => ({ ...d, vulnerabilities: key ? [key] : [] }))))
   }
 
   if (/^documents\/\d+$/.test(path)) {
     const found = DOCUMENTS.find(d => d.id === Number(path.split('/')[1])) ?? DOCUMENTS[0]!
+    const { excerpt: _excerpt, score: _score, key: _key, ...document } = found
     return jsonResponse({
-      ...found,
+      ...document,
       origins: [],
       vulnerabilities: found.key ? [{ id: 1, key: found.key, aliases: [] }] : [],
       affected: found.kind === 'vulnerability'
@@ -1059,7 +1146,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
         : [],
       revisions: [{ id: found.id, digest: 'd3m0' + '0'.repeat(60), modifiedAt: found.modifiedAt, fetchedAt: hoursAgo(4), withdrawn: false, current: true, scores: [] }],
       related: DOCUMENTS.filter(d => d.key === found.key && d.id !== found.id)
-        .map(d => ({ id: d.id, title: d.title, kind: d.kind, source: d.source.name, trust: d.source.trust, sameOrigin: false })),
+        .map(d => ({ id: d.id, title: d.title, kind: d.kind, url: d.url, source: d.source.name, trust: d.source.trust, sameOrigin: false })),
     })
   }
 
@@ -1093,7 +1180,8 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   if (/^alerts\/\d+$/.test(path)) {
     const id = Number(path.split('/')[1])
     const found = ALERTS.find(a => a.id === id) ?? ALERTS[0]!
-    return jsonResponse(found)
+    const { severity: _, ...detail } = found
+    return jsonResponse(detail)
   }
 
   if (/^alerts\/\d+\/remediations$/.test(path)) {
@@ -1168,8 +1256,8 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     const matchingAlerts = ALERTS.filter(a => a.vulnerability.key === key)
     const impactItems: Impact[] = matchingAlerts.map(a => ({
       service: a.service,
-      project: PROJECTS[0]!,
-      team: TEAMS[0]!,
+      project: SERVICES.find(s => s.id === a.service.id)!.project,
+      team: SERVICES.find(s => s.id === a.service.id)!.team,
       canWork: a.canWork,
       alerts: [
         {
@@ -1229,7 +1317,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   }
 
   if (/^vulnerabilities\/[^/]+\/digest$/.test(path)) {
-    return jsonResponse({ summary: 'AI 摘要：建議確認受影響函式是否實際呼叫後再安排升級。', citations: [] })
+    return jsonResponse(digestOf(ARTICLES.find(a => a.vulnerabilities.some(v => v.key === decodeURIComponent(path.split('/')[1] ?? '')))))
   }
 
   if (/^vulnerabilities\/[^/]+$/.test(path)) {
@@ -1267,7 +1355,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
       documents: [
         {
           id: 201,
-          kind: 'advisory',
+          kind: 'vulnerability',
           title: `${base.key} Advisory`,
           url: `https://nvd.nist.gov/vuln/detail/${base.key}`,
           source: 'NVD',
@@ -1441,7 +1529,7 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
       {
         id: 501,
         number: 12,
-        specVersion: 'CycloneDX 1.6',
+        specVersion: '1.6',
         digest: 'sha256:sbom-demo-501',
         state: 'ready',
         errorCode: null,
@@ -1492,59 +1580,43 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse(PROJECTS.find(p => p.id === id) ?? PROJECTS[0])
   }
 
-  if (path === 'components') {
-    const items: Software[] = [
-      {
-        id: 1,
-        name: 'tls-parser',
-        package: 'github.com/acme/tls-parser',
-        services: 1,
-        versions: 1,
-        sample: ['v1.4.2'],
-        confirmed: 1,
-        suspected: 0,
-        score: 9.8,
-        kev: true,
-      },
-      {
-        id: 2,
-        name: 'auth-sdk',
-        package: 'github.com/example/auth-sdk',
-        services: 2,
-        versions: 1,
-        sample: ['v2.1.0'],
-        confirmed: 1,
-        suspected: 0,
-        score: 8.6,
-        kev: true,
-      },
-    ]
-    return jsonResponse(pageOf(items))
-  }
+  if (path === 'components') return jsonResponse(pageOf(SOFTWARE))
 
-  if (/^components\/\d+$/.test(path)) {
+  if (/^components\/\d+(\/occurrences)?$/.test(path)) {
+    const item = SOFTWARE.find(c => c.id === Number(path.split('/')[1])) ?? SOFTWARE[0]!
+    const version = item.sample[0]!
+    const found = VULNERABILITIES.find(v => v.products.includes(item.package!))!
+    if (path.endsWith('/occurrences')) {
+      const places: Occurrence[] = SERVICES.slice(0, item.services).map(s => {
+        const alert = ALERTS.find(a => a.service.id === s.id)!
+        const built = alert.versions[0]!
+        return {
+          id: s.id, version, category: 'direct', service: { id: s.id, name: s.name }, build: { id: built.id, name: built.name, version: built.version },
+          sbomId: built.sbomId ?? 501, historical: false, running: [{ environment: 'prod-tw-1', production: true, count: built.count, status: 'running' }],
+          path: [{ id: 2, name: s.name, version: built.version }], parents: 1,
+          risk: { confirmed: 1, suspected: 0, score: item.score, kev: item.kev },
+        }
+      })
+      return jsonResponse(pageOf(places))
+    }
     const detail: SoftwareDetail = {
-      id: 1,
-      name: 'tls-parser',
-      package: 'github.com/acme/tls-parser',
-      services: 1,
-      versions: 1,
-      sample: ['v1.4.2'],
-      confirmed: 1,
-      suspected: 0,
-      score: 9.8,
-      kev: true,
-      releases: [{ version: 'v1.4.2', services: 1, builds: 1, production: 1, confirmed: 1, suspected: 0 }],
-      vulnerabilities: [{ key: 'CVE-2026-21408', title: VULNERABILITIES[0]!.title, verdict: 'confirmed', score: 9.8, kev: true, versions: ['v1.4.2'], services: 1 }],
+      ...item,
+      releases: [{ version, services: item.services, builds: item.services, production: item.services, confirmed: 1, suspected: 0 }],
+      vulnerabilities: [{ key: found.key, title: found.title, verdict: 'confirmed', score: found.score, kev: found.kev, versions: [version], services: item.services }],
     }
     return jsonResponse(detail)
+  }
+
+  if (/^sboms\/\d+\/dependencies$/.test(path)) {
+    const top: Dependency[] = [{ id: 1, name: 'tls-parser', version: 'v1.4.2', category: 'direct', leads: true, children: 0, risk: { confirmed: 1, suspected: 0, score: 9.8, kev: true } }]
+    return jsonResponse(pageOf(params.get('parent') ? [] : top))
   }
 
   if (/^sboms\/\d+$/.test(path)) {
     return jsonResponse({
       id: 501,
       number: 12,
-      specVersion: 'CycloneDX 1.6',
+      specVersion: '1.6',
       digest: 'sha256:sbom-demo-501',
       state: 'ready',
       errorCode: null,
@@ -1583,16 +1655,39 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse(pageOf(comps))
   }
 
+  if (/^sboms\/\d+\/components\/\d+$/.test(path)) {
+    return jsonResponse({
+      id: 1, softwareId: 1, category: 'direct', kind: 'library', name: 'tls-parser', version: 'v1.4.2', purl: 'pkg:golang/github.com/acme/tls-parser@v1.4.2',
+      identity: 'github.com/acme/tls-parser', release: '', matchVersion: 'v1.4.2', depth: 1, parents: 1, paths: [[{ id: 2, name: 'payment-gateway', version: 'v2.8.0' }]],
+    })
+  }
+
+  if (/^articles\/\d+\/digest$/.test(path)) return jsonResponse(digestOf(ARTICLES.find(a => a.id === Number(path.split('/')[1]))))
   if (path === 'articles') return jsonResponse(pageOf(ARTICLES))
   if (path === 'watchlists') return jsonResponse(pageOf(WATCHLISTS))
   if (/^watchlists\/\d+$/.test(path)) return jsonResponse(WATCHLISTS[0])
-  if (path === 'sources') {
-    const sources = [
-      { id: 1, name: 'NVD Feed', kind: 'nvd', enabled: true, lastSuccess: hoursAgo(1), failures: 0, overdue: false },
-      { id: 2, name: 'OSV Advisory Feed', kind: 'osv', enabled: true, lastSuccess: hoursAgo(1), failures: 0, overdue: false },
-      { id: 3, name: 'CISA KEV Catalog', kind: 'kev', enabled: true, lastSuccess: hoursAgo(2), failures: 0, overdue: false },
-    ]
-    return jsonResponse(pageOf(params.get('overdue') === 'true' ? sources.filter(s => s.overdue) : sources))
+  if (path === 'sources') return jsonResponse(pageOf(params.get('overdue') === 'true' ? SOURCES.filter(s => s.overdue) : SOURCES))
+  if (/^sources\/\d+(\/\w+)?$/.test(path)) {
+    const source = SOURCES.find(s => s.id === Number(path.split('/')[1]))
+    if (!source) return jsonResponse({ code: 'not_found', message: '找不到資料' }, 404)
+    if (path.endsWith('/runs')) return jsonResponse(pageOf(source.lastRun ? [source.lastRun] : []))
+    if (path.endsWith('/sync')) {
+      const at = new Date().toISOString()
+      Object.assign(source, {
+        lastAttempt: at, lastSuccess: at, coveredTo: at, nextRun: new Date(Date.now() + source.intervalMinutes * 60000).toISOString(),
+        lastRun: { ...source.lastRun!, id: source.lastRun!.id + 10, startedAt: at, finishedAt: at, added: 0, revised: 0 },
+      })
+      return jsonResponse({ jobId: 700 + source.id }, 202)
+    }
+    const input = JSON.parse(bodyText ?? '{}') as Pick<Source, 'version' | 'enabled' | 'intervalMinutes'>
+    if (input.version !== source.version) return jsonResponse({ code: 'conflict', message: '資料已更新，請重新整理' }, 409)
+    Object.assign(source, { enabled: input.enabled, intervalMinutes: input.intervalMinutes, version: source.version + 1 })
+    return jsonResponse({ id: source.id })
+  }
+  if (/^jobs\/\d+$/.test(path)) {
+    const id = Number(path.split('/')[1])
+    const at = new Date().toISOString()
+    return jsonResponse({ id, kind: 'source.sync', state: 'succeeded', sourceId: id > 700 ? id - 700 : null, serviceId: null, attempts: 1, createdAt: at, startedAt: at, finishedAt: at, result: null, errorCode: null })
   }
   if (path === 'public/references') {
     return jsonResponse(pageOf([
@@ -1600,7 +1695,9 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
       { id: 2, name: 'CISA KEV', url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog' },
     ]))
   }
-  if (path === 'teams' || path === 'teams/options') return jsonResponse(pageOf(TEAMS))
+  if (path === 'teams') return jsonResponse(pageOf(TEAMS.map(team => ({ ...team, version: 1 }))))
+  if (path === 'teams/options') return jsonResponse(pageOf(TEAMS))
+  if (path.startsWith('organization/')) return jsonResponse(pageOf(organizationOf(path.split('/')[1]!, params, user)))
   if (path === 'admin/accounts') return jsonResponse(pageOf(Object.values(DEMO_ACCOUNTS)))
   if (path === 'admin/credentials') return jsonResponse(pageOf([]))
   if (path === 'admin/ai') {
@@ -1616,12 +1713,32 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
     return jsonResponse(settings)
   }
   if (path === 'notification-policies') {
-    const policies: Policy[] = [{ scope: 'team', id: 1, name: 'Payments Team', version: 1, mail: true, mailboxes: ['payments-sec@example.internal'], slackChannel: '#sec-payments', popups: false, people: [], channels: { mail: true, slack: true } }]
-    return jsonResponse(pageOf(policies))
+    return jsonResponse(pageOf(POLICIES.map(({ inherited: _inherited, candidates: _candidates, ...policy }) => policy)))
   }
-  if (path === 'deliveries') {
-    const deliveries: Delivery[] = [{ id: 1, version: 1, notificationId: 901, kind: 'alert', vulnerability: 'CVE-2026-21408', channel: 'slack', target: '#sec-payments', state: 'sent', attempts: 1, nextAt: null, error: null, receipt: 'ok', createdAt: hoursAgo(4), finishedAt: hoursAgo(4) }]
-    return jsonResponse(pageOf(deliveries))
+  if (path.startsWith('notification-policies/')) {
+    const [, scope, number] = path.split('/')
+    const id = Number(number)
+    const index = POLICIES.findIndex(p => p.scope === scope && p.id === id)
+    const policy = POLICIES[index] ?? inheritedPolicy(id)
+    if (method === 'GET') return jsonResponse(policy)
+    const input = JSON.parse(bodyText ?? '{}') as Omit<Policy, 'people'> & { accounts: number[] }
+    if (input.version !== policy.version) return jsonResponse({ code: 'conflict', message: '資料已更新，請重新整理' }, 409)
+    if (method === 'DELETE') {
+      if (index >= 0) POLICIES.splice(index, 1)
+      return jsonResponse({ id })
+    }
+    const saved: PolicyDetail = {
+      ...policy, version: policy.version + 1, inherited: false, mail: input.mail, mailboxes: input.mailboxes, slackChannel: input.slackChannel, popups: input.popups,
+      people: policy.candidates.length ? policy.candidates.filter(c => input.accounts.includes(c.id)) : policy.people,
+    }
+    if (index >= 0) POLICIES[index] = saved
+    else POLICIES.push(saved)
+    return jsonResponse({ id })
+  }
+  if (path === 'deliveries') return jsonResponse(pageOf([DELIVERY]))
+  if (/^deliveries\/\d+$/.test(path)) {
+    const detail: DeliveryDetail = { ...DELIVERY, tries: [{ number: 1, startedAt: DELIVERY.createdAt, finishedAt: DELIVERY.finishedAt, result: 'sent', error: null, startedBy: null }] }
+    return jsonResponse(detail)
   }
   if (path === 'recovery') {
     const recovery: Recovery = {
@@ -1645,6 +1762,8 @@ function handleApiRequest(url: URL, method: string, bodyText?: string): Response
   if (path === 'intelligence/imports' || path === 'intelligence/signers') return jsonResponse(pageOf([]))
   if (path === 'trust-reviews') return jsonResponse(pageOf([]))
 
+  // No page leads here, because the lists before them hold nothing to open.
+  if (/\/(comparison|ingest\/jobs\/\d+|imports\/\d+)$/.test(path)) return jsonResponse({ code: 'not_found', message: '找不到資料' }, 404)
   return jsonResponse({ items: [], nextCursor: null, total: 0 })
 }
 
@@ -1658,7 +1777,7 @@ export function installDemoFetch(preview = false) {
       const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
       let bodyText: string | undefined
       if (typeof init?.body === 'string') bodyText = init.body
-      return handleApiRequest(parsed, method, bodyText)
+      return handleApiRequest(parsed, method, bodyText, new Headers(init?.headers).get('accept-language') ?? undefined)
     }
     return nativeFetch(input, init)
   }

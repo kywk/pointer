@@ -112,6 +112,7 @@ contract() (
   cd deploy/tests
   npm ci --no-audit --no-fund
   node -e "require('@apidevtools/swagger-parser').validate('../../contracts/openapi.yaml').then(()=>console.log('OpenAPI OK'))"
+  node demo-contract.mjs
   if [[ "$pr_checks" == 1 ]]; then
     node node_modules/playwright-core/cli.js install --with-deps --no-shell chromium
   fi
