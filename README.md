@@ -24,3 +24,7 @@ Pointer is an on-premises vulnerability intelligence and threat-impact analysis 
 | PostgreSQL, OpenAPI contract, v2 & 4 topologies | Run `bash deploy/check.sh T03` (configure the [separate load generator](deploy/tests/load/README.md) for reference testing; see [deploy/README.md](deploy/README.md#重跑驗收)) |
 
 To rebuild from scratch, follow the [current rebuild checklist](docs/requirements/spec.md#現行產品重建入口) together with the [v2 Specification](docs/requirements/v2-spec.md) and [DESIGN.md](DESIGN.md), then verify the two-team payment service walkthrough and `V2-01`–`V2-10`.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the copyright notice. Third-party components keep their own licenses.

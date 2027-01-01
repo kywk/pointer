@@ -22,3 +22,7 @@ Pointer 是企業內網的繁體中文／英文漏洞情報與威脅影響分析
 | PostgreSQL、HTTP 契約、V2 與四種部署組合 | 依[重跑驗收](deploy/README.md#重跑驗收)執行 `bash deploy/check.sh T03`。參考負載另依[分機指南](deploy/tests/load/README.md)執行 |
 
 若要從零重建，先按[現行產品重建入口](docs/requirements/spec.md#現行產品重建入口)與[第二版規格](docs/requirements/v2-spec.md)走一次，再用兩個團隊核對付款服務案例與 `V2-01`～`V2-10`。歷次測量保留在[任務紀錄](docs/tracking/devlog/tasks.md)。
+
+## 授權
+
+採用 [Apache License 2.0](LICENSE)，著作權聲明見 [NOTICE](NOTICE)。第三方元件依各自的授權。
