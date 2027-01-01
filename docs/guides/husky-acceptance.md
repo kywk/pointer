@@ -12,7 +12,7 @@
 | Go | `(cd services/server && go test -count=1 -v ./internal/identity ./internal/inventory ./internal/deployment ./internal/alerts)`。先設定隔離 PostgreSQL 的 PG 連線變數及已遷移至候選版的 `TEST_TEMPLATE`。檢查 SKIP，資料庫略過須另列。 |
 | Web | 依本機指南安裝副本依賴並設定 CHROME、SCREENS，執行 `npm test --prefix apps/web` 與 `node deploy/tests/ui-alignment.mjs`。另以真實帳號操作中英文桌面與窄螢幕。 |
 | 整合 | 在原 HOME 的獨立 shell 以新任務名執行 `bash deploy/check.sh M15-replay-01`。腳本自建隔離目錄，含 Go、契約、HTTPS、瀏覽器與還原檢查，已涵蓋的 Go 案例免重跑。 |
-| 實送 | 依[中文](ci-cd-and-agent-integration.md)或[英文操作指南](ci-cd-and-agent-integration.en.md)在測試 Pointer 依序執行 prepare、upload、必要時 poll，部署成功後另跑 event 或 snapshot。以服務頁、告警詳情、稽核與工作紀錄交叉查證。 |
+| 實送 | 依[中文](ci-cd-and-agent-integration.md)或[英文操作指南](../en/guides/ci-cd-and-agent-integration.md)在測試 Pointer 依序執行 prepare、upload、必要時 poll，部署成功後另跑 event 或 snapshot。以服務頁、告警詳情、稽核與工作紀錄交叉查證。 |
 
 ## 案例與測試檔
 
@@ -44,7 +44,7 @@
 <a id="hp11"></a>
 ### HP11 四棧與 Husky
 
-依 [CLI README](../../integrations/husky/README.md) 核對 `examples.sh`、`Dockerfile`、工具版次及離線快取。在隔離的 `integrations/husky/` 先跑 `sh examples.sh prepare fixtures`。另建排除各棧 `bom.cdx.json` 的乾淨副本，備妥 Spring JAR、npm 鎖檔、Go 模組快取與固定版 cdxgen，跑 `sh examples.sh generate generated`。逐棧比較設定的 `expected`、實際 PURL 和版本。
+依 [CLI README](../../integrations/husky/README.zh-TW.md) 核對 `examples.sh`、`Dockerfile`、工具版次及離線快取。在隔離的 `integrations/husky/` 先跑 `sh examples.sh prepare fixtures`。另建排除各棧 `bom.cdx.json` 的乾淨副本，備妥 Spring JAR、npm 鎖檔、Go 模組快取與固定版 cdxgen，跑 `sh examples.sh generate generated`。逐棧比較設定的 `expected`、實際 PURL 和版本。
 
 | 來源 | 必查已知依賴 | 另核對 |
 |---|---|---|
@@ -69,9 +69,9 @@ docker run --rm --pull=never --read-only --network none --user "$(id -u):$(id -g
 ### HP12 升級與回復演練
 
 1. 依 [V28 基線](../tracking/devlog/tasks.md#husky-m12) 在隔離舊版建立服務、清冊、部署、告警、人工處理與稽核。保存原請求、冪等鍵及去識別化的 ID、筆數和狀態供比對。依[升級手冊](ci-cd-and-agent-integration.md)停寫、備份並試還原。
-2. 請 DBA 先核對[舊庫分帳](../../deploy/README.md#分開資料庫帳號)，再用候選版執行 `pointer_compose run --rm migrate`，核對 Flyway 已成功套用 V29～V32、應用帳號權限與就緒。確認舊派送紀錄的 `dispatched_at` 仍為 NULL。保持自動回填關閉。先核對歷史未新增修復，再重送原 multipart 及只帶 imageDigest 的舊部署。確認同一工作、部署無重複。以新 ID 送舊格式驗證仍可寫入、查詢。
+2. 請 DBA 先核對[舊庫分帳](../../deploy/README.zh-TW.md#分開資料庫帳號)，再用候選版執行 `pointer_compose run --rm migrate`，核對 Flyway 已成功套用 V29～V32、應用帳號權限與就緒。確認舊派送紀錄的 `dispatched_at` 仍為 NULL。保持自動回填關閉。先核對歷史未新增修復，再重送原 multipart 及只帶 imageDigest 的舊部署。確認同一工作、部署無重複。以新 ID 送舊格式驗證仍可寫入、查詢。
 3. 重跑 HP06 的安全快照，查現況可解除而案件未自動轉 fixed，操作人工修復與驗證，核對舊稽核和新增活動。另在啟用後產生一筆修復，再關閉，確認既有紀錄保留且回滾仍可追查。
-4. 實際按[還原程序](../../deploy/README.md#從備份還原)切回舊版空庫副本，使用任務下新的資料目錄。核對登入、原請求重送、歷史對帳、通知待確認及備份後差異。記錄停機、還原耗時及未復原區間，保留原庫至對帳完成。
+4. 實際按[還原程序](../../deploy/README.zh-TW.md#從備份還原)切回舊版空庫副本，使用任務下新的資料目錄。核對登入、原請求重送、歷史對帳、通知待確認及備份後差異。記錄停機、還原耗時及未復原區間，保留原庫至對帳完成。
 
 ## 接收端效能
 

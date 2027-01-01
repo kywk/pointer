@@ -1,5 +1,7 @@
 # Pointer 資安前線情報站
 
+[English](docs/en/GLOSSARY.md) | 繁體中文
+
 Pointer 持續蒐集公開威脅情資，對照公司各服務使用的軟體元件，協助團隊辨識需要優先處理的漏洞。
 
 ## 情資與漏洞

@@ -11,7 +11,7 @@ navigation-pattern: sidebar
 
 ## 品牌與基礎樣式
 
-[品牌目錄](apps/web/public/brand/)保留暫定完整圖 logo.png。左側導覽欄採英國指標犬 mark.svg 搭配 Pointer 文字，頁籤使用 favicon.svg。登入使用 login-art.webp，圖中的雷達與防護盾代表威脅監測與防護。所有資產由同源提供。
+[品牌目錄](apps/web/public/brand/)保留暫定完整圖 logo.png。左側導覽欄採英國指標犬 mark.svg 搭配 Pointer 文字，頁籤使用 favicon.svg。登入與官網首屏使用 README 主視覺的同一張插畫，登入檔為 login-art.webp。所有資產由同源提供。
 
 載入順序為 [main.css](apps/web/src/main.css)、[dogstack.css](apps/web/src/dogstack.css)。字級、字重、間距、圓角、控制項、頁籤、工具列、面板、狀態標記與下拉選單皆由 DogStack 決定，本檔只列產品值：
 
@@ -31,7 +31,7 @@ navigation-pattern: sidebar
 - **危險色**：深色主色是粉紅，危險改用偏橘的 `#FF9D7C`（底 `#46271D`），並一律帶文字。
 - **嚴重度**：文字依序用 danger、warning、info、muted。分布條用 `#EF7658`、`#E0A13C`、`#6EA8DC`、`#8797A8`。
 - **圖表**：處理進度環圖另有一組深色色盤。建置風險圖的藍階在深色反轉，越嚴重越亮。
-- **登入插畫**：深色底用共用的 `--ds-dark-art`，文字維持深色。
+- **登入插畫**：與 README 的 HERO 同圖。左側在兩種主題都固定為淺底（`--ds-art-ground`），文字維持深色。
 - **例外**：列印與匯出報告、官網及其內嵌預覽（`?theme=light`）維持淺色。
 
 ### 產品元件
@@ -68,11 +68,11 @@ navigation-pattern: sidebar
 
 共用規則與譯法見 DogStack 的「中英文介面」，架構見 [ADR-0012](docs/adr/0012-i18n-architecture.md)。Pointer 另守以下規則：
 
-- 文字依功能放在 `apps/web/src/locales/{zh-TW,en}/`，元件只寫 `t('功能.名稱')`。由代碼對應的標籤用 `labelMap()`，語言切換後立即換字。送往 API 的值與篩選條件維持代碼。
+- 文字依功能放在 `apps/web/src/locales/<語言>/*.json`，元件只寫 `t('功能.名稱')`。由代碼對應的標籤用 `labelMap()`，語言切換後立即換字。送往 API 的值與篩選條件維持代碼。
 - 句子中間有連結或程式碼時用 [RichText.ts](apps/web/src/RichText.ts)，整句翻譯後把連結放回 `{link}` 的位置。
-- 英文數量用 `{count|alert|alerts}`，不拼接字尾。
-- CVE 說明、新聞標題與摘要、AI 產出、使用者輸入、匯出檔案內容維持原文。後端錯誤在英文介面依錯誤代碼取譯文，沒有代碼的訊息照原文顯示。
-- 英文對照表在需要時才載入。載入完成前維持目前語言，不顯示鍵名或混合兩種語言。載入失敗時在語言切換鈕下方提示，再選一次即重試。
+- 數量參數一律命名為 `count`，由語言包依複數規則選字，不拼接字尾。千分位用 `{count, number}`。
+- CVE 說明、新聞標題與摘要、AI 產出、使用者輸入、匯出檔案內容維持原文。後端句子依 `reason`、`code` 取譯文，沒有譯文的訊息照原文顯示。新增後端句子時同步更新 [server-codes.json](contracts/server-codes.json) 與各語言包。
+- 每種語言在需要時才載入。載入完成前維持目前語言，不顯示鍵名或混合兩種語言。載入失敗時在語言切換鈕下方提示，再選一次即重試。
 - 表格標題在單字之間換行，不切斷英文單字。寬度不足時由表格容器左右捲動。
 - 頁籤的英文名稱取短，頁標題可用全名，例如頁籤 Retention、標題 Data retention。頁籤列過窄時由 `useTabInView` 捲到目前頁籤。
 
@@ -197,9 +197,9 @@ Use native rasterization and the shared frame.css typography across all seven si
 
 ### 語系與展示 / Language and demo
 
-初始英文 HTML 與 JS 字典一致。語系按鈕群組以 `aria-pressed` 表示選取狀態，切換 `en` 與 `zh-TW`（文件語言 `zh-Hant-TW`）。官網與內嵌預覽同步切換語系，完整展示保留獨立偏好。展示入口 `./demo/` 使用合成資料，僅展示版登入頁開放五種角色。
+初始英文 HTML 與 `site/locales/en/site.json` 一致。語系按鈕依 `site/locales/manifest.json` 產生，以 `aria-pressed` 表示選取狀態，文件語言使用 `en` 與 `zh-TW`。官網與內嵌預覽同步切換語系，完整展示保留獨立偏好。展示入口 `./demo/` 使用合成資料，僅展示版登入頁開放五種角色。
 
-Match initial English HTML to the JS dictionary. The language group uses `aria-pressed` and switches the homepage between English and Traditional Chinese. The horizontal tabs above a single live iframe open the Vue demo at `#/`, `#/alerts/1` and `#/alerts`. The preview uses an in-memory synthetic security account and follows the website locale without changing the full demo preferences. Navigation links use `data-nav-demo="true"`. The `./demo/` build uses `apps/web/demo.html`, hash routing, relative brand assets and synthetic API responses. Only `VITE_DEMO_MODE=1` enables the five-role selector `#demo-identity` in [LoginPanel.vue](apps/web/src/LoginPanel.vue).
+Match initial English HTML to `site/locales/en/site.json`. The language buttons come from the manifest, use `aria-pressed` and set the document language to `en` or `zh-TW`. The horizontal tabs above a single live iframe open the Vue demo at `#/`, `#/alerts/1` and `#/alerts`. The preview uses an in-memory synthetic security account and follows the website locale without changing the full demo preferences. Navigation links use `data-nav-demo="true"`. The `./demo/` build uses `apps/web/demo.html`, hash routing, relative brand assets and synthetic API responses. Only `VITE_DEMO_MODE=1` enables the five-role selector `#demo-identity` in [LoginPanel.vue](apps/web/src/LoginPanel.vue).
 
 **互動狀態 / Interaction state**：切換語系時沿用同一個 Demo iframe，保留報告路徑、告警篩選、未送出的輸入與部署拓樸。重按目前語系不重繪。複製提示與逾時還原文案採目前語系，連續複製重新計時。Keep the live preview, filters, draft input and topology intact across language changes. Repeated language selection does nothing. Translate active copy feedback and restart its timeout on each copy.
 
@@ -211,7 +211,7 @@ Match initial English HTML to the JS dictionary. The language group uses `aria-p
 
 以 WCAG 2.2 AA 為目標。檢查跳到主內容、焦點外框、鍵盤順序、減少動態效果、200% 放大及整頁無水平捲動。依序驗證登入失敗、MFA、側欄展開／收合／抽屜、三層總覽、分數分級與漏斗篩選、兩段式報告與人工確認、成功回饋及登出。
 
-在 `~/workspace/` 下的隔離副本根目錄執行。使用 Node 22.24 或 24，先把 `HOME`、`TMPDIR`、`npm_config_cache` 與 `SCREENS` 設為測試目錄下的獨立絕對路徑，`CHROME` 指向 Chromium 執行檔。完整部署驗收另見[驗收手冊](deploy/README.md#重跑驗收)。
+在 `~/workspace/` 下的隔離副本根目錄執行。使用 Node 22.24 或 24，先把 `HOME`、`TMPDIR`、`npm_config_cache` 與 `SCREENS` 設為測試目錄下的獨立絕對路徑，`CHROME` 指向 Chromium 執行檔。完整部署驗收另見[驗收手冊](deploy/README.zh-TW.md#重跑驗收)。
 
 ```sh
 npm ci --prefix apps/web

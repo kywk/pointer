@@ -1,13 +1,15 @@
-# 分離壓測端
+# Separate load generator
 
-依 [部署手冊](../../README.md#重跑驗收) 在站端隔離副本執行。預設 `LOAD=1` 同機比較，`queue` 也只在本機執行。可用 `USERS`（1～50）、`MINUTES`（大於 0、最多 30）縮短讀取階段，建站仍會載入完整測資。
+English | [繁體中文](README.zh-TW.md)
 
-分機時在站端使用 `LOAD=1 LOAD_SSH=load-reader bash deploy/check.sh M24-load`。先完成下列準備。
+Run this in an isolated copy on the site host, as described in the [deployment manual](../../README.md#rerun-the-acceptance-tests). By default `LOAD=1` compares on a single host, and `queue` also runs only locally. You can shorten the reading phase with `USERS` (1–50) and `MINUTES` (above 0, at most 30). Setting up the site still loads the full data set.
 
-1. 獨立、受控的壓測機須有 Node 22、Chrome。建立僅執行帳號可讀寫的 `~/workspace/tests/pointer/load24/client/` 與其 `tmp/`。只放同版 `reader.mjs`、`deploy/tests/` 的 package.json 和 package-lock.json。在 client 內以 `TMPDIR="$PWD/tmp" npm_config_cache="$PWD/tmp/npm" npm ci --ignore-scripts` 安裝相依套件。測後清除該次專用副本。
-2. 站端 SSH 別名須已核實主機金鑰、可非互動登入，禁止額外轉送與登入輸出。遠端 sshd 須允許 loopback 反向轉送並設定 `GatewayPorts no`。校時並記錄兩機硬體、版次、映像和網路條件。SSH 通道的成本包含在讀取延遲。
-3. 站端保留 Docker、DB、管理者、私鑰、注入與監測。SSH 標準輸入只交接 HTTPS 回環位址、公憑證、輪次參數及當輪合成會話。部分會話有資安管理權限，僅限隔離合成站。禁止記錄輸入。每輪結束撤銷會話，中斷未撤銷時最長有效期為設定分鐘數加 5 分鐘。API 驗證站台憑證，Chrome 以公鑰指紋信任測試站。
+To use a separate machine, run `LOAD=1 LOAD_SSH=load-reader bash deploy/check.sh M24-load` on the site host. Prepare the following first.
 
-站端收到 ready 後依序注入三組情資。V32 逐告警取第一筆重大 `notice.created_at` 到首次實際 `delivery_attempt.dispatched_at`，每組報最慢值。缺任一端或時間倒置計入 `unsent`，不以排隊、嘗試開始或回覆時間代替。
+1. The separate, controlled load machine needs Node 22 and Chrome. Create `~/workspace/tests/pointer/load24/client/` and its `tmp/`, readable and writable only by the account that runs the test. Put in only `reader.mjs` of the same version, and package.json and package-lock.json from `deploy/tests/`. In client, install the dependencies with `TMPDIR="$PWD/tmp" npm_config_cache="$PWD/tmp/npm" npm ci --ignore-scripts`. Remove this copy after the test.
+2. The SSH alias on the site host must have a verified host key and allow non-interactive login. Extra forwarding and login output are not allowed. The remote sshd must allow reverse forwarding on loopback and set `GatewayPorts no`. Synchronize the clocks, and record the hardware, versions, images and network conditions of both machines. Read latency includes the cost of the SSH tunnel.
+3. Docker, the database, the administrator, private keys, injection and monitoring stay on the site host. SSH standard input hands over only the HTTPS loopback address, the public certificate, the parameters of the round and its synthetic sessions. Some of these sessions have security administrator rights, so use them only with an isolated synthetic site. Do not record the input. Sessions are revoked after each round. If an interruption prevents that, they stay valid for at most the configured minutes plus 5 minutes. The API verifies the site certificate, and Chrome trusts the test site by its public key fingerprint.
 
-`evidence/load.json` 的 `referenceCandidate` 僅表示可送人工複核。退出碼表示量測門檻，試跑也會檢查。只有不同主機名稱的 SSH 模式、50 人滿 30 分鐘、期間開始三次注入且各項檢查通過才列候選。仍須核對實體分機、資源、閒置率、版次及收件端紀錄。離線定向測試使用 `node deploy/tests/load/acceptance.test.mjs`，不啟動站台。
+After receiving ready, the site host injects three sets of intel in turn. On V32, each alert is timed from the `notice.created_at` of its first critical notice to its first actual `delivery_attempt.dispatched_at`. Each set reports its slowest value. If either end is missing or the times are reversed, the alert counts as `unsent`. Queue time, the start of the attempt or the time of the response are never used instead.
+
+`referenceCandidate` in `evidence/load.json` only means that the result can go to manual review. The exit code reflects the measurement thresholds, which trial runs also check. A run is a candidate only in SSH mode with different hostnames, with 50 users for the full 30 minutes, with three injections started during that time and with every check passed. You still need to verify the physical machines, resources, idle rate, versions and records at the receiving end. For targeted offline tests, run `node deploy/tests/load/acceptance.test.mjs`. It starts no site.

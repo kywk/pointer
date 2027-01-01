@@ -1,8 +1,8 @@
 # CI/CD & Controlled Analysis Agent Integration Guide
 
-**English** | [繁體中文](ci-cd-and-agent-integration.md)
+English | [繁體中文](../../guides/ci-cd-and-agent-integration.md)
 
-Start with the [CLI and examples](../../integrations/husky/README.md). Run commands in an isolated copy of `integrations/husky/` with Python 3.11 or later. Replace sample URLs, IDs, timestamps and digests with actual job evidence. See [OpenAPI](../../contracts/openapi.yaml) and the [HP01–12 replay index](husky-acceptance.md).
+Start with the [CLI and examples](../../../integrations/husky/README.md). Run commands in an isolated copy of `integrations/husky/` with Python 3.11 or later. Replace sample URLs, IDs, timestamps and digests with actual job evidence. See [OpenAPI](../../../contracts/openapi.yaml) and the [HP01–12 replay index](../../guides/husky-acceptance.md).
 
 ## 1. Submit an SBOM after a successful build
 
@@ -10,13 +10,13 @@ Start with the [CLI and examples](../../integrations/husky/README.md). Run comma
 
 1. Create the service in Software Assets. As service manager, copy the API URL, service ID and examples from service details. Create a CI/CD ingest token (`sbom:ingest`) and save the one-time value in a secret manager. Rotation or revocation invalidates the old value. Check the audit log and update the alias.
 2. Map each source directory in a monorepo to its own configuration, service ID and token alias. Use a fresh output directory per build. Trusted CI controls the destination and alias. Mount the matching source and artifacts read-only. Keep secrets out of arguments, configuration, logs and attachments. Keep company data away from public AI and scanning services.
-3. Follow [H1–H7](../requirements/husky-plugin-contract.md) to trigger separate steps after CI and CD success. Report plugin errors independently and preserve pipeline outcomes. Use `pipeline.succeeded`, `deployment.succeeded` and `onError=continue`. The Husky revision reviewed in the README blocks container egress, forwards only identifiers and lacks CLI secret injection. Have a separate authorized uploader recheck restricted artifacts against trusted configuration. Verify file transfer, alias injection and response handling before enabling delivery. Rerun the plugin without redeploying.
+3. Follow [H1–H7](../../requirements/husky-plugin-contract.md) to trigger separate steps after CI and CD success. Report plugin errors independently and preserve pipeline outcomes. Use `pipeline.succeeded`, `deployment.succeeded` and `onError=continue`. The Husky revision reviewed in the README blocks container egress, forwards only identifiers and lacks CLI secret injection. Have a separate authorized uploader recheck restricted artifacts against trusted configuration. Verify file transfer, alias injection and response handling before enabling delivery. Rerun the plugin without redeploying.
 
 The sample `plugin.yaml` runs prepare. Supply trusted `config.json` and the matching source subdirectory under `/husky/artifacts/`. Collect three files from `/husky/output/ci/`. Check the approved image and mounts against the README. Use JSON syntax for `config.example.yaml` (Spring) and `config.{vue,node,go}.json`. Spring generation also needs the `jar` path from this build.
 
 ### Prepare and upload
 
-Try the bundled Spring Boot fixture first. For real builds edit the [configuration template](../../integrations/husky/config.example.json) after copying and before running the CLI.
+Try the bundled Spring Boot fixture first. For real builds edit the [configuration template](../../../integrations/husky/config.example.json) after copying and before running the CLI.
 
 ```sh
 cp config.example.json config.json
@@ -36,7 +36,7 @@ python3 -I -B pointer.py upload config.json orders-42 --timeout 60
 
 ### Track and retry
 
-See the [Plugin API table](../../integrations/husky/README.md#api-與重送) for payload limits and replay identifiers. The manifest allows 300 seconds for preparation. The separate uploader defaults to 60 seconds across POST and polling, with up to three additional retries shared across the command. It polls immediately, then waits one second between pending responses. Archive each result before resuming.
+See the [Plugin API table](../../../integrations/husky/README.md#api-and-replay) for payload limits and replay identifiers. The manifest allows 300 seconds for preparation. The separate uploader defaults to 60 seconds across POST and polling, with up to three additional retries shared across the command. It polls immediately, then waits one second between pending responses. Archive each result before resuming.
 
 Archive `result.json` at each step before the next command updates it. Record stage, status, retries, reason and IDs.
 
@@ -101,29 +101,40 @@ Recheck current evidence and resolve blockers during manual verification. Report
 
 ### HP12 upgrade from V28 and recovery
 
-1. Follow the [deployment runbook](../../deploy/README.md). Block traffic and writes, stop web, API and separate workers. Retain old images, settings and migrations. Secure the master key separately. Run `pointer_compose exec -T backup /bin/sh /backup.sh now`, verify the checksum and off-host copy and test restoration into an empty database before upgrading.
-2. Keep `AUTO_REMEDIATION=false` (default off) on API and workers. Run candidate migrations through V32, check readiness and heartbeat, then [replay HP12](husky-acceptance.md#hp12), compare old cases and audits and exercise manual handling. Pilot one test service and compare manual findings before setting the flag to `true` and recreating the affected processes. The setting applies to the process and can affect other services.
-3. On anomalies, disable automatic remediation and apply the change first. Existing records still need invalidation and rollback checks. Then suspend plugin dispatch. Retain replay evidence and manual handling. To revert binaries, stop writes, confirm migrations have stopped and preserve the database. Follow [backup and recovery](backup-and-recovery.en.md) to restore a compatible backup into a new empty database with old release files and the original master key. Run migrate and recover, reconcile notifications and changes since backup before switching traffic. Never delete migrations to downgrade.
+1. Follow the [deployment runbook](../../../deploy/README.md). Block traffic and writes, stop web, API and separate workers. Retain old images, settings and migrations. Secure the master key separately. Run `pointer_compose exec -T backup /bin/sh /backup.sh now`, verify the checksum and off-host copy and test restoration into an empty database before upgrading.
+2. Keep `AUTO_REMEDIATION=false` (default off) on API and workers. Run candidate migrations through V32, check readiness and heartbeat, then [replay HP12](../../guides/husky-acceptance.md#hp12), compare old cases and audits and exercise manual handling. Pilot one test service and compare manual findings before setting the flag to `true` and recreating the affected processes. The setting applies to the process and can affect other services.
+3. On anomalies, disable automatic remediation and apply the change first. Existing records still need invalidation and rollback checks. Then suspend plugin dispatch. Retain replay evidence and manual handling. To revert binaries, stop writes, confirm migrations have stopped and preserve the database. Follow [backup and recovery](backup-and-recovery.md) to restore a compatible backup into a new empty database with old release files and the original master key. Run migrate and recover, reconcile notifications and changes since backup before switching traffic. Never delete migrations to downgrade.
 
 ---
 
-## 3. Controlled Analysis Agent (`/code-analysis`, System Admin Only)
+## 3. Managed analysis agent (stage 2 code usage analysis)
 
-1. **Internal allowlist**: Add internal agent hostnames to `SOURCE_INTERNAL_HOSTS` (HTTPS only).
-2. **Separate credentials**: Create two `AGENT` credentials under **Administration → Credentials** (≥ 32 chars, no whitespace):
-   - Dispatch credential (`credentialId`): used by Pointer when dispatching jobs.
-   - Callback credential (`callbackCredentialId`): used by the agent when posting results.
-3. **Configure `/code-analysis`**: Select `off` (default), `webhook`, or `corgi`, set endpoint/project/agent, attach both credentials, and set timeout (`30`–`7200` seconds).
-4. **Callback & state machine**: Jobs transition `queued → dispatched → running → succeeded | failed | timed_out | cancelled`. Agents post structured verdicts (`used`, `possibly_used`, `not_used`, `undetermined`) and single evidence chains (`dependencyPath → callSites`) to `POST /api/v1/internal/analysis-jobs/{id}/result`.
-   - Agent failures or missing coordinates always yield `undetermined` (never `not_affected`).
-   - AI `not_used` verdicts require explicit human confirmation (`exclude` or `downgrade`).
+The managed analysis agent runs inside a controlled company environment with read-only access to authorized repositories. It checks whether the code actually calls the affected functionality of vulnerabilities that stage 1 confirmed.
+
+### Set up (system administrators only)
+
+1. **Internal allowlist**: If the agent runs on an internal host, first add its hostname to the `SOURCE_INTERNAL_HOSTS` environment variable. Only HTTPS endpoints are accepted.
+2. **Separate credentials**: Under **Administration → Credentials**, create two high-entropy credentials of type `AGENT` (at least 32 characters, no whitespace):
+   - **Dispatch credential (`credentialId`)**: used by Pointer when it sends analysis jobs to the agent.
+   - **Callback credential (`callbackCredentialId`)**: used by the agent when it returns results to Pointer. Store and rotate the two separately.
+3. **Enable the agent**: Open **Administration → Code analysis agent (`/code-analysis`)** and choose a mode:
+   - `off`: disabled (the default). Stage 2 shows “Undetermined: the managed analysis agent is not enabled”. Stage 1 notifications are not affected.
+   - `webhook`: enter the HTTPS dispatch endpoint of the agent, both credentials and the timeout (`30`–`7200` seconds).
+   - `corgi`: enter the Corgi gateway URL, project name, agent name, both credentials and the timeout.
+
+### Job states and the callback contract
+
+- Jobs move through `queued → dispatched → running → succeeded | failed | timed_out | cancelled`.
+- When the analysis is done, the agent calls `POST /api/v1/internal/analysis-jobs/{id}/result` with the callback credential. It returns a verdict (`used`, `possibly_used`, `not_used`, `undetermined`), a confidence score, the search scope and a single evidence chain (`dependencyPath → callSites`).
+- Any agent failure, timeout or missing source coordinates is marked `undetermined` and is **never treated as not affected**. When the AI finds `not_used`, an authorized member must confirm it on the alert or CVE page by choosing **Exclude (`exclude`)** or **Downgrade (`downgrade`)**.
 
 ---
 
-## 4. VEX Export (OpenVEX & CycloneDX VEX)
+## 4. Downstream VEX (OpenVEX and CycloneDX VEX)
 
-Available on the **Service Detail** and **Alert Detail** pages or via API:
-- `GET /api/v1/services/{id}/vex?format=openvex` (optional `&buildId=<id>`)
-- `GET /api/v1/services/{id}/vex?format=cyclonedx`
+Authorized members can export service-level VEX from the **service page** or the **alert page**, or download it through the API:
 
-Only Stage-1 `not_affected` or human-confirmed Stage-2 `not_used` + `exclude` (with complete reviewer, timestamp, and rationale) emit `not_affected`; all other confirmed hits remain `affected` / `exploitable`.
+- OpenVEX: `GET /api/v1/services/{id}/vex?format=openvex` (optional `&buildId=<id>`)
+- CycloneDX VEX: `GET /api/v1/services/{id}/vex?format=cyclonedx`
+
+Safety rule: only items that stage 1 confirmed as not affected, or that a person confirmed in stage 2 as `not_used` with `exclude` (with complete reviewer, time and reason), are exported as `not_affected`. Every other confirmed match stays `affected` / `exploitable`, including unconfirmed AI `not_used` findings, downgraded items and undetermined results.

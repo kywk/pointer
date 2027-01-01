@@ -5,6 +5,7 @@
 | 路徑 | 職責 |
 | --- | --- |
 | `apps/web/src/` | 每個網址一個 `*Page.vue`，網址表在 `routes.ts`，導覽與權限在 `navigation.ts` |
+| `apps/web/src/locales/`、`site/locales/` | 產品與官網的語言包（JSON）。核心在 `apps/web/src/i18n/`，由 DogStack 同步 |
 | `apps/web/tests/` | 前端行為測試 |
 | `services/server/cmd/` | `pointer` 伺服器與 `pointer-cli` 離線打包工具 |
 | `services/server/internal/` | 領域模組，見下表 |

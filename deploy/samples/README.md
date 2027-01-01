@@ -1,10 +1,12 @@
-# 合成清冊
+# Synthetic SBOMs
 
-這兩份 CycloneDX 檔案由驗收使用，內容虛構，可用於試用匯入與比對。
+English | [繁體中文](README.zh-TW.md)
 
-| 檔案 | 格式 | 內容 |
+The acceptance tests use these two CycloneDX files. Their content is fictional, so you can use them to try importing and matching.
+
+| File | Format | Content |
 | --- | --- | --- |
-| [payment-1.4.cdx.json](payment-1.4.cdx.json) | 1.6 | 付款服務舊版，經兩條路徑引入 `org.example/ledger` 1.4 |
-| [payment-1.5.cdx.json](payment-1.5.cdx.json) | 1.7 | 付款服務新版，`org.example/ledger` 已升為 1.5 |
+| [payment-1.4.cdx.json](payment-1.4.cdx.json) | 1.6 | The old version of a payment service. It pulls in `org.example/ledger` 1.4 through two paths |
+| [payment-1.5.cdx.json](payment-1.5.cdx.json) | 1.7 | The new version of the payment service, with `org.example/ledger` upgraded to 1.5 |
 
-兩份都含五類元件、一個同名的 npm 套件及一個缺少版本的套件。
+Both contain all five component types, an npm package with the same name and a package without a version.

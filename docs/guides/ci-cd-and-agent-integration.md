@@ -1,8 +1,8 @@
 # CI/CD 與受控分析代理整合指南
 
-[English](ci-cd-and-agent-integration.en.md) | **繁體中文**
+[English](../en/guides/ci-cd-and-agent-integration.md) | 繁體中文
 
-從 [CLI 與範例](../../integrations/husky/README.md)開始。以下命令在隔離副本的 `integrations/husky/` 執行，使用 Python 3.11 以上版本。範例網址、ID、時間與摘要須換成當次作業的真實資料。另見 [OpenAPI](../../contracts/openapi.yaml) 與 [HP01～12 重跑索引](husky-acceptance.md)。
+從 [CLI 與範例](../../integrations/husky/README.zh-TW.md)開始。以下命令在隔離副本的 `integrations/husky/` 執行，使用 Python 3.11 以上版本。範例網址、ID、時間與摘要須換成當次作業的真實資料。另見 [OpenAPI](../../contracts/openapi.yaml) 與 [HP01～12 重跑索引](husky-acceptance.md)。
 
 ## 1. 建置成功後推送清冊
 
@@ -36,7 +36,7 @@ python3 -I -B pointer.py upload config.json orders-42 --timeout 60
 
 ### 追蹤與補送
 
-[Plugin API 對照表](../../integrations/husky/README.md#api-與重送)列出本文上限與重送識別碼。外掛準備附件的期限為 300 秒。獨立 upload 預設 60 秒，含 POST 及後續輪詢，整次命令共用三次額外重試。受理後立即查詢，未完成時隔一秒再查。
+[Plugin API 對照表](../../integrations/husky/README.zh-TW.md#api-與重送)列出本文上限與重送識別碼。外掛準備附件的期限為 300 秒。獨立 upload 預設 60 秒，含 POST 及後續輪詢，整次命令共用三次額外重試。受理後立即查詢，未完成時隔一秒再查。
 
 逐步保存 `result.json`，後續命令會更新同名檔。記下階段、狀態、重試次數、原因與識別碼。
 
@@ -101,7 +101,7 @@ python3 -I -B pointer.py snapshot cd.json observation-43
 
 ### HP12 從 V28 升級與回復
 
-1. 依[部署手冊](../../deploy/README.md)封鎖流量與寫入，停 web、API 和分離的 worker。保存舊版映像、設定、遷移檔並另管主金鑰。執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認校驗檔、異機副本及空庫試還原，再升級。
+1. 依[部署手冊](../../deploy/README.zh-TW.md)封鎖流量與寫入，停 web、API 和分離的 worker。保存舊版映像、設定、遷移檔並另管主金鑰。執行 `pointer_compose exec -T backup /bin/sh /backup.sh now`，確認校驗檔、異機副本及空庫試還原，再升級。
 2. API 與 worker 維持 `AUTO_REMEDIATION=false`（預設關閉）。執行候選版遷移至 V32、核對就緒及心跳，依 [HP12](husky-acceptance.md#hp12) 重放舊請求、比對舊案及稽核、試走人工流程。先試送一個測試服務，對照人工判定後才在核准範圍設為 `true` 並重建相關程序。這是程序設定，勿假設只影響試送服務。
 3. 異常時先關閉自動回填並讓設定生效，既有修復紀錄仍須檢查失效與回滾。再停派相關外掛，保留補送資料與人工流程。若須退回舊程式，停止寫入並確認遷移已停，保留原庫。依[備份與復原](backup-and-recovery.md)在新空庫以舊版檔案、相容備份及原主金鑰執行 restore、migrate、recover，核對通知及中斷後異動再切流。禁止刪遷移降版。
 

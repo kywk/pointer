@@ -1,5 +1,7 @@
 # 隨附 PostgreSQL 新庫分帳與舊庫遷移
 
+[English](../docs/en/deploy/postgres-bootstrap.md) | 繁體中文
+
 ## 新庫的三組帳號
 
 | 帳號 | 用途 |

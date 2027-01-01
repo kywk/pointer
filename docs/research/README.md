@@ -1,6 +1,8 @@
-# 技術研究資料
+# Technical research
 
-本目錄用於存放 Pointer 的技術評估、基準研究、外部標準對照（如 CycloneDX、OpenVEX、OSV、CVSS、受控程式碼分析協定）與原型驗證筆記。
+English | [繁體中文](README.zh-TW.md)
 
-- 既有架構定案請查 [docs/adr/](../adr/)。
-- 需求與驗收規格請查 [docs/requirements/](../requirements/)。
+This directory holds technical evaluations, benchmark studies, comparisons with external standards (such as CycloneDX, OpenVEX, OSV, CVSS and managed code analysis protocols) and notes from prototypes.
+
+- For settled architecture decisions, see [docs/adr/](../adr/) (in Chinese).
+- For requirements and acceptance criteria, see [docs/requirements/](../requirements/) and the [English specifications](../en/requirements/).

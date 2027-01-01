@@ -1,8 +1,8 @@
 # Pointer Local Development & Verification Guide
 
-**English** | [繁體中文](local-development.md)
+English | [繁體中文](../../guides/local-development.md)
 
-Run each block from the repository root in a fresh shell. Configure the [separate load generator](../../deploy/tests/load/README.md) before using the example SSH alias `load-reader`.
+Run each block from the repository root in a fresh shell. Configure the [separate load generator](../../../deploy/tests/load/README.md) before using the example SSH alias `load-reader`.
 
 ## 1. Prerequisites
 
@@ -25,7 +25,7 @@ export TMPDIR="$WORK/tmp" GOCACHE="$WORK/gocache"
 ```
 
 - When `TEST_TEMPLATE` is unset, PostgreSQL-backed integration tests skip automatically while all pure unit tests (`matching`, `alerts`, `reachability`, `report`, `overview`, `mirror`, `coordinate`, `bundle`, `platform`, etc.) run without a database.
-- To run full PostgreSQL integration tests, run `bash deploy/check.sh T03` or point `TEST_TEMPLATE` to a template database migrated to the [server schema](../../services/server/internal/platform/http.go) (currently V32).
+- To run full PostgreSQL integration tests, run `bash deploy/check.sh T03` or point `TEST_TEMPLATE` to a template database migrated to the [server schema](../../../services/server/internal/platform/http.go) (currently V32).
 
 ---
 
@@ -54,7 +54,8 @@ cd "$WORK/work" && node deploy/tests/ui-alignment.mjs
 
 - `npm test` runs all frontend unit and component tests (`apps/web/tests/*.test.mjs`, including `i18n.test.mjs`).
 - Always leave out `local/` when copying. It holds keys and host settings.
-- `npm run build` runs `vue-tsc --noEmit` followed by `vite build`.
+- `npm run build` runs `vue-tsc --noEmit`, the language pack check and `vite build`.
+- Set `VIEWPORTS=1440x900,390x844` to run only some viewports, for example to run several groups side by side.
 - `ui-alignment.mjs` validates 8 viewports (1920×1080 down to 320×568), sidebar collapse/drawer, keyboard focus, and selected contrast and accessibility checks.
 
 ---
@@ -62,7 +63,7 @@ cd "$WORK/work" && node deploy/tests/ui-alignment.mjs
 ## 4. Deployment Script & Full E2E Checks
 
 ```bash
-# Container-free static release check
+# Static release check without containers
 mkdir -p "$HOME/workspace/tests/pointer/dev-release" &&
 bash -n deploy/check.sh && sh -n deploy/backup.sh && sh -n deploy/roles.sh &&
   TMPDIR="$HOME/workspace/tests/pointer/dev-release" python3 -B deploy/tests/release.py
@@ -73,4 +74,8 @@ bash deploy/check.sh T03
 LOAD=1 LOAD_SSH=load-reader bash deploy/check.sh M6-load
 ```
 
-Before finishing, run `git diff --check` and remove temporary directories created under `~/workspace/tests/pointer/`.
+---
+
+## 5. Clean up
+
+Before finishing, run `git diff --check`, confirm that the source directory holds no test output, and remove temporary directories created under `~/workspace/tests/pointer/`.

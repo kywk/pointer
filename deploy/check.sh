@@ -120,6 +120,7 @@ offline_tests() {
   bash -n deploy/check.sh
   sh -n deploy/backup.sh
   sh -n deploy/roles.sh
+  node scripts/ci/docs.mjs
   python3 -B deploy/tests/release.py
   python3 -B deploy/tests/backup_archive.py
   python3 -B deploy/tests/evidence_originals.py

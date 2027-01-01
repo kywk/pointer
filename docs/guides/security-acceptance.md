@@ -1,6 +1,6 @@
 # 資安與部署驗收｜SR01～16
 
-[規格](../requirements/security-spec.md) · [機制](../architecture/security-mechanisms.md) · [實作順序](../tracking/devlog/security-implementation-plan.md) · [操作手冊](../../deploy/README.md)
+[規格](../requirements/security-spec.md) · [機制](../architecture/security-mechanisms.md) · [實作順序](../tracking/devlog/security-implementation-plan.md) · [操作手冊](../../deploy/README.zh-TW.md)
 
 SR 是開發驗收案例，R 是[發布條件](../requirements/release.md)。下表列出應取得的證據，不表示已通過。
 
@@ -54,7 +54,7 @@ python3 -B deploy/tests/release.py
 
 ### 受管試行重跑
 
-僅在一次性 Docker 測試機，依本機指南建立 `~/workspace/tests/pointer/<任務>/src`，另建同層 tmp、docker、sit。確認實體路徑、TMPDIR、Docker context、VERSION、OpenSSL 3+，使用預載的同版測試映像。依 [離線交付](../../deploy/README.md#離線交付--offline-transport) 匯出到 sit/bundle，保存 index.json 摘要。從 src 執行以下步驟，GOCACHE、GOPATH 指向任務目錄。
+僅在一次性 Docker 測試機，依本機指南建立 `~/workspace/tests/pointer/<任務>/src`，另建同層 tmp、docker、sit。確認實體路徑、TMPDIR、Docker context、VERSION、OpenSSL 3+，使用預載的同版測試映像。依 [離線交付](../../deploy/README.zh-TW.md#離線交付) 匯出到 sit/bundle，保存 index.json 摘要。從 src 執行以下步驟，GOCACHE、GOPATH 指向任務目錄。
 
 ```bash
 (cd deploy/trust && go vet ./... && go test -count=1 ./... && go build -o ../../../sit/release-trust .)
@@ -67,7 +67,7 @@ node deploy/tests/load/acceptance.test.mjs
 ### 正式覆核
 
 1. 建置人員凍結一次 Git、平台、VERSION、封裝與 index 摘要。報告要對應這批映像，任一檔案異動重建索引並重驗。保留掃描結果目錄原狀，交付為受管主機的 risk/。正式 evidence.json 使用 `{"format":1,"risk":"<passed.json 的 SHA256>","entries":[]}`，每站每項填一列，欄位見 [合成範本](../../deploy/tests/risk.py)。sit 僅使用 format、entries。簽署前先依[原件核對指南](../../deploy/evidence.md)以 --originals 比對雙站原件與索引。覆核人須按 ref 調閱受限原件並比對 sha256，檢查工具版本、授權範圍與實際結果。受管入口在套用與確認開流時會重算掃描、SBOM、裁決及 KEV 摘要，重查時效。
-2. QA 以獨立壓測端與 8 vCPU、32 GiB、SSD 參考機執行，閒置率確認後才排 50 人 30 分鐘。依[分離壓測端](../../deploy/tests/load/README.md)設定 LOAD_SSH。未設定時僅供同機比較。分列 inventory_load_seconds、千份清冊比對、公告發布、入庫、命中、重評、首次派送及回覆。派送端另核對實際請求時間。試跑縮短、缺樣、混版或未達規模均不得核准 R10。
+2. QA 以獨立壓測端與 8 vCPU、32 GiB、SSD 參考機執行，閒置率確認後才排 50 人 30 分鐘。依[分離壓測端](../../deploy/tests/load/README.zh-TW.md)設定 LOAD_SSH。未設定時僅供同機比較。分列 inventory_load_seconds、千份清冊比對、公告發布、入庫、命中、重評、首次派送及回覆。派送端另核對實際請求時間。試跑縮短、缺樣、混版或未達規模均不得核准 R10。
 3. 發布人員依[發布表](../requirements/release.md)比對兩站同版 R01～11，另查信任清單版本與期限、回復版及主金鑰、維護窗和獨立復原紀錄。任何缺件即暫緩，人工決策與實際開流時間另記。
 
 | 未驗證項目 | 補證主責 |

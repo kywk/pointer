@@ -1,6 +1,6 @@
 # 備份、升級與災難復原指南
 
-[English](backup-and-recovery.en.md) | **繁體中文**
+[English](../en/guides/backup-and-recovery.md) | 繁體中文
 
 本指南整理 Pointer 的資料庫備份策略、版本升級檢查（`V14→V15→V22→V28→V31→V32`）與災難還原對帳流程。
 

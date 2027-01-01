@@ -1,10 +1,10 @@
 # Pointer 本機開發與驗證指南
 
-[English](local-development.en.md) | **繁體中文**
+[English](../en/guides/local-development.md) | 繁體中文
 
 本指南說明 Pointer 前後端本機開發工具鏈、隔離驗證規範與常用檢查指令。
 
-各段從專案根目錄另開 shell 執行。負載範例的 SSH 別名 `load-reader` 需依[分機指南](../../deploy/tests/load/README.md)先設定。
+各段從專案根目錄另開 shell 執行。負載範例的 SSH 別名 `load-reader` 需依[分機指南](../../deploy/tests/load/README.zh-TW.md)先設定。
 
 ## 1. 環境需求
 
@@ -60,7 +60,8 @@ cd "$WORK/work" && node deploy/tests/ui-alignment.mjs
 
 - `npm test` 執行前端行為測試（`apps/web/tests/*.test.mjs`）。
 - 複製時必須排除 `local/`，其中有金鑰與實機設定。
-- `npm run build` 依序執行 `vue-tsc --noEmit` 與 `vite build`。
+- `npm run build` 依序執行 `vue-tsc --noEmit`、語言包檢查與 `vite build`。
+- 設定 `VIEWPORTS=1440x900,390x844` 可只跑部分視窗，方便分組平行執行。
 - `ui-alignment.mjs` 透過合成 API 驗證 1920×1080、1440×900、1280×800、1024×768、960×700、640×400、390×844、320×568 全 8 組視口與鍵盤／焦點／側欄行為。
 
 ---

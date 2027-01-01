@@ -1,8 +1,8 @@
 # Pointer 部署設定指南
 
-[English](deployment-configuration.en.md) | **繁體中文**
+[English](../en/guides/deployment-configuration.md) | 繁體中文
 
-本指南整理 Pointer 正式與測試環境的完整部署設定、環境變數規格、安全邊界與容量建議。完整操作指令與首次登入救援另見 [deploy/README.md](../../deploy/README.md)。
+本指南整理 Pointer 正式與測試環境的完整部署設定、環境變數規格、安全邊界與容量建議。完整操作指令與首次登入救援另見 [deploy/README.md](../../deploy/README.zh-TW.md)。
 
 > **發布前置提醒**：正式上線前須先完成 [上線驗收表](../requirements/release.md) 內同一候選版的 R01～R11 實機證據與核准。
 
@@ -10,7 +10,7 @@
 
 ## 1. 四種支援的部署拓撲
 
-正式發布與回復只能使用[受管主機入口](../../deploy/trust/README.md)，下列手動命令限隔離診斷。
+正式發布與回復只能使用[受管主機入口](../../deploy/trust/README.zh-TW.md)，下列手動命令限隔離診斷。
 
 所有拓撲皆共用 [deploy/compose.yaml](../../deploy/compose.yaml)，依資料庫與 Worker 拆分方式疊加設定檔：
 
@@ -95,7 +95,7 @@
 
 使用 Python 3.11+、乾淨的 Bash 與本機 Docker。表列預設值供 Compose 參考，發布腳本要求明填資料庫連線與三組獨立帳密。隨附庫使用 `db`、`5432`、`disable`。憑證 SAN 須符合來源主機，私鑰權限 600 或 400，兩檔均不可用符號連結。靜態預檢會檢查上述條件、效期、備份排程與 Compose 語法。另驗掛載讀寫與實際信任鏈。
 
-依[發布手冊](../../deploy/README.md)建置一次，在建置端匯出 VERSION 後執行 `python3 -B deploy/release.py manifest`，將 JSON 與掃描結果及驗收證據送審。部署端載入同批映像與同版檔案，從受保護的核准紀錄取得版本與摘要。摘要涵蓋映像 ID、部署檔與遷移檔，主機、拓撲與設定須另驗。禁止並行變更。升級前先停流量、停寫、備份並確認可復原。
+依[發布手冊](../../deploy/README.zh-TW.md)建置一次，在建置端匯出 VERSION 後執行 `python3 -B deploy/release.py manifest`，將 JSON 與掃描結果及驗收證據送審。部署端載入同批映像與同版檔案，從受保護的核准紀錄取得版本與摘要。摘要涵蓋映像 ID、部署檔與遷移檔，主機、拓撲與設定須另驗。禁止並行變更。升級前先停流量、停寫、備份並確認可復原。
 
 ```bash
 options=(--project pointer --database external --split)

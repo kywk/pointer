@@ -1,18 +1,18 @@
 # Pointer Deployment Configuration Guide
 
-**English** | [繁體中文](deployment-configuration.md)
+English | [繁體中文](../../guides/deployment-configuration.md)
 
-This guide covers Pointer's deployment topologies, complete environment variable reference, TLS and database least-privilege configuration, OIDC/MFA, proxy/air-gapped networking, and capacity sizing. For first-login bootstrap and break-glass account rescue commands, see [deploy/README.md](../../deploy/README.md).
+This guide covers Pointer's deployment topologies, complete environment variable reference, TLS and database least-privilege configuration, OIDC/MFA, proxy/air-gapped networking, and capacity sizing. For first-login bootstrap and break-glass account rescue commands, see [deploy/README.md](../../../deploy/README.md).
 
-> **Pre-Release Gate**: Before production rollout, collect live R01–R11 evidence and approval for the exact release candidate per the [Release Checklist](../requirements/release.md).
+> **Pre-Release Gate**: Before production rollout, collect live R01–R11 evidence and approval for the exact release candidate per the [Release Checklist](../../requirements/release.md).
 
 ---
 
 ## 1. Supported Deployment Topologies
 
-Use the [managed entry](../../deploy/trust/README.md) for production and rollback. Manual commands below are limited to isolated diagnostics.
+Use the [managed entry](../../../deploy/trust/README.md) for production and rollback. Manual commands below are limited to isolated diagnostics.
 
-All four topologies share [deploy/compose.yaml](../../deploy/compose.yaml) with optional overlay files:
+All four topologies share [deploy/compose.yaml](../../../deploy/compose.yaml) with optional overlay files:
 
 | Topology | Database | Worker | Compose Overlays | `deploy/release.py` Flags |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ All four topologies share [deploy/compose.yaml](../../deploy/compose.yaml) with 
 
 ## 2. Environment Variable Reference
 
-Inject variables from a managed secret store; never commit live `.env` files. Template: [deploy/.env.example](../../deploy/.env.example).
+Inject variables from a managed secret store; never commit live `.env` files. Template: [deploy/.env.example](../../../deploy/.env.example).
 
 ### 2.1 Images, Networking & Mounts
 
@@ -59,7 +59,7 @@ Inject variables from a managed secret store; never commit live `.env` files. Te
 Use three distinct login names and three independent passwords. Names must match `[a-z_][a-z0-9_-]{0,62}`. The bundled database reserves `postgres` and `pg_*`.
 
 - **Empty bundled data directory**. During first initialization, `postgres-bootstrap.sh` creates three non-superuser logins, transfers database ownership to `PGUSER` and clears the bootstrap `postgres` password before TCP opens.
-- **Existing bundled database**. In-place upgrades skip initialization. Have the DBA verify all three logins and their privileges. An existing superuser retains its privileges. To switch to a restricted owner, [restore a logical backup into a fresh bundled database](../../deploy/postgres-bootstrap.md).
+- **Existing bundled database**. In-place upgrades skip initialization. Have the DBA verify all three logins and their privileges. An existing superuser retains its privileges. To switch to a restricted owner, [restore a logical backup into a fresh bundled database](../../../deploy/postgres-bootstrap.md).
 - **External databases and password rotation**. Have the DBA provision all three external logins. For either topology, coordinate password rotation with the DBA and update managed credentials.
 - **Before Flyway**, the bundled `roles.sh` only checks credentials, logins and permissions. The owner needs CREATE on `public`. App and backup logins must have no owner membership and none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`. Flyway reapplies grants through `afterMigrate.sql` on every run.
 
@@ -82,7 +82,7 @@ Use three distinct login names and three independent passwords. Names must match
 | `SLACK_API_URL` | No | `https://slack.com/api` | Override HTTPS URL when routing Slack through an internal gateway |
 | `PRODUCTION_ENVIRONMENTS` | No | `production,prod` | Comma-separated production environment names (case-insensitive) governing production alerts and automatic Stage-2 code analysis |
 | `AUTO_REMEDIATION` | No | `false` | Keep disabled until V32 evidence checks and rollback rehearsal pass |
-| `SBOM_MAX_BYTES` | No | `20971520` (20 MiB) | Max SBOM upload size (up to ~64 MiB; sync [apps/web/nginx.conf](../../apps/web/nginx.conf) if raising past 64 MiB) |
+| `SBOM_MAX_BYTES` | No | `20971520` (20 MiB) | Max SBOM upload size (up to ~64 MiB; sync [apps/web/nginx.conf](../../../apps/web/nginx.conf) if raising past 64 MiB) |
 | `BUNDLE_MAX_BYTES` | No | `2147483648` (2 GiB) | Max offline intel bundle size (up to 4 GiB; ensure equal `/tmp` headroom on API and Worker) |
 | `BACKUP_AT` | No | `02:30,14:30` | Daily scheduled backup times (in system notification timezone) |
 | `BACKUP_KEEP_DAYS` | No | `30` | Backup retention in days |
@@ -93,7 +93,7 @@ Use three distinct login names and three independent passwords. Names must match
 
 Use Python 3.11+, Bash and a local Docker context. Start with a clean shell and exported variables. The table lists Compose defaults. The release script requires explicit database settings and three distinct accounts and passwords. For bundled PostgreSQL use `db`, `5432`, `disable`. Use regular TLS files, a private key with mode 600 or 400 and a valid certificate with a SAN matching the origin. Static checks cover these settings, the backup schedule and Compose syntax. Test actual mount access and CA trust separately.
 
-Build once per platform following the [runbook](../../deploy/README.md). On the build host, export VERSION and run `python3 -B deploy/release.py manifest`. Retain the JSON with the scan, acceptance results and approval. Transfer the exact images and checkout. Obtain both approved values independently from the protected record. The digest covers image IDs, deployment files and migrations. Verify host, topology and configuration separately. Prevent concurrent changes. For upgrades stop traffic and writers, back up and verify recovery before apply.
+Build once per platform following the [runbook](../../../deploy/README.md). On the build host, export VERSION and run `python3 -B deploy/release.py manifest`. Retain the JSON with the scan, acceptance results and approval. Transfer the exact images and checkout. Obtain both approved values independently from the protected record. The digest covers image IDs, deployment files and migrations. Verify host, topology and configuration separately. Prevent concurrent changes. For upgrades stop traffic and writers, back up and verify recovery before apply.
 
 ```bash
 options=(--project pointer --database external --split)
@@ -103,7 +103,7 @@ python3 -B deploy/release.py check "${options[@]}" &&
   python3 -B deploy/verify.py --origin "${PUBLIC_ORIGIN:?}" --approved-version "$APPROVED_VERSION"
 ```
 
-On failure, keep traffic closed and follow [recovery](backup-and-recovery.en.md). Use `--ca-file` for a private CA. Before opening traffic confirm migration V32, UI version, first admin login, Worker activity, feed freshness, backups and notification delivery.
+On failure, keep traffic closed and follow [recovery](backup-and-recovery.md). Use `--ca-file` for a private CA. Before opening traffic confirm migration V32, UI version, first admin login, Worker activity, feed freshness, backups and notification delivery.
 
 ---
 

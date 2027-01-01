@@ -1,6 +1,6 @@
 # Pointer 與 Husky 的清冊、上版及修復追蹤規格
 
-Pointer 端實作見 [CLI 與四棧範例](../../integrations/husky/README.md)，各環境的驗收結果見[任務紀錄](../tracking/devlog/tasks.md#husky-m15)。承接[第二版 第 4 節](v2-spec.md)及 [ADR-0013](../adr/0013-husky-sbom-delivery.md)。[系統機制](../architecture/husky-mechanisms.md)定義資料流與介面設計，[分批計畫](../tracking/devlog/husky-implementation-plan.md)對應驗收案例。
+Pointer 端實作見 [CLI 與四棧範例](../../integrations/husky/README.zh-TW.md)，各環境的驗收結果見[任務紀錄](../tracking/devlog/tasks.md#husky-m15)。承接[第二版 第 4 節](v2-spec.md)及 [ADR-0013](../adr/0013-husky-sbom-delivery.md)。[系統機制](../architecture/husky-mechanisms.md)定義資料流與介面設計，[分批計畫](../tracking/devlog/husky-implementation-plan.md)對應驗收案例。
 
 ## 使用者要完成的事
 

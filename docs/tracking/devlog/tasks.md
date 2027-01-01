@@ -61,13 +61,13 @@
 
 ### 2026-12-23　M1 / T01　pointer-20261223-rjuw69
 
-- 本機 macOS arm64、OrbStack。隔離副本執行 `go test ./...`（尚無 Go 測例）、`go vet ./...`、`npm run build`、Swagger Parser 驗證、`docker compose -f compose.yaml build api web`、`python3 -Bu deploy/tests/verify.py`。重跑見[部署手冊](../../../deploy/README.md)。
+- 本機 macOS arm64、OrbStack。隔離副本執行 `go test ./...`（尚無 Go 測例）、`go vet ./...`、`npm run build`、Swagger Parser 驗證、`docker compose -f compose.yaml build api web`、`python3 -Bu deploy/tests/verify.py`。重跑見[部署手冊](../../../deploy/README.zh-TW.md)。
 - 隨附與獨立 PostgreSQL 17 各跑 all 和 api + worker，4/4 通過。驗證空庫 Flyway V1、掛載、HTTPS、Chrome 讀取同版 API、背景心跳與正常停止。all 額外核對未遷移、資料庫中斷的 503、存活與恢復。拆分模式核對雙向獨立啟停。
 - 已移除專用容器、網路、測試映像、資料、快取及副本。`~/workspace/tests/pointer/T01/20261223.rjuw69/` 保留 `evidence/matrix.txt` 與 `KEEP.md`。R01 尚缺登入驗證。下一項 T02。
 
 ### 2026-12-23　M1 / T02　pointer-20261223-bw6u2r
 
-T01 提交 `0be8657` 後完成身分與授權。以本機 macOS arm64、OrbStack、Go 1.27.4、Node 22.24.0、Chrome 執行 `bash deploy/check.sh`。Go 單元測試、`go vet`、OpenAPI 解析、Vue 型別檢查及同版容器建置均通過。重現方式與首次帳號建立見[部署手冊](../../../deploy/README.md)。
+T01 提交 `0be8657` 後完成身分與授權。以本機 macOS arm64、OrbStack、Go 1.27.4、Node 22.24.0、Chrome 執行 `bash deploy/check.sh`。Go 單元測試、`go vet`、OpenAPI 解析、Vue 型別檢查及同版容器建置均通過。重現方式與首次帳號建立見[部署手冊](../../../deploy/README.zh-TW.md)。
 
 | 範圍 | 實際結果 | 尚待驗證 |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ T01 提交 `0be8657` 後完成身分與授權。以本機 macOS arm64、OrbStack
 
 ### 2026-12-23　M2 / T03～T05
 
-本機 macOS arm64、OrbStack、Go 1.27、Node 22.24.0、Chrome。每項任務各執行 `bash deploy/check.sh <任務>`，內含 `go vet`、Go 測試（真實 PostgreSQL 17）、OpenAPI 驗證、映像建置，以及四種部署組合的 HTTPS、API 與瀏覽器驗收。三次最終執行都是 4/4 通過。重現方式見[部署手冊](../../../deploy/README.md)。
+本機 macOS arm64、OrbStack、Go 1.27、Node 22.24.0、Chrome。每項任務各執行 `bash deploy/check.sh <任務>`，內含 `go vet`、Go 測試（真實 PostgreSQL 17）、OpenAPI 驗證、映像建置，以及四種部署組合的 HTTPS、API 與瀏覽器驗收。三次最終執行都是 4/4 通過。重現方式見[部署手冊](../../../deploy/README.zh-TW.md)。
 
 | 任務 | 提交與受測版次 | 實際結果 |
 | --- | --- | --- |
@@ -583,7 +583,7 @@ Vue 首輪 57/59，舊斷言仍預期「映像摘要」，且測試副本缺少�
 
 Husky `baf8ac1` 僅靜態核對。Pointer 以 `3906853` 的 inventory、deployment 實作為基準，兩版共用相同測試與其他模組。Apple M5 Pro、Go 1.27.5、Python 3.13.15、PostgreSQL 17.12、Flyway 13.15.0、V32。測試映像依 [check.sh](../../../deploy/check.sh) 的 server_tests 固定摘要。
 
-- [Plugin](../../../integrations/husky/README.md) 的 Spring、Vue、Node、Go 固定清冊重跑 prepare，三種附件逐位元組一致。6 項 CLI 測試通過，含假接收端、重送及附件驗證。Go vet 及全套非資料庫測試通過。另以分帳樣板庫跑 inventory、deployment、identity、matching 四個模組，全部通過。
+- [Plugin](../../../integrations/husky/README.zh-TW.md) 的 Spring、Vue、Node、Go 固定清冊重跑 prepare，三種附件逐位元組一致。6 項 CLI 測試通過，含假接收端、重送及附件驗證。Go vet 及全套非資料庫測試通過。另以分帳樣板庫跑 inventory、deployment、identity、matching 四個模組，全部通過。
 - [函式量測](../../guides/husky-acceptance.md#接收端效能)三次中位數。10,000 元件 multipart 受理前處理 9.12 → 7.64 ms，配置量 25.03 → 15.00 MB。1,000 個建置的完整快照判定 1.472 → 0.212 ms。初測使用 3,000 筆，HTTP 路由依契約回 422，故基準改用上限 1,000 筆。
 
 | HTTP 路由（服務內相對路徑） | 基準 ms | 修改後 ms |
@@ -594,3 +594,10 @@ Husky `baf8ac1` 僅靜態核對。Pointer 以 `3906853` 的 inventory、deployme
 | POST deployments/snapshots，1,000 個建置 | 53.26 | 49.64 |
 
 使用 testapi 的 Go HTTP handler 與真實隔離資料庫，每版三輪，依序舊新、新舊、舊新。每輪新資料庫，暖身一次後各取 11 次循序請求中位數，表列三輪中位數的中位數。每次均建立新建置及部署識別，驗證 202／200／200／200。包含測試端 JSON 編碼、授權與交易，不含 TLS、外部網路、背景匯入和比對。各輪範圍重疊，無法確認穩定的端到端加速。未執行 Husky Runner、實際補產、四拓撲及正式參考負載，不更新發布資格。
+
+## 2027-01-01 多語系語包與英文文件
+
+- 前端與官網改用 DogStack 1.8.0 的 JSON 語言包核心。錯誤與總覽健康提醒附原因代碼及參數，全部代碼列在 [server-codes.json](../../../contracts/server-codes.json)。新增語言只需加資料，做法見 [ADR-0012](../../adr/0012-i18n-architecture.md)。
+- 遷移前後逐鍵比對 14,504 筆文字，25 筆差異都屬預期（語言名稱移到 manifest、載入失敗提示改為通用句子、未讀數不加千分位）。登入頁與官網首屏換成 README 主視覺。
+- 所有 `README.md` 改為英文並附中文版，指南、詞彙表、架構、介面契約、兩版規格、監測與分帳文件的英文版放在 `docs/en/`。`scripts/ci/docs.mjs` 已納入 Pull Request 檢查。
+- `bash deploy/check.sh T03` 通過，含資料庫案例、OpenAPI、映像建置與四種部署組合。該次在文件改寫前執行，之後只改文件與檢查腳本。未重跑參考負載，不更新發布資格。

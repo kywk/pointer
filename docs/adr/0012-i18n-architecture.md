@@ -1,31 +1,34 @@
 # ADR-0012：多語系（i18n）架構與英／繁中雙語支援
 
-- **狀態**：已採用（2026-12-29，2026-12-31 修訂：全部頁面補齊英文，語言狀態改用共用層）
-- **影響範圍**：`apps/web/src/i18n.ts`、`apps/web/src/locales/`、`apps/web/src/serverText.ts`、`apps/web/src/DisplayPrefs.vue`、`apps/web/src/session.ts`、`README.md` 與 `docs/guides/`
+- **狀態**：已採用（2026-12-29。2026-12-31 修訂：全部頁面補齊英文，語言狀態改用共用層。2027-01-01 修訂：改用 DogStack 1.8.0 的語言包核心，英文文件移到 `docs/en/`）
+- **影響範圍**：`apps/web/src/i18n/`、`apps/web/src/locales/`、`apps/web/vite.locales.ts`、`apps/web/src/serverText.ts`、`contracts/server-codes.json`、`site/locales/`、各目錄 `README.md` 與 `docs/en/`
 
 ## 背景
 
-Pointer 最初以台灣繁體中文（`zh-TW`）為單一介面與文件語言。為支援跨國團隊與英文開發者採用，系統須建立可擴充的多語系機制，首波支援**英文（`en`）**與**繁體中文（`zh-TW`）**，且不可引入沉重相依或破壞既有 API／UI 回歸契約。
+Pointer 最初以台灣繁體中文（`zh-TW`）為單一介面與文件語言。為支援跨國團隊與英文開發者採用，系統須建立可擴充的多語系機制，首波支援**英文（`en`）**與**繁體中文（`zh-TW`）**。原本的 TypeScript 對照表每加一種語言都要改程式，也無法與 DogStack 其他產品共用檢查。
 
 ## 決策
 
-1. **零相依型別安全語系引擎（前端）**：
-   - `apps/web/src/i18n.ts` 提供 `t(key, params?)`。文字依功能拆在 `apps/web/src/locales/{zh-TW,en}/<功能>.ts`，由 `locales/zh-TW.ts` 與 `locales/en.ts` 合併。英文檔的型別取自中文檔的鍵，缺鍵時建置失敗，不引入第三方 i18n 套件。
-   - 參數寫成 `{name}`。英文的單複數寫成 `{count|alert|alerts}`，依該數字選字並加千分位。句子中的連結由 `RichText.ts` 放回指定位置。
+1. **語言包是資料，核心來自上游**：
+   - 文字放在 `apps/web/src/locales/<語言>/<功能>.json`，`manifest.json` 列出語言與名稱。查字、複數、千分位與切換由 DogStack 同步來的 `dogstack-i18n.js` 處理，不引入第三方套件，也不在本專案修改核心。
+   - 參數寫成 `{name}`，數量寫成 `{count, number}`。複數依語言規則選字，只認名為 `count` 的參數。句子中的連結由 `RichText.ts` 放回指定位置。
    - 由代碼對應的標籤用 `labelMap()` 宣告，讀取時才取字，切換語言後立即更新。
-2. **語系偏好與預設值**：
-   - 語言狀態只取自 DogStack 的 `window.dogstackLocale` 與 `dogstack:locale` 事件，儲存、`<html lang>` 與 `?lang=` 都由 `theme.js` 處理。原本的 `pointer.locale` 停用，舊值不讀取也不轉移。
-   - 預設 `zh-TW`。登入頁的「顯示設定」與側欄「更多功能」選單共用 `DisplayPrefs`，與主題放在一起。切換後不重新載入，未送出的輸入保留。
-   - 繁體中文隨主程式載入，英文對照表（含後端訊息譯文）是獨立檔案，第一次需要時才下載。已選英文時，`main.ts` 等 `localeReady` 完成才掛載。切換時下載完成才換字並寫入偏好，連續切換以最後一次為準。下載失敗維持目前語言，「顯示設定」顯示提示，再選一次即重試。
-   - 官網內嵌展示以 `?lang=` 帶入語言，之後以 `pointer:locale` 訊息同步，不寫入偏好。
-3. **日期格式與後端協商**：
-   - `labels.ts` 的 `time()` 與 `day()` 依作用中語系透過 `Intl.DateTimeFormat` 格式化日期時間。
-   - `session.ts` 於所有 `/api/v1/` 請求與報告下載附帶 `Accept-Language: <locale>` 標頭；後端維持以機器可讀 `code` 與繁體中文訊息回傳錯誤。英文介面由 `serverText.ts` 依 `code` 取 `locales/en/server.ts` 的譯文，沒有對應時顯示原文。總覽的健康提醒沒有代碼，依類別與同一份回應的數字產生英文句子。報告與 VEX 等匯出檔案、郵件與 Slack 訊息的內容維持後端現況。
+   - `npm run check:locales` 檢查各語言的鍵、參數與複數是否一致，以及後端代碼是否都有句子。建置前會先執行，缺漏即失敗。
+2. **語系偏好與載入**：
+   - 語言狀態只取自 DogStack 的 `window.dogstackLocale` 與 `dogstack:locale` 事件，儲存、`<html lang>` 與 `?lang=` 都由 `theme.js` 處理。支援的語言寫在 HTML 的 `data-locales`。
+   - 預設 `zh-TW`。登入頁的「顯示設定」與側欄「更多功能」選單共用 `DisplayPrefs`。切換後不重新載入，未送出的輸入保留。
+   - 每種語言各自成為一個檔案，需要時才下載，完成後才掛載或換字。連續切換以最後一次為準。下載失敗維持目前語言並顯示提示，再選一次即重試。
+   - 官網使用同一核心，文字在 `site/locales/`。內嵌展示以 `?lang=` 帶入語言，之後以 `pointer:locale` 訊息同步，不寫入偏好。
+3. **後端訊息與日期**：
+   - 後端維持回傳繁體中文 `message`，另附 `code`、`reason` 與 `params`。`serverText.ts` 依序以 `reason`、`code` 取譯文，沒有譯文時顯示原文。總覽的健康提醒同樣附代碼與參數。全部代碼列在 `contracts/server-codes.json`，Go 測試與語言包檢查共同核對。
+   - `labels.ts` 依作用中語系以 `Intl.DateTimeFormat` 格式化日期。`session.ts` 附帶 `Accept-Language`。報告、VEX、郵件與 Slack 的內容維持後端現況。
 4. **文件雙語策略**：
-   - 根目錄 `README.md` 預設為英文版並於頂部附 `README.zh-TW.md` 連結；重要操作指南（`docs/guides/`）同步維護英文版（`*.en.md`）與繁體中文版（`*.md`）並雙向互連。
+   - 遵循 DogStack ARCHITECTURE.md。所有 `README.md` 用英文，旁邊放 `README.zh-TW.md`。重要文件的英文版放在 `docs/en/` 的對應路徑，檔名相同。兩版開頭互連，標題結構一致，同一次變更一起更新。
+   - AGENTS.md、ADR、追蹤、交接、驗收紀錄與內部機制細節只有中文。
+   - `node scripts/ci/docs.mjs` 檢查相對連結、錨點、成對文件與標題結構，並納入 Pull Request 檢查。
 
 ## 擴充新語系步驟
 
-1. 複製 `apps/web/src/locales/en.ts` 與 `apps/web/src/locales/en/` 為新語系的檔名與目錄，由型別檢查缺漏的鍵。
-2. DogStack 的 `theme.js` 先支援新語系代碼，再於 `i18n.ts` 的 `SUPPORTED_LOCALES`、`show()` 的載入與 `labels.ts` 的日期格式註冊。
-3. 於 `apps/web/tests/i18n.test.mjs` 補上完整性與切換驗證，並在 `deploy/tests/ui-alignment.mjs` 逐頁檢查殘留文字與寬度。
+1. 複製 `apps/web/src/locales/en/` 為新語言目錄並翻譯，在 `manifest.json` 加上代碼與名稱。執行 `npm run check:locales --prefix apps/web` 核對缺漏。
+2. 在 `apps/web/index.html` 與 `apps/web/demo.html` 的 `data-locales` 加上代碼。官網另翻譯 `site/locales/`，更新其 `manifest.json` 與 `site/index.html` 的 `data-locales`。不需修改程式。
+3. 執行前端測試、建置、官網測試與 `deploy/tests/ui-alignment.mjs`，查看各頁寬度與殘留文字。

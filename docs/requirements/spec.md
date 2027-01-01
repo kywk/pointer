@@ -1,5 +1,7 @@
 # Pointer 資安前線情報站｜第一版規格
 
+[English](../en/requirements/spec.md) | 繁體中文
+
 Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用繁體中文追蹤公開威脅，再用內網清冊回答哪些服務受影響、誰接手、修補是否已上線。即使沒有清冊、停用 AI 或外網中斷，仍能查閱已取得的情報。
 
 ## 現行產品重建入口
@@ -10,7 +12,7 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 | --- | --- | --- |
 | 使用者介面 | [第二版規格](v2-spec.md)、[畫面規格](../../DESIGN.md)、[詞彙表](../../GLOSSARY.md) | 兩種語言、三種主題選項、角色導覽、三層總覽與兩段式報告通過 V2-01～10 和八組視窗檢查 |
 | 清冊與交付 | [Husky 規格](husky-spec.md)、[整合機制](../architecture/husky-mechanisms.md) | 依 HP01～12 核對推送、重播、環境分類、修復與回滾。另依 [H1～H7](husky-plugin-contract.md) 記錄實機結果 |
-| 發布與營運 | [安全規格](security-spec.md)、[安全機制](../architecture/security-mechanisms.md)、[部署指南](../../deploy/README.md) | 空庫與舊庫都驗證分帳、遷移、首次實際派送時間及異機還原。以 [R01～R11](release.md) 判斷發布資格 |
+| 發布與營運 | [安全規格](security-spec.md)、[安全機制](../architecture/security-mechanisms.md)、[部署指南](../../deploy/README.zh-TW.md) | 空庫與舊庫都驗證分帳、遷移、首次實際派送時間及異機還原。以 [R01～R11](release.md) 判斷發布資格 |
 
 ## 交付範圍
 
@@ -22,7 +24,7 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 | 誰能看或改哪些資料？何時判定、發報、結案？ | [角色、業務規則與功能案例](mvp.md) |
 | 來源、身分、通知、離線更新或復原出錯時怎麼辦？ | [安全與維運 S01～S16](security-operations.md) |
 | 如何部署、分工及維持資料一致？ | [架構](../architecture/overview.md)、[資料模型與交易邊界](../architecture/mechanisms.md)、[設計決策](../adr/) |
-| 如何與既有前端、CD 及離線工具互通？ | [OpenAPI](../../contracts/openapi.yaml) 定義 HTTP 路徑與資料格式，[介面契約](../architecture/interfaces.md)補充操作語意與 CLI，部署參數見[手冊](../../deploy/README.md) |
+| 如何與既有前端、CD 及離線工具互通？ | [OpenAPI](../../contracts/openapi.yaml) 定義 HTTP 路徑與資料格式，[介面契約](../architecture/interfaces.md)補充操作語意與 CLI，部署參數見[手冊](../../deploy/README.zh-TW.md) |
 | 何時可發布？ | 同一候選版須通過[連網、隔離、負載及復原驗收 R01～R11](release.md)。模擬端點無法證明實機整合成功。 |
 
 ## 重建順序與交付檢查
@@ -90,7 +92,7 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 
 ## 從空白環境驗收付款服務
 
-使用[合成清冊](../../deploy/samples/README.md)與[測試公告](../../deploy/tests/alerts.mjs)。兩份清冊本身不含漏洞公告。以兩個互未授權的開發團隊驗證，僅付款團隊負責此服務。
+使用[合成清冊](../../deploy/samples/README.zh-TW.md)與[測試公告](../../deploy/tests/alerts.mjs)。兩份清冊本身不含漏洞公告。以兩個互未授權的開發團隊驗證，僅付款團隊負責此服務。
 
 | 輸入或動作 | 從頁面、API 或測試收件端觀察的結果 |
 | --- | --- |
@@ -101,7 +103,7 @@ Pointer 供單一企業的資安、開發與維運團隊使用。先讓成員用
 | 完整快照只剩 10 個 1.5 | 標為「已修復，待驗證」，經驗證才結案。遲到的舊快照不重開案件 |
 | 回滾至 1.4，再重播同一事件 | 保留舊案，另開一筆關聯告警，重新通知及計時。重播不重複發報 |
 
-另以[比對案例](../../deploy/tests/matching.mjs)核對分數邊界與缺漏資料。完整流程見[部署驗收](../../deploy/README.md#重跑驗收)。
+另以[比對案例](../../deploy/tests/matching.mjs)核對分數邊界與缺漏資料。完整流程見[部署驗收](../../deploy/README.zh-TW.md#重跑驗收)。
 
 ## 第一版整合邊界
 
